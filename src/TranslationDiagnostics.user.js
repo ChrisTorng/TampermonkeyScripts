@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-11-28_1.2.14
-// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting.
+// @version      2026-11-29_1.2.15
+// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
 // @run-at       document-start
@@ -21,7 +21,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-11-28_1.2.14';
+    const VERSION = '2026-11-29_1.2.15';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -654,6 +654,17 @@
         };
     }
 
+    // The local file contains the sanitized report only, never the transport
+    // envelope or pairing credentials. A real link preserves the user gesture
+    // even when screenshot/frame collection completes asynchronously.
+    function makeLocalReportFile(report) {
+        const host = location.hostname.replace(/[^a-zA-Z0-9.-]/g, '_');
+        const stamp = report.capturedAt.replace(/[^0-9]/g, '').slice(0, 14);
+        const name = 'TM-Diagnostic-' + host + '-' + stamp + '.txt';
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'text/plain;charset=utf-8' });
+        return { name, url: URL.createObjectURL(blob) };
+    }
+
     let diagnosticNormalScale = 1;
     let diagnosticLayoutWidth = 0;
     let diagnosticNormalVisualWidth = 0;
@@ -764,6 +775,8 @@
             '#tm-webdiag-host button{background:#363636!important;color:#fff!important;border:1px solid #777!important;border-radius:7px!important;padding:5px 8px!important;margin:0!important;cursor:pointer!important}',
             '#tm-webdiag-panel{position:fixed!important;bottom:10px!important;left:max(8px,env(safe-area-inset-left,0px))!important;background:#202020!important;color:#fff!important;border:1px solid #666!important;border-radius:9px!important;width:min(370px,calc(100vw - 16px))!important;height:min(72dvh,560px)!important;max-height:calc(100dvh - 90px)!important;overflow:hidden!important;overscroll-behavior:contain!important;pointer-events:auto!important;flex-direction:column!important}',
             '#tm-webdiag-panel[hidden]{display:none!important}',
+            '#tm-webdiag-export-link[hidden]{display:none!important}',
+            '#tm-webdiag-export-link{display:inline-block!important;color:#fff!important;background:#126a4f!important;border:1px solid #777!important;border-radius:7px!important;padding:5px 8px!important;margin:4px 0!important;text-decoration:none!important;pointer-events:auto!important}',
             '#tm-webdiag-panel-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;position:relative!important;top:0!important;background:#202020!important;padding:6px 0!important;z-index:1!important}',
             '#tm-webdiag-close{margin:0!important;padding:4px 9px!important;white-space:nowrap!important}',
             '#tm-webdiag-panel p{margin:7px 0!important;color:#ddd!important}',
@@ -866,8 +879,34 @@
         submit.id = 'tm-webdiag-submit';
         submit.type = 'button';
         submit.textContent = '立即送出';
+        const exportButton = document.createElement('button');
+        exportButton.id = 'tm-webdiag-export';
+        exportButton.type = 'button';
+        exportButton.textContent = '下載報告';
+        const exportLink = document.createElement('a');
+        exportLink.id = 'tm-webdiag-export-link';
+        exportLink.hidden = true;
+        exportLink.textContent = '儲存 TXT 檔案';
+        exportLink.setAttribute('translate', 'no');
+        let exportUrl = '';
+        function clearExport() {
+            if (exportUrl) URL.revokeObjectURL(exportUrl);
+            exportUrl = '';
+            exportLink.hidden = true;
+            exportLink.removeAttribute('href');
+            exportLink.removeAttribute('download');
+        }
+        function offerExport(report) {
+            clearExport();
+            const file = makeLocalReportFile(report);
+            exportUrl = file.url;
+            exportLink.setAttribute('href', file.url);
+            exportLink.setAttribute('download', file.name);
+            exportLink.hidden = false;
+        }
+        window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [monitor, label, imageLabel]) body.appendChild(element);
+        for (const element of [monitor, label, imageLabel, exportButton, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
@@ -980,26 +1019,47 @@
             setStatus('正在重新整理，頁面穩定後將自動送出一次。');
             window.location.reload();
         });
+        async function captureCurrentReport() {
+            const report = buildReport(include.checked);
+            setStatus('正在處理畫面與內嵌頁面…');
+            let screenshotTask;
+            try { screenshotTask = captureScreenshot(report, include.checked, imageFile.files?.[0]); }
+            catch (_) { report.screenshot = { status: 'capture-error' }; }
+            try {
+                const frameTask = collectFrameReports(include.checked);
+                if (frameTask) attachFrameReports(report, await frameTask);
+            } catch (_) { report.embeddedFrames = { status: 'capture-error', frames: [] }; }
+            if (screenshotTask) {
+                try { report.screenshot = await screenshotTask; }
+                catch (_) { report.screenshot = { status: 'capture-error' }; }
+            }
+            return report;
+        }
+        exportButton.addEventListener('click', async event => {
+            if (event.isTrusted === false || submit.disabled || exportButton.disabled) return;
+            submit.disabled = next.disabled = exportButton.disabled = true;
+            setStatus('正在擷取本機報告…');
+            exportButton.textContent = '擷取中…';
+            try {
+                clearExport();
+                const report = await captureCurrentReport();
+                offerExport(report);
+                setStatus('報告已準備好，請點「儲存 TXT 檔案」，不會上傳至 Cloudflare。');
+            } catch (e) { setStatus('下載準備失敗：' + e.message); }
+            finally {
+                submit.disabled = next.disabled = exportButton.disabled = false;
+                exportButton.textContent = '下載報告';
+            }
+        });
         async function sendReport(event) {
             if (event?.isTrusted === false || submit.disabled) return;
             submit.disabled = true;
             setStatus('1/3 正在擷取 DOM、CSS 與位置…');
             submit.textContent = '擷取中…';
-            next.disabled = true;
+            next.disabled = exportButton.disabled = true;
+            let report;
             try {
-                const report = buildReport(include.checked);
-                setStatus('2/3 正在處理畫面與內嵌頁面…');
-                let screenshotTask;
-                try { screenshotTask = captureScreenshot(report, include.checked, imageFile.files?.[0]); }
-                catch (_) { report.screenshot = { status: 'capture-error' }; }
-                try {
-                    const frameTask = collectFrameReports(include.checked);
-                    if (frameTask) attachFrameReports(report, await frameTask);
-                } catch (_) { report.embeddedFrames = { status: 'capture-error', frames: [] }; }
-                if (screenshotTask) {
-                    try { report.screenshot = await screenshotTask; }
-                    catch (_) { report.screenshot = { status: 'capture-error' }; }
-                }
+                report = await captureCurrentReport();
                 fitReportBudget(report);
                 setStatus('3/3 正在上傳至 Cloudflare…');
                 submit.textContent = '上傳中…';
@@ -1010,8 +1070,13 @@
                 showResult('已送出報告 ' + response.reportId + '（' + (response.retentionDays || 1) + ' 天後自動刪除）'
                     + (report.screenshot?.status === 'captured' ? '；附畫面' : '；畫面：' + report.screenshot?.status));
             } catch (e) {
-                showResult('送出失敗：' + e.message + '。未收到伺服器成功確認，可再手動送出。');
-            } finally { submit.disabled = false; next.disabled = false; submit.textContent = '立即送出'; }
+                let fallback = '';
+                if (report) {
+                    try { offerExport(report); fallback = ' 或點「儲存 TXT 檔案」。'; }
+                    catch (_) { /* Preserve the original upload error. */ }
+                }
+                showResult('送出失敗：' + e.message + '。未收到伺服器成功確認，可再手動送出。' + fallback);
+            } finally { submit.disabled = false; next.disabled = false; exportButton.disabled = false; submit.textContent = '立即送出'; }
         }
         submit.addEventListener('click', sendReport);
         close.addEventListener('click', () => { setPanelOpen(false); });

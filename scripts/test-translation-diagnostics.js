@@ -121,7 +121,7 @@ test('one-click refresh explicitly arms a single sanitized automatic report', as
     await Promise.resolve();
     await Promise.resolve();
     assert.equal(pairing.hidden, true, 'Already paired devices must not show pairing code controls.');
-    const next = footer.querySelector('#tm-webdiag-actions').children[0];
+    const next = h.document.getElementById('tm-webdiag-next');
     assert.equal(next.textContent, '重新整理並自動回報');
     next.click();
     await Promise.resolve();
@@ -542,4 +542,33 @@ test('DOM capture failure still uploads other diagnostics without raw source', a
     assert.equal(report.domHtml, '');
     assert(Array.isArray(report.snapshots));
     assert(report.renderedLayout);
+});
+
+
+test('local TXT export works without submitting to Cloudflare and excludes transport credentials', async () => {
+    let capturedBlob;
+    const { h, calls } = run('https://example.org/story?secret=PRIVATE', h => {
+        h.context.Blob = class {
+            constructor(parts, options) { this.parts = parts; this.type = options.type; }
+        };
+        h.context.URL = class extends URL {
+            static createObjectURL(blob) { capturedBlob = blob; return 'blob:diagnostic-test'; }
+            static revokeObjectURL() {}
+        };
+    });
+    h.document.getElementById('tm-webdiag-export').click();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const link = h.document.getElementById('tm-webdiag-export-link');
+    assert.equal(link.hidden, false);
+    assert.match(link.getAttribute('download'), /^TM-Diagnostic-example\.org-\d{14}\.txt$/);
+    assert.equal(link.getAttribute('href'), 'blob:diagnostic-test');
+    assert.equal(capturedBlob.type, 'text/plain;charset=utf-8');
+    const report = JSON.parse(capturedBlob.parts.join(''));
+    assert.equal(report.url, 'https://example.org/story');
+    assert.equal(report.mode, 'public-text');
+    assert(report.domHtml);
+    assert.equal(report.secret, undefined);
+    assert.equal(report.deviceId, undefined);
+    assert(!capturedBlob.parts.join('').includes('PRIVATE'));
+    assert.equal(calls.length, 0);
 });

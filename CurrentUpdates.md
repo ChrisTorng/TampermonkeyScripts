@@ -1,3 +1,8 @@
+## Local diagnostic TXT export — 2026-11-29
+
+- [Translation Diagnostics 2026-11-29_1.2.15](src/TranslationDiagnostics.user.js): capture the same sanitized report locally, then tap the TXT save link; no pairing or upload required. Upload failures also offer the captured report as a file.
+- Test [Hacker News discussion](https://news.ycombinator.com/item?id=50663595): reload, open the report panel, tap the local export and save the TXT file; attach it to ChatGPT. Native Android Edge download location still requires device verification.
+
 ## Keep report target and separate desktop columns — 2026-11-28
 
 - [Translation Diagnostics 2026-11-28_1.2.13](src/TranslationDiagnostics.user.js): submit at the same lower-left touch target within the panel; suppress Hacker News overlay while open.
