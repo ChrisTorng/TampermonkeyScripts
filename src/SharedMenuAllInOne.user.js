@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-11-28_1.0.16
+// @version      2026-11-29_1.0.17
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -5650,7 +5650,15 @@
                     left = Math.max(left, innerLeft);
                     right = Math.min(right, innerLeft + ancestor.clientWidth);
                 }
-                if (clips('Y')) {
+                // In quirks mode BODY can report the viewport's clientHeight
+                // while its bounding rectangle spans the entire scrolled document.
+                // That is not a nested clipping scrollport. The viewport was
+                // already intersected above; do not offset it by BODY's page scroll.
+                const quirksBodyViewportHeight = ancestor === document.body
+                    && document.compatMode === 'BackCompat'
+                    && Math.abs(ancestor.clientHeight - window.innerHeight) <= 2
+                    && bounds.height > ancestor.clientHeight + 32;
+                if (clips('Y') && !quirksBodyViewportHeight) {
                     top = Math.max(top, innerTop);
                     lower = Math.min(lower, innerTop + ancestor.clientHeight);
                 }
@@ -6730,7 +6738,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-11-28_1.0.16";
+        const installedVersion = "2026-11-29_1.0.17";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
