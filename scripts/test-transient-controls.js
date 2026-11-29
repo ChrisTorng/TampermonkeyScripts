@@ -69,6 +69,32 @@ describe('transient in-content controls', () => {
         assert(harness.container._rect.top + parseFloat(harness.button.style.top) + 24 <= 450);
     });
 
+    test('quirks-mode BODY viewport clientHeight must not be applied to its document rectangle', () => {
+        const h = execute(files[0]);
+        h.document.compatMode = 'BackCompat';
+        h.window.innerWidth = 288;
+        h.window.innerHeight = 439;
+        h.window.visualViewport.width = 288;
+        h.window.visualViewport.height = 439;
+        const body = h.document.body;
+        body._rect = { left: 0, top: -969, right: 288, bottom: 65510, width: 288, height: 66479 };
+        body.clientWidth = 288;
+        body.clientHeight = 439;
+        h.container._rect = { left: 24, top: 84, right: 284, bottom: 422, width: 260, height: 338 };
+        const original = h.window.getComputedStyle;
+        h.window.getComputedStyle = el => el === body
+            ? { overflowX: 'auto', overflowY: 'auto' } : original(el);
+        h.update();
+        assert.equal(h.button.hidden, false);
+        assert.equal(h.button.style.left, '230px');
+        assert.equal(h.button.style.top, '308px');
+        // An actually bounded scrollable body still clips its children.
+        body._rect = { left: 0, top: 0, right: 288, bottom: 200, width: 288, height: 200 };
+        body.clientHeight = 200;
+        h.update();
+        assert.equal(h.button.style.top, '86px');
+    });
+
     test('translation defaults to the bottom right of the visible part of a tall block', () => {
         const harness = execute(files[0]);
         assert.equal(harness.button.style.left, '570px');

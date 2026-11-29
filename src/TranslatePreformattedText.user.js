@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-11-27_1.5.53
+// @version      2026-11-29_1.5.54
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -1968,7 +1968,15 @@
                     left = Math.max(left, innerLeft);
                     right = Math.min(right, innerLeft + ancestor.clientWidth);
                 }
-                if (clips('Y')) {
+                // In quirks mode BODY can report the viewport's clientHeight
+                // while its bounding rectangle spans the entire scrolled document.
+                // That is not a nested clipping scrollport. The viewport was
+                // already intersected above; do not offset it by BODY's page scroll.
+                const quirksBodyViewportHeight = ancestor === document.body
+                    && document.compatMode === 'BackCompat'
+                    && Math.abs(ancestor.clientHeight - window.innerHeight) <= 2
+                    && bounds.height > ancestor.clientHeight + 32;
+                if (clips('Y') && !quirksBodyViewportHeight) {
                     top = Math.max(top, innerTop);
                     lower = Math.min(lower, innerTop + ancestor.clientHeight);
                 }

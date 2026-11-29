@@ -1,3 +1,8 @@
+## Quirks-mode translation controls — 2026-11-29
+
+- [Translate Preformatted Text 2026-11-29_1.5.54](src/TranslatePreformattedText.user.js) or [All in One 2026-11-29_1.0.17](src/SharedMenuAllInOne.user.js): fix a BODY viewport-height/document-rectangle mismatch reproduced from the captured Hacker News layout; keep actual nested scrollport clipping.
+- Test [Hacker News discussion](https://news.ycombinator.com/item?id=50663595): reload, scroll to the long preformatted prompt, verify the translation control is visible within the block. Native Edge verification required.
+
 ## Local diagnostic TXT export — 2026-11-29
 
 - [Translation Diagnostics 2026-11-29_1.2.15](src/TranslationDiagnostics.user.js): capture the same sanitized report locally, then tap the TXT save link; no pairing or upload required. Upload failures also offer the captured report as a file.

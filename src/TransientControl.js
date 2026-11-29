@@ -53,7 +53,15 @@
                     left = Math.max(left, innerLeft);
                     right = Math.min(right, innerLeft + ancestor.clientWidth);
                 }
-                if (clips('Y')) {
+                // In quirks mode BODY can report the viewport's clientHeight
+                // while its bounding rectangle spans the entire scrolled document.
+                // That is not a nested clipping scrollport. The viewport was
+                // already intersected above; do not offset it by BODY's page scroll.
+                const quirksBodyViewportHeight = ancestor === document.body
+                    && document.compatMode === 'BackCompat'
+                    && Math.abs(ancestor.clientHeight - window.innerHeight) <= 2
+                    && bounds.height > ancestor.clientHeight + 32;
+                if (clips('Y') && !quirksBodyViewportHeight) {
                     top = Math.max(top, innerTop);
                     lower = Math.min(lower, innerTop + ancestor.clientHeight);
                 }
