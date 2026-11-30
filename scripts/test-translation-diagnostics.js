@@ -240,7 +240,7 @@ test('mobile report panel and success toast are fixed to viewport and never dupl
     assert.equal(toggle.textContent, '已送出');
 });
 
-test('archive.is report UI retains its initial shrink-to-fit compensation and document anchor during zoom', () => {
+test('archive.is report UI retains its initial shrink-to-fit compensation and layout viewport dock during zoom', () => {
     const { h } = run('https://archive.is/R5XUn', h => {
         h.window.visualViewport.scale = 0.4;
         h.window.visualViewport.width = 900;
@@ -265,13 +265,14 @@ test('archive.is report UI retains its initial shrink-to-fit compensation and do
     h.window.visualViewport.width = 360;
     h.dispatchVisualViewportEvent('resize');
     assert.equal(host.style.getPropertyValue('display'), 'block');
-    assert.equal(host.style.getPropertyValue('position'), 'absolute');
-    const anchoredTop = host.style.getPropertyValue('top');
+    assert.equal(host.style.getPropertyValue('position'), 'fixed');
+    const anchoredBottom = host.style.getPropertyValue('bottom');
     const anchoredLeft = host.style.getPropertyValue('left');
+    assert.equal(anchoredBottom, '25px');
     assert.equal(toggle.style.getPropertyValue('transform'), 'scale(2.5)');
     h.window.visualViewport.offsetLeft = 120;
     h.dispatchVisualViewportEvent('scroll');
-    assert.equal(host.style.getPropertyValue('top'), anchoredTop);
+    assert.equal(host.style.getPropertyValue('bottom'), anchoredBottom);
     assert.equal(host.style.getPropertyValue('left'), anchoredLeft);
     h.window.visualViewport.scale = 0.4;
     h.window.visualViewport.width = 900;
@@ -356,7 +357,7 @@ test('unapproved and wrong-origin frame requests cannot extract content', () => 
     assert.equal(child.calls.length, 0);
 });
 
-test('manual pinch zoom anchors report UI and its open panel to the document', () => {
+test('manual pinch zoom keeps report UI and panel on the layout viewport through pan and document scroll', () => {
     const { h, calls } = run('https://micjm.com/');
     const host = h.document.getElementById('tm-webdiag-host');
     const panel = h.document.getElementById('tm-webdiag-panel');
@@ -367,11 +368,20 @@ test('manual pinch zoom anchors report UI and its open panel to the document', (
     h.window.visualViewport.width = 640;
     h.dispatchVisualViewportEvent('resize');
     assert.equal(host.style.getPropertyValue('display'), 'block');
-    assert.equal(host.style.getPropertyValue('position'), 'absolute');
-    assert.equal(panel.style.getPropertyValue('position'), 'absolute');
-    assert.equal(panel.style.getPropertyValue('left'), '0px');
-    assert.equal(panel.style.getPropertyValue('bottom'), '0px');
     assert.equal(host.dataset.pinched, 'true');
+    for (const [scrollY, offsetLeft, offsetTop] of [[0, 0, 0], [0, 100, 200], [700, 100, 150], [1400, 0, 0]]) {
+        h.window.scrollY = scrollY;
+        Object.assign(h.window.visualViewport, { offsetLeft, offsetTop, pageTop: scrollY + offsetTop });
+        h.dispatchVisualViewportEvent('scroll');
+        h.dispatchWindowEvent('scroll');
+        for (const el of [host, panel]) {
+            assert.equal(el.style.getPropertyValue('position'), 'fixed');
+            assert.equal(el.style.getPropertyValue('top'), 'auto');
+            assert.equal(el.style.getPropertyValue('left'), '8px');
+            assert.equal(el.style.getPropertyValue('bottom'), '10px');
+        }
+        assert.equal(toggle.style.getPropertyValue('transform'), 'none');
+    }
     h.window.visualViewport.scale = 1;
     h.dispatchVisualViewportEvent('resize');
     assert.equal(host.style.getPropertyValue('display'), 'block');
