@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-11-29_1.2.15
+// @version      2026-12-01_1.2.16
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -669,7 +669,7 @@
     let diagnosticLayoutWidth = 0;
     let diagnosticNormalVisualWidth = 0;
     let diagnosticOrientation = window.screen?.orientation?.type;
-    let diagnosticAnchor = null;
+    let diagnosticDock = null;
     // Compensate only the report UI for Edge's shrink-to-fit on desktop-width pages.
     // Never alter the webpage or its viewport.
     function fitDiagnosticViewport() {
@@ -695,7 +695,7 @@
             diagnosticLayoutWidth = layoutWidth;
             diagnosticNormalScale = Math.min(1, scale);
             diagnosticNormalVisualWidth = visualWidth;
-            if (layoutChanged || scaleWithoutPinch) diagnosticAnchor = null;
+            if (layoutChanged || scaleWithoutPinch) diagnosticDock = null;
         }
         const pinched = scale > diagnosticNormalScale * 1.05 &&
             visualWidth < diagnosticNormalVisualWidth * 0.98;
@@ -705,16 +705,17 @@
                 el.style.setProperty(prop, value, 'important');
         };
         set(host, 'display', 'block');
-        if (pinched && diagnosticAnchor?.host === host) {
-            // Preserve the pre-zoom document position and CSS transforms so the
-            // controls enlarge naturally with the page and pan out of view.
-            set(host, 'position', 'absolute');
-            set(host, 'left', diagnosticAnchor.x + 'px');
-            set(host, 'top', diagnosticAnchor.y + 'px');
-            set(host, 'bottom', 'auto');
-            set(panel, 'position', 'absolute');
-            set(panel, 'left', '0px');
-            set(panel, 'bottom', diagnosticAnchor.gap + 'px');
+        if (pinched && diagnosticDock?.host === host) {
+            // Keep native layout-viewport docking, not a frozen document
+            // coordinate or the panned visual viewport. Native fixed controls
+            // follow document scrolling but may leave the visible zoomed area.
+            // Preserve the pre-pinch compensation and panel dimensions.
+            for (const el of [host, panel]) {
+                set(el, 'position', 'fixed');
+                set(el, 'left', 8 * diagnosticDock.zoom + 'px');
+                set(el, 'top', 'auto');
+                set(el, 'bottom', 10 * diagnosticDock.zoom + 'px');
+            }
             return;
         }
         const zoom = scale < 0.9 ? Math.min(3.5, 1 / scale) : 1;
@@ -749,12 +750,7 @@
         set(panel, 'width', width + 'px');
         set(panel, 'height', 'auto');
         set(panel, 'max-height', height + 'px');
-        const anchorRect = host.getBoundingClientRect();
-        diagnosticAnchor = {
-            host, x: (window.scrollX || 0) + anchorRect.left,
-            y: (window.scrollY || 0) + anchorRect.top,
-            gap: 0
-        };
+        diagnosticDock = { host, zoom };
     }
 
     function installUI() {
