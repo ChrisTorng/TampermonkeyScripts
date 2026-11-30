@@ -1,3 +1,8 @@
+## Layout-viewport report docking — 2026-12-01
+
+- [Translation Diagnostics 2026-12-01_1.2.16](src/TranslationDiagnostics.user.js): keep the report button and panel at the original layout viewport's lower-left edge during pinch zoom; do not chase the visual viewport or freeze document coordinates.
+- Test [micjm article](https://micjm.com/blog/lowering-perplexity-without-scaling/): reload, pinch zoom, pan and scroll the document; the button may leave the visible area but must not remain attached to article text. Android Edge verification required.
+
 ## Quirks-mode translation controls — 2026-11-29
 
 - [Translate Preformatted Text 2026-11-29_1.5.54](src/TranslatePreformattedText.user.js) or [All in One 2026-11-29_1.0.17](src/SharedMenuAllInOne.user.js): fix a BODY viewport-height/document-rectangle mismatch reproduced from the captured Hacker News layout; keep actual nested scrollport clipping.
