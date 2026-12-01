@@ -46,12 +46,12 @@ test('real browser keeps translation inside its horizontal scrollport and render
                     window.scrollTo({ top: 650, behavior: 'instant' });
                     window.dispatchEvent(new Event('scroll'));
                     await frame();
-                    assert(translationMenu && Math.abs(translationMenu.getBoundingClientRect().top) < 2,
+                    assert(translationMenu && Math.abs(parseFloat(translationMenu.style.top)) < 2,
                         'Before translation the menu should already dock to the top');
                     button.click();
                     await frame();
                     assert(button.getAttribute('aria-pressed') === 'true', 'Translation should convert');
-                    assert(Math.abs(translationMenu.getBoundingClientRect().top) < 2,
+                    assert(Math.abs(parseFloat(translationMenu.style.top)) < 2,
                         'Translation must not be required before the menu docks');
                     button.click();
                     await frame();
@@ -92,8 +92,8 @@ test('real browser keeps translation inside its horizontal scrollport and render
                         assert(document.documentElement.scrollWidth === initialPageWidth,
                             'Menu must not grow page scrollWidth while tracking horizontal scroll');
                     }
-                    // In particular, the menu must remain visible on tall
-                    // legacy-format documents while the page scrolls vertically.
+                    // The menu retains its dock while hiding on forward scroll.
+                    // Reduced motion makes visibility and position deterministic in headless Chromium.
                     document.body.style.minHeight = '3000px';
                     for (const top of [0, 140, 850, 1400, 0]) {
                         window.scrollTo({ left: 0, top, behavior: 'instant' });
@@ -101,9 +101,15 @@ test('real browser keeps translation inside its horizontal scrollport and render
                         await frame();
                         const rect = menu.getBoundingClientRect();
                         const expectedTop = window.visualViewport.offsetTop + Math.max(70 - top, 0);
-                        assert(Math.abs(rect.top - expectedTop) < 2,
-                            'Menu must remain vertically visible after page scroll: scrollY=' +
-                                window.scrollY + ', top=' + rect.top + ', expected=' + expectedTop);
+                        assert(Math.abs(parseFloat(menu.style.top) - expectedTop) < 2,
+                            'Menu must retain its underlying dock: scrollY=' + window.scrollY);
+                        const hidden = top > 0;
+                        assert(document.documentElement.getAttribute('data-tm-edge-scroll-hidden') === String(hidden),
+                            'Scroll direction state must follow page motion: ' + top);
+                        assert(getComputedStyle(menu).visibility === (hidden ? 'hidden' : 'visible'),
+                            'Collapsed menu visibility must follow reading direction: ' + top);
+                        if (hidden) assert(rect.bottom <= 0, 'Hidden menu must slide above the viewport');
+                        else assert(Math.abs(rect.top - expectedTop) < 2, 'Shown menu returns to dock');
                         assert(document.documentElement.scrollWidth === initialPageWidth,
                             'Vertical scrolling must not grow page width');
                     }
@@ -165,7 +171,7 @@ test('real browser keeps translation inside its horizontal scrollport and render
                     assert(window.scrollX === originalScroll.x && window.scrollY === originalScroll.y, 'Exit must restore the pre-entry page scroll position');
                     assert(scroller.scrollLeft === originalScroll.code, 'Other page scrollers must stay unchanged');
                     assert(getComputedStyle(overlay).opacity === '1', 'Overlay must be restored on exit');
-                    assert(getComputedStyle(menu).visibility === 'visible', 'Page menu must be restored on exit');
+                    assert(getComputedStyle(menu).visibility === (document.documentElement.getAttribute('data-tm-edge-scroll-hidden') === 'true' ? 'hidden' : 'visible'), 'Page menu must return to its scroll visibility after fullscreen exit');
                     fullscreen.click();
                     await frame();
                     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -187,7 +193,7 @@ test('real browser keeps translation inside its horizontal scrollport and render
         const result = spawnSync(process.env.CONTROL_BROWSER_BIN, [
             '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
             `--user-data-dir=${path.join(directory, 'profile')}`, '--virtual-time-budget=5000',
-            '--window-size=1100,1000', '--dump-dom', pathToFileURL(file).href,
+            '--window-size=1100,1000', '--force-prefers-reduced-motion', '--dump-dom', pathToFileURL(file).href,
         ], { encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
         assert.ifError(result.error);
         assert.equal(result.status, 0, result.stderr);

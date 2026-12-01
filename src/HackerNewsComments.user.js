@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Comments
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-01_1.5.2
+// @version      2026-12-01_1.5.3
 // @description  Add an article button for Hacker News comments, including pages reached through redirects.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -262,7 +262,11 @@
                 targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
         }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
             groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-            ' { transition: none !important; } }';
+            ' { transition: none !important; } }' + ' ' +
+            groups.flatMap(g => g.slice(1)).flatMap(s => [
+                'html.tm-fullscreen-game-view-active ' + s,
+                'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+            ]).join(', ') + ' { transition: none !important; }';
         html.appendChild(style);
         const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
         let lastY = rootY(), direction = 0, travel = 0, isHidden = false;

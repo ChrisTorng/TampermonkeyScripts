@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-01_1.2.17
+// @version      2026-12-01_1.2.18
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -1190,7 +1190,11 @@
                 targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
         }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
             groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-            ' { transition: none !important; } }';
+            ' { transition: none !important; } }' + ' ' +
+            groups.flatMap(g => g.slice(1)).flatMap(s => [
+                'html.tm-fullscreen-game-view-active ' + s,
+                'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+            ]).join(', ') + ' { transition: none !important; }';
         html.appendChild(style);
         const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
         let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
