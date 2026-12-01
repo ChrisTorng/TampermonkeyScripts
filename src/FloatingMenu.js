@@ -549,7 +549,7 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }' + '\\n' +
+                ' { transition: none !important; } }' + ' ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [
                     'html.tm-fullscreen-game-view-active ' + s,
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
