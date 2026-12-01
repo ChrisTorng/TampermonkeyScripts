@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-01_1.0.18
+// @version      2026-12-01_1.0.19
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -609,7 +609,11 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }';
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
             const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
@@ -1453,7 +1457,11 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }';
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
             const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
@@ -2214,7 +2222,11 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }';
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
             const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
@@ -3861,7 +3873,11 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }';
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
             const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
@@ -6051,7 +6067,11 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }';
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
             const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
@@ -7278,7 +7298,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-01_1.0.18";
+        const installedVersion = "2026-12-01_1.0.19";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

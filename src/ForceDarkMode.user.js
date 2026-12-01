@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Dark Mode
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-01_2.0.22
+// @version      2026-12-01_2.0.23
 // @description  Force dark colors with a shared-menu ☽ toggle and URL-based auto-enable.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -630,7 +630,11 @@
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
             }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
                 groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
-                ' { transition: none !important; } }';
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
             const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
