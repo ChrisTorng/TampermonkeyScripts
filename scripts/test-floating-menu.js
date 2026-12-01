@@ -680,4 +680,6 @@ test('shared edge-scroll controller follows direction without changing viewport 
     assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
     vm.runInNewContext(block, {document:doc,window:win});
     assert.equal(Object.keys(styles).length,1);
+    assert.doesNotMatch(Object.values(styles)[0].textContent, /tm-blog-bookmarks-save/,
+        'Per-article bookmark stars must not be targeted by edge-scroll CSS');
 });

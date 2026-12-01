@@ -1,3 +1,17 @@
+## Preserve BetaCats article bookmark stars — 2026-12-01
+
+- [AllGoInternetArchive 2026-12-01_1.3.23](src/AllGoInternetArchive.user.js)
+- [InternetArchive 2026-12-01_1.5.23](src/InternetArchive.user.js)
+- [ForceMobileView 2026-12-01_2.1.27](src/ForceMobileView.user.js)
+- [ForceDarkMode 2026-12-01_2.0.24](src/ForceDarkMode.user.js)
+- [TranslatePreformattedText 2026-12-01_1.5.57](src/TranslatePreformattedText.user.js)
+- [SharedMenuAllInOne 2026-12-01_1.0.20](src/SharedMenuAllInOne.user.js)
+- [TranslationDiagnostics 2026-12-01_1.2.19](src/TranslationDiagnostics.user.js)
+- [HackerNewsComments 2026-12-01_1.5.4](src/HackerNewsComments.user.js)
+- [YouTubeTools 2026-12-01_1.8.6](src/YouTubeTools.user.js)
+- Exclude all BetaCats per-article bookmark stars from global scroll hiding, without changing their original docking logic. Other edge controls continue to hide and reveal. Update the bundle OR five standalone scripts, and the standalone edge-control scripts together.
+- Test [BetaCats](https://hackernews.betacat.io/): stars retain their existing positions and visibility while the global edge controls slide away. Reload first.
+
 ## Scroll-direction floating controls — 2026-12-01
 
 - [AllGoInternetArchive 2026-12-01_1.3.22](src/AllGoInternetArchive.user.js)
