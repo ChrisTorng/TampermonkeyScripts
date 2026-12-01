@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-01_1.2.18
+// @version      2026-12-01_1.2.19
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -1173,8 +1173,7 @@
             document.getElementById(marker)) return;
         const groups = [
             ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
-            ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
-            ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+            ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
         ];
         const style = document.createElement('style');
         style.id = marker;
@@ -1184,7 +1183,7 @@
             const targets = selectors.map(s => hidden + ' ' + s);
             const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
             const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
-                direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+                '0 ' + distance;
             return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
                 targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
                 targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
@@ -1212,7 +1211,6 @@
             isHidden = value;
             if (value && document.querySelectorAll) {
                 for (const [edge, ...selectors] of groups) {
-                    if (edge === 'right') continue;
                     for (const el of document.querySelectorAll(selectors.join(', '))) {
                         const rect = el.getBoundingClientRect?.();
                         if (!rect) continue;

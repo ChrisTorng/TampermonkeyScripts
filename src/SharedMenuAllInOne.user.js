@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-01_1.0.19
+// @version      2026-12-01_1.0.20
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -592,8 +592,7 @@
                 document.getElementById(marker)) return;
             const groups = [
                 ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
-                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
-                ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
             ];
             const style = document.createElement('style');
             style.id = marker;
@@ -603,7 +602,7 @@
                 const targets = selectors.map(s => hidden + ' ' + s);
                 const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
                 const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
-                    direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+                    '0 ' + distance;
                 return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
                     targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
@@ -631,7 +630,6 @@
                 isHidden = value;
                 if (value && document.querySelectorAll) {
                     for (const [edge, ...selectors] of groups) {
-                        if (edge === 'right') continue;
                         for (const el of document.querySelectorAll(selectors.join(', '))) {
                             const rect = el.getBoundingClientRect?.();
                             if (!rect) continue;
@@ -1440,8 +1438,7 @@
                 document.getElementById(marker)) return;
             const groups = [
                 ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
-                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
-                ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
             ];
             const style = document.createElement('style');
             style.id = marker;
@@ -1451,7 +1448,7 @@
                 const targets = selectors.map(s => hidden + ' ' + s);
                 const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
                 const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
-                    direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+                    '0 ' + distance;
                 return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
                     targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
@@ -1479,7 +1476,6 @@
                 isHidden = value;
                 if (value && document.querySelectorAll) {
                     for (const [edge, ...selectors] of groups) {
-                        if (edge === 'right') continue;
                         for (const el of document.querySelectorAll(selectors.join(', '))) {
                             const rect = el.getBoundingClientRect?.();
                             if (!rect) continue;
@@ -2205,8 +2201,7 @@
                 document.getElementById(marker)) return;
             const groups = [
                 ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
-                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
-                ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
             ];
             const style = document.createElement('style');
             style.id = marker;
@@ -2216,7 +2211,7 @@
                 const targets = selectors.map(s => hidden + ' ' + s);
                 const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
                 const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
-                    direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+                    '0 ' + distance;
                 return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
                     targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
@@ -2244,7 +2239,6 @@
                 isHidden = value;
                 if (value && document.querySelectorAll) {
                     for (const [edge, ...selectors] of groups) {
-                        if (edge === 'right') continue;
                         for (const el of document.querySelectorAll(selectors.join(', '))) {
                             const rect = el.getBoundingClientRect?.();
                             if (!rect) continue;
@@ -3856,8 +3850,7 @@
                 document.getElementById(marker)) return;
             const groups = [
                 ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
-                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
-                ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
             ];
             const style = document.createElement('style');
             style.id = marker;
@@ -3867,7 +3860,7 @@
                 const targets = selectors.map(s => hidden + ' ' + s);
                 const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
                 const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
-                    direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+                    '0 ' + distance;
                 return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
                     targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
@@ -3895,7 +3888,6 @@
                 isHidden = value;
                 if (value && document.querySelectorAll) {
                     for (const [edge, ...selectors] of groups) {
-                        if (edge === 'right') continue;
                         for (const el of document.querySelectorAll(selectors.join(', '))) {
                             const rect = el.getBoundingClientRect?.();
                             if (!rect) continue;
@@ -6050,8 +6042,7 @@
                 document.getElementById(marker)) return;
             const groups = [
                 ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
-                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
-                ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
             ];
             const style = document.createElement('style');
             style.id = marker;
@@ -6061,7 +6052,7 @@
                 const targets = selectors.map(s => hidden + ' ' + s);
                 const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
                 const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
-                    direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+                    '0 ' + distance;
                 return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
                     targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
                     targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
@@ -6089,7 +6080,6 @@
                 isHidden = value;
                 if (value && document.querySelectorAll) {
                     for (const [edge, ...selectors] of groups) {
-                        if (edge === 'right') continue;
                         for (const el of document.querySelectorAll(selectors.join(', '))) {
                             const rect = el.getBoundingClientRect?.();
                             if (!rect) continue;
@@ -7298,7 +7288,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-01_1.0.19";
+        const installedVersion = "2026-12-01_1.0.20";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
