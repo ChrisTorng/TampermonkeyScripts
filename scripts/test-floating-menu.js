@@ -654,3 +654,30 @@ describe('shared floating menu', () => {
         }
     });
 });
+
+
+test('shared edge-scroll controller follows direction without changing viewport anchors', () => {
+    const source = fs.readFileSync(path.join(root, 'src/FloatingMenu.js'), 'utf8');
+    const block = source.split('// BEGIN EDGE SCROLL CONTROLS')[1].split('// END EDGE SCROLL CONTROLS')[0];
+    const attrs = {}, listeners = {}, styles = {};
+    const html = { clientHeight: 760, setAttribute(k,v) { attrs[k]=v; }, appendChild(el) { styles[el.id]=el; } };
+    const doc = { documentElement: html, scrollingElement: { scrollTop: 0 }, getElementById: id=>styles[id],
+        createElement: ()=>({}), querySelectorAll: ()=>[], addEventListener(k, fn) { listeners[k]=fn; } };
+    const win = { innerHeight:760, visualViewport:{scale:1}, addEventListener(){} };
+    win.top=win.self=win;
+    vm.runInNewContext(block, {document:doc, window:win});
+    const scroll = y => { doc.scrollingElement.scrollTop=y; listeners.scroll({target:doc}); };
+    scroll(5); assert.notEqual(attrs['data-tm-edge-scroll-hidden'], 'true');
+    scroll(20); assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
+    scroll(16); assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
+    scroll(3); assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
+    scroll(50); listeners.touchstart({touches:[{},{}],target:doc});
+    win.visualViewport.scale=2; scroll(30);
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
+    listeners.touchend({touches:[]}); scroll(10);
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
+    win.visualViewport.scale=1; scroll(0);
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
+    vm.runInNewContext(block, {document:doc,window:win});
+    assert.equal(Object.keys(styles).length,1);
+});

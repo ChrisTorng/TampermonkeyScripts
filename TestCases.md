@@ -194,3 +194,9 @@ Section note: local DOM tests run the four main userscripts together, exercise t
 
 
 - [Scott Aaronson legacy WordPress article](https://scottaaronson.blog/?p=10379) — Force Mobile View and Force Dark Mode. **Coverage:** captured real DOM/CSS; Android Edge manual regression pending.
+
+
+### Scroll-direction edge controls
+
+- [YouTube mobile](https://m.youtube.com/): fixed speed overlay follows vertical page scroll, not fullscreen playback. Android Edge manual test pending.
+- [Hacker News discussion](https://news.ycombinator.com/item?id=50663595): closed menu/report slide out and back; in-article translation controls remain. Direction state covered by a synthetic DOM test; Android Edge manual test pending.

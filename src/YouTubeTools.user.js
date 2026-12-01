@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Tools
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-10_1.8.3
+// @version      2026-12-01_1.8.5
 // @description  Control YouTube playback speed and Android Edge fullscreen; rotate landscape embedded videos automatically.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -1537,3 +1537,115 @@ html.tm-yt-edge-alt-fullscreen ytm-player button[title*="full screen" i] {
         handleRouteChange();
     }
 })();
+
+// BEGIN EDGE SCROLL CONTROLS
+(function installEdgeScrollControls() {
+    'use strict';
+    if (window.top !== window.self || typeof window.addEventListener !== 'function') return;
+    const marker = 'tm-edge-scroll-controls-style';
+    function install() {
+        const html = document.documentElement;
+        if (!html || typeof html.setAttribute !== 'function' || !document.getElementById ||
+            document.getElementById(marker)) return;
+        const groups = [
+            ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
+            ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]'],
+            ['right', '.tm-blog-bookmarks-save[data-bookmarks-position="center"]']
+        ];
+        const style = document.createElement('style');
+        style.id = marker;
+        const hidden = 'html[data-tm-edge-scroll-hidden="true"]';
+        style.textContent = groups.map(([direction, ...selectors]) => {
+            const base = selectors.join(', ');
+            const targets = selectors.map(s => hidden + ' ' + s);
+            const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
+            const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
+                direction === 'down' ? '0 ' + distance : 'calc(100% + 12px) 0';
+            return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
+                targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
+                targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
+        }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
+            groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
+            ' { transition: none !important; } }' + ' ' +
+            groups.flatMap(g => g.slice(1)).flatMap(s => [
+                'html.tm-fullscreen-game-view-active ' + s,
+                'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+            ]).join(', ') + ' { transition: none !important; }';
+        html.appendChild(style);
+        const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+        let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
+        let pinchBase = null, touchingMultiple = false;
+        const nested = new WeakMap();
+        const scale = () => window.visualViewport?.scale || 1;
+        const rootTarget = t => !t || t === window || t === document || t === html ||
+            t === document.body || t === document.scrollingElement;
+        const mainScroller = t => t && !rootTarget(t) &&
+            t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
+            t.scrollHeight > t.clientHeight + 8 &&
+            !t.closest?.('#tm-shared-floating-menu, #tm-webdiag-host, #tm-reading-insights');
+        const setHidden = value => {
+            if (value === isHidden) return;
+            isHidden = value;
+            if (value && document.querySelectorAll) {
+                for (const [edge, ...selectors] of groups) {
+                    if (edge === 'right') continue;
+                    for (const el of document.querySelectorAll(selectors.join(', '))) {
+                        const rect = el.getBoundingClientRect?.();
+                        if (!rect) continue;
+                        const height = Math.max(window.innerHeight || 0, html.clientHeight || 0);
+                        const distance = Math.max(12, edge === 'up' ? rect.bottom + 12 : height - rect.top + 12);
+                        el.style?.setProperty('--tm-edge-scroll-distance', distance + 'px');
+                    }
+                }
+            }
+            html.setAttribute('data-tm-edge-scroll-hidden', String(value));
+        };
+        const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+        const scroll = event => {
+            const target = event?.target;
+            let y, previous;
+            if (rootTarget(target)) { y = rootY(); previous = lastY; lastY = y; }
+            else if (mainScroller(target)) {
+                y = Math.max(0, target.scrollTop || 0);
+                previous = nested.get(target);
+                nested.set(target, y);
+                if (previous === undefined) return;
+            } else return;
+            if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
+            if (pinchBase !== null) pinchBase = null;
+            if (y <= 1) { direction = travel = 0; setHidden(false); return; }
+            const delta = (y - previous) * scale();
+            if (!delta) return;
+            const sign = Math.sign(delta);
+            if (direction !== sign) { direction = sign; travel = 0; }
+            travel += Math.abs(delta);
+            if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+        };
+        function seedScroller(event) {
+            for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
+                if (mainScroller(t)) { nested.set(t, Math.max(0, t.scrollTop || 0)); break; }
+            }
+        }
+        document.addEventListener('scroll', scroll, { capture: true, passive: true });
+        window.addEventListener('scroll', scroll, { passive: true });
+        document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
+        document.addEventListener('touchstart', event => {
+            seedScroller(event);
+            if (event.touches?.length >= 2) {
+                if (!touchingMultiple) pinchBase = scale();
+                touchingMultiple = true; resetMotion();
+            }
+        }, { capture: true, passive: true });
+        const endTouch = event => {
+            if (touchingMultiple && (!event.touches || event.touches.length < 2)) {
+                touchingMultiple = false; resetMotion();
+            }
+        };
+        document.addEventListener('touchend', endTouch, { capture: true, passive: true });
+        document.addEventListener('touchcancel', endTouch, { capture: true, passive: true });
+        window.addEventListener('pageshow', () => { resetMotion(); setHidden(false); });
+    }
+    if (document.documentElement) install();
+    else document.addEventListener('DOMContentLoaded', install, { once: true });
+})();
+// END EDGE SCROLL CONTROLS
