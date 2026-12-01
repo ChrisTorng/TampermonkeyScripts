@@ -1,3 +1,17 @@
+## Scroll-direction floating controls — 2026-12-01
+
+- [AllGoInternetArchive 2026-12-01_1.3.21](src/AllGoInternetArchive.user.js)
+- [InternetArchive 2026-12-01_1.5.21](src/InternetArchive.user.js)
+- [ForceMobileView 2026-12-01_2.1.25](src/ForceMobileView.user.js)
+- [ForceDarkMode 2026-12-01_2.0.22](src/ForceDarkMode.user.js)
+- [TranslatePreformattedText 2026-12-01_1.5.55](src/TranslatePreformattedText.user.js)
+- [SharedMenuAllInOne 2026-12-01_1.0.18](src/SharedMenuAllInOne.user.js)
+- [TranslationDiagnostics 2026-12-01_1.2.17](src/TranslationDiagnostics.user.js)
+- [HackerNewsComments 2026-12-01_1.5.2](src/HackerNewsComments.user.js)
+- [YouTubeTools 2026-12-01_1.8.4](src/YouTubeTools.user.js)
+- Scroll down to slide closed edge controls away; scroll up to reveal them. Keep expanded panels, inline article controls, fullscreen playback, and pinch anchoring independent. Update the bundle OR the five standalone menu scripts together.
+- Test [long Hacker News discussion](https://news.ycombinator.com/item?id=50663595), [BetaCats](https://hackernews.betacat.io/) and [YouTube](https://m.youtube.com/). Reload first. Android Edge native testing remains required.
+
 ## Layout-viewport report docking — 2026-12-01
 
 - [Translation Diagnostics 2026-12-01_1.2.16](src/TranslationDiagnostics.user.js): keep the report button and panel at the original layout viewport's lower-left edge during pinch zoom; do not chase the visual viewport or freeze document coordinates.

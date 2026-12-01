@@ -23,6 +23,8 @@ On each top-level page load, the bundle checks the small [official main version 
 
 ## Shared floating-menu scripts — update together when the menu changes
 
+Collapsed edge controls slide out while scrolling down and reappear when scrolling up. Expanded tools and article-anchored buttons stay available.
+
 **Already installed?** Prefer Tampermonkey Dashboard → Settings → Userscript Update → a suitable Check Interval + **Automatic installation**. All five scripts already have `@version`, `@updateURL`, and `@downloadURL` pointing to `main`; published updates should require no manual install tabs. Reload the affected page after an update.
 
 [Manual test-build updater (open in Edge on Android)](tests/SharedFloatingMenuUpdates/index.html) — use for unmerged PR builds; on supported mobile devices the page offers an Edge deep link. Each Tampermonkey Update still needs individual confirmation, and in-app browsers may block deep links.
