@@ -6,6 +6,70 @@ const { spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
+test('Minerva collapsed article keeps rendered text without opening the section', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium browser executable',
+}, () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/TranslatePreformattedText.user.js'), 'utf8');
+    const wikiRule = source.match(/    function preserveWikipediaCollapsedTranslation\(\) \{[\s\S]*?^    \}/m)?.[0];
+    assert(wikiRule);
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-wikipedia-browser-'));
+    try {
+        // Use the captured Minerva selectors and exercise both states of
+        // its actual collapse contract in Chromium, including the UA CSS.
+        const html = `<!doctype html><html class="client-js mf-expand-sections-clientpref-0">
+            <head><style>
+                .client-js.mf-expand-sections-clientpref-0 .mw-parser-output[data-mw-parsoid-version]
+                    > section > .mw-heading + div:not(.mf-collapsible-content) { display:none }
+            </style></head><body class="mf-collapsible-sections">
+            <main id="mw-content-text"><div class="mw-parser-output" data-mw-parsoid-version="0.25">
+                <section><div class="mw-heading"><h2 id="Discovery">Discovery</h2></div>
+                    <div class="mw-collapsible-content"><p>Article paragraph with enough text for layout.</p></div>
+                </section>
+            </div></main>
+            <aside hidden="until-found" class="mw-collapsible-content"><p>Unrelated widget</p></aside>
+            <output id="wiki-test"></output><script>
+                const isWikipedia = true;
+                ${wikiRule}
+                function check(condition, message) { if (!condition) throw Error(message); }
+                const output = document.querySelector('#wiki-test');
+                const section = document.querySelector('section .mw-collapsible-content');
+                const articleHasLayout = () => section.querySelector('p').offsetHeight > 0;
+                try {
+                    check(getComputedStyle(section).display === 'none', 'Minerva initially suppresses layout');
+                    section.classList.add('mf-collapsible-content');
+                    section.hidden = 'until-found';
+                    check(getComputedStyle(section).contentVisibility === 'hidden', 'Chromium skips hidden-until-found descendants');
+                    section.classList.remove('mf-collapsible-content');
+                    section.hidden = false;
+                    preserveWikipediaCollapsedTranslation();
+                    check(section.offsetHeight === 0 && articleHasLayout(), 'Initial collapse should clip rendered paragraphs');
+                    section.classList.add('mf-collapsible-content');
+                    section.hidden = 'until-found';
+                    check(section.hidden === 'until-found' && section.offsetHeight === 0 && articleHasLayout(),
+                        'Interactive collapse should clip rendered paragraphs and retain the hidden marker');
+                    section.hidden = false;
+                    check(section.offsetHeight > 0 && articleHasLayout(), 'Expand restores normal section height');
+                    check(getComputedStyle(document.querySelector('aside')).contentVisibility === 'hidden',
+                        'Non-article hidden content must stay hidden');
+                    output.textContent = 'PASS';
+                } catch (error) { output.textContent = error.message; }
+            </script></body></html>`;
+        const fixture = path.join(directory, 'minerva.html');
+        fs.writeFileSync(fixture, html);
+        const result = spawnSync(process.env.CONTROL_BROWSER_BIN, [
+            '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+            '--user-data-dir=' + path.join(directory, 'profile'), '--window-size=412,840',
+            '--dump-dom', pathToFileURL(fixture).href,
+        ], { encoding: 'utf8', timeout: 30000 });
+        assert.ifError(result.error);
+        assert.equal(result.status, 0, result.stderr);
+        const output = result.stdout.match(/<output id="wiki-test">(.*?)<\/output>/)?.[1];
+        assert.equal(output, 'PASS');
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
+
 test('real browser keeps translation inside its horizontal scrollport and renders the compact fullscreen control', {
     skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium browser executable',
 }, () => {

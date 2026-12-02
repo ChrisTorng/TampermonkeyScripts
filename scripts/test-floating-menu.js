@@ -663,7 +663,8 @@ test('shared edge-scroll controller follows direction without changing viewport 
     const html = { clientHeight: 760, setAttribute(k,v) { attrs[k]=v; }, appendChild(el) { styles[el.id]=el; } };
     const doc = { documentElement: html, scrollingElement: { scrollTop: 0 }, getElementById: id=>styles[id],
         createElement: ()=>({}), querySelectorAll: ()=>[], addEventListener(k, fn) { listeners[k]=fn; } };
-    const win = { innerHeight:760, visualViewport:{scale:1}, addEventListener(){} };
+    const viewport = { scale: 1, pageTop: 0, addEventListener(k, fn) { listeners['viewport:' + k] = fn; } };
+    const win = { innerHeight:760, visualViewport:viewport, addEventListener(){} };
     win.top=win.self=win;
     vm.runInNewContext(block, {document:doc, window:win});
     const scroll = y => { doc.scrollingElement.scrollTop=y; listeners.scroll({target:doc}); };
@@ -672,11 +673,22 @@ test('shared edge-scroll controller follows direction without changing viewport 
     scroll(16); assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
     scroll(3); assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
     scroll(50); listeners.touchstart({touches:[{},{}],target:doc});
-    win.visualViewport.scale=2; scroll(30);
+    viewport.scale=2; scroll(30);
     assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
-    listeners.touchend({touches:[]}); scroll(10);
+    viewport.pageTop=40; listeners['viewport:scroll']({target:viewport});
     assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
-    win.visualViewport.scale=1; scroll(0);
+    listeners.touchend({touches:[]});
+    viewport.pageTop=36; listeners['viewport:scroll']({target:viewport});
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
+    viewport.pageTop=48; listeners['viewport:scroll']({target:viewport});
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
+    scroll(65);
+    scroll(62);
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
+    viewport.scale=1; viewport.pageTop=0; scroll(62);
+    win.scrollY=180; scroll(0);
+    assert.equal(attrs['data-tm-edge-scroll-hidden'], 'true');
+    win.scrollY=174; scroll(0);
     assert.equal(attrs['data-tm-edge-scroll-hidden'], 'false');
     vm.runInNewContext(block, {document:doc,window:win});
     assert.equal(Object.keys(styles).length,1);
