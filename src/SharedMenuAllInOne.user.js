@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-02_1.0.22
+// @version      2026-12-02_1.0.23
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -7316,20 +7316,24 @@
         // toggle, and clip only these article bodies with their layout enabled.
         const style = document.createElement('style');
         style.id = 'tm-wikipedia-collapsed-translation';
+        const heading = 'body.mf-collapsible-sections #mw-content-text '
+            + '.mw-parser-output[data-mw-parsoid-version] > section > .mw-heading';
+        const clipped = `{
+            display: block !important;
+            content-visibility: visible !important;
+            height: 0 !important; min-height: 0 !important; max-height: 0 !important;
+            overflow: hidden !important;
+            padding-block: 0 !important; margin-block: 0 !important;
+            border-block-width: 0 !important; pointer-events: none !important;
+        }`;
+        // Match Minerva's responsive initial collapse breakpoint. Sections
+        // start expanded on wide screens, even when using the Minerva skin.
         style.textContent = `
-            .client-js.mf-expand-sections-clientpref-0 body.mf-collapsible-sections
-                #mw-content-text .mw-parser-output[data-mw-parsoid-version] > section
-                > .mw-heading:not(:has(:target)) + .mw-collapsible-content:not(.mf-collapsible-content, :has(:target)),
-            body.mf-collapsible-sections #mw-content-text
-                .mw-parser-output[data-mw-parsoid-version] > section
-                > .mw-heading + .mw-collapsible-content[hidden="until-found"] {
-                display: block !important;
-                content-visibility: visible !important;
-                height: 0 !important; min-height: 0 !important; max-height: 0 !important;
-                overflow: hidden !important;
-                padding-block: 0 !important; margin-block: 0 !important;
-                border-block-width: 0 !important; pointer-events: none !important;
+            @media screen and (max-width: 639px) {
+                .client-js.mf-expand-sections-clientpref-0 ${heading}:not(:has(:target))
+                    + .mw-collapsible-content:not(.mf-collapsible-content, :has(:target)) ${clipped}
             }
+            ${heading} + .mw-collapsible-content[hidden="until-found"] ${clipped}
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -7402,7 +7406,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-02_1.0.22";
+        const installedVersion = "2026-12-02_1.0.23";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

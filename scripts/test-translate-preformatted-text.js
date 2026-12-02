@@ -994,6 +994,7 @@ describe('Translate Preformatted Text', () => {
         assert.ok(style);
         assert.match(style.textContent, /\.mw-collapsible-content\[hidden="until-found"\]/);
         assert.match(style.textContent, /\.mf-expand-sections-clientpref-0 body\.mf-collapsible-sections/);
+        assert.match(style.textContent, /@media screen and \(max-width: 639px\)/);
         assert.match(style.textContent, /display: block !important/);
         assert.match(style.textContent, /content-visibility: visible !important/);
         assert.match(style.textContent, /height: 0 !important/);

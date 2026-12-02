@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-02_1.5.59
+// @version      2026-12-02_1.5.60
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -3110,20 +3110,24 @@
         // toggle, and clip only these article bodies with their layout enabled.
         const style = document.createElement('style');
         style.id = 'tm-wikipedia-collapsed-translation';
+        const heading = 'body.mf-collapsible-sections #mw-content-text '
+            + '.mw-parser-output[data-mw-parsoid-version] > section > .mw-heading';
+        const clipped = `{
+            display: block !important;
+            content-visibility: visible !important;
+            height: 0 !important; min-height: 0 !important; max-height: 0 !important;
+            overflow: hidden !important;
+            padding-block: 0 !important; margin-block: 0 !important;
+            border-block-width: 0 !important; pointer-events: none !important;
+        }`;
+        // Match Minerva's responsive initial collapse breakpoint. Sections
+        // start expanded on wide screens, even when using the Minerva skin.
         style.textContent = `
-            .client-js.mf-expand-sections-clientpref-0 body.mf-collapsible-sections
-                #mw-content-text .mw-parser-output[data-mw-parsoid-version] > section
-                > .mw-heading:not(:has(:target)) + .mw-collapsible-content:not(.mf-collapsible-content, :has(:target)),
-            body.mf-collapsible-sections #mw-content-text
-                .mw-parser-output[data-mw-parsoid-version] > section
-                > .mw-heading + .mw-collapsible-content[hidden="until-found"] {
-                display: block !important;
-                content-visibility: visible !important;
-                height: 0 !important; min-height: 0 !important; max-height: 0 !important;
-                overflow: hidden !important;
-                padding-block: 0 !important; margin-block: 0 !important;
-                border-block-width: 0 !important; pointer-events: none !important;
+            @media screen and (max-width: 639px) {
+                .client-js.mf-expand-sections-clientpref-0 ${heading}:not(:has(:target))
+                    + .mw-collapsible-content:not(.mf-collapsible-content, :has(:target)) ${clipped}
             }
+            ${heading} + .mw-collapsible-content[hidden="until-found"] ${clipped}
         `;
         (document.head || document.documentElement).appendChild(style);
     }

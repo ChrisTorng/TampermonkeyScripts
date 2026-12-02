@@ -18,8 +18,10 @@ test('Minerva collapsed article keeps rendered text without opening the section'
         // its actual collapse contract in Chromium, including the UA CSS.
         const html = `<!doctype html><html class="client-js mf-expand-sections-clientpref-0">
             <head><style>
-                .client-js.mf-expand-sections-clientpref-0 .mw-parser-output[data-mw-parsoid-version]
-                    > section > .mw-heading + div:not(.mf-collapsible-content) { display:none }
+                @media screen and (max-width: 639px) {
+                    .client-js.mf-expand-sections-clientpref-0 .mw-parser-output[data-mw-parsoid-version]
+                        > section > .mw-heading + div:not(.mf-collapsible-content) { display:none }
+                }
             </style></head><body class="mf-collapsible-sections">
             <main id="mw-content-text"><div class="mw-parser-output" data-mw-parsoid-version="0.25">
                 <section><div class="mw-heading"><h2 id="Discovery">Discovery</h2></div>
@@ -34,15 +36,18 @@ test('Minerva collapsed article keeps rendered text without opening the section'
                 const output = document.querySelector('#wiki-test');
                 const section = document.querySelector('section .mw-collapsible-content');
                 const articleHasLayout = () => section.querySelector('p').offsetHeight > 0;
+                const initiallyCollapsed = matchMedia('(max-width: 639px)').matches;
                 try {
-                    check(getComputedStyle(section).display === 'none', 'Minerva initially suppresses layout');
+                    check((getComputedStyle(section).display === 'none') === initiallyCollapsed,
+                        'Minerva initially suppresses layout on narrow screens');
                     section.classList.add('mf-collapsible-content');
                     section.hidden = 'until-found';
                     check(getComputedStyle(section).contentVisibility === 'hidden', 'Chromium skips hidden-until-found descendants');
                     section.classList.remove('mf-collapsible-content');
                     section.hidden = false;
                     preserveWikipediaCollapsedTranslation();
-                    check(section.offsetHeight === 0 && articleHasLayout(), 'Initial collapse should clip rendered paragraphs');
+                    check((section.offsetHeight === 0) === initiallyCollapsed && articleHasLayout(),
+                        'Initial collapse should clip rendered paragraphs only on narrow screens');
                     section.classList.add('mf-collapsible-content');
                     section.hidden = 'until-found';
                     check(section.hidden === 'until-found' && section.offsetHeight === 0 && articleHasLayout(),
@@ -56,15 +61,17 @@ test('Minerva collapsed article keeps rendered text without opening the section'
             </script></body></html>`;
         const fixture = path.join(directory, 'minerva.html');
         fs.writeFileSync(fixture, html);
-        const result = spawnSync(process.env.CONTROL_BROWSER_BIN, [
-            '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
-            '--user-data-dir=' + path.join(directory, 'profile'), '--window-size=412,840',
-            '--dump-dom', pathToFileURL(fixture).href,
-        ], { encoding: 'utf8', timeout: 30000 });
-        assert.ifError(result.error);
-        assert.equal(result.status, 0, result.stderr);
-        const output = result.stdout.match(/<output id="wiki-test">(.*?)<\/output>/)?.[1];
-        assert.equal(output, 'PASS');
+        for (const width of [412, 900]) {
+            const result = spawnSync(process.env.CONTROL_BROWSER_BIN, [
+                '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+                '--user-data-dir=' + path.join(directory, 'profile-' + width), `--window-size=${width},840`,
+                '--dump-dom', pathToFileURL(fixture).href,
+            ], { encoding: 'utf8', timeout: 30000 });
+            assert.ifError(result.error);
+            assert.equal(result.status, 0, result.stderr);
+            const output = result.stdout.match(/<output id="wiki-test">(.*?)<\/output>/)?.[1];
+            assert.equal(output, 'PASS', `Minerva at ${width}px: ${output}`);
+        }
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });
     }
