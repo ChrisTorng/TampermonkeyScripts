@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-01_1.0.20
+// @version      2026-12-02_1.0.21
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -7099,7 +7099,7 @@
         if (root === document) enhanceOpenSSHReleaseNotes();
         enableAstroFullPageNavigation(root);
         enableMastodonTranslation(root);
-        revealWikipediaSections(root);
+        preserveWikipediaCollapsedTranslation();
         if (root.nodeType === 1 && isSpecialBlock(root)) {
             enhance(root);
         }
@@ -7202,22 +7202,23 @@
             && Boolean(element.querySelector('[data-testid="code-cell"]'));
     }
 
-    function revealWikipediaSections(root) {
-        if (!isWikipedia) {
-            return;
-        }
-
-        const sections = [];
-        if (root.nodeType === 1 && root.classList.contains('mw-collapsible-content')) {
-            sections.push(root);
-        }
-        if (root.querySelectorAll) {
-            sections.push(...root.querySelectorAll('.mw-collapsible-content'));
-        }
-        sections.forEach((section) => {
-            section.hidden = false;
-            section.removeAttribute('hidden');
-        });
+    function preserveWikipediaCollapsedTranslation() {
+        if (!isWikipedia || document.getElementById('tm-wikipedia-collapsed-translation')) return;
+        // Preserve the site's hidden state and toggle logic. BetaCat mobile Edge
+        // testing confirmed that clipped zero-height content can be translated.
+        // Never globally reveal hidden UI, dialogs, or private content.
+        const style = document.createElement('style');
+        style.id = 'tm-wikipedia-collapsed-translation';
+        style.textContent = `
+            .mw-collapsible-content[hidden] {
+                display: block !important;
+                height: 0 !important; min-height: 0 !important; max-height: 0 !important;
+                overflow: hidden !important;
+                padding-block: 0 !important; margin-block: 0 !important;
+                border-block-width: 0 !important; pointer-events: none !important;
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
     }
 
     allButton.addEventListener('click', (event) => {
@@ -7249,7 +7250,7 @@
         mutations.forEach((mutation) => {
             if (restoreInlineCode(mutation.target)) return;
             if (mutation.type === 'attributes') {
-                revealWikipediaSections(mutation.target);
+                preserveWikipediaCollapsedTranslation();
                 if ((mutation.target === document.documentElement && mutation.attributeName === 'translate')
                     || (mutation.target?.tagName === 'META'
                         && ['content', 'name'].includes(mutation.attributeName))) {
@@ -7275,7 +7276,7 @@
         }
     }).observe(document.documentElement, {
         attributes: true,
-        attributeFilter: isWikipedia ? ['hidden', 'translate', 'content', 'name'] : ['translate', 'content', 'name'],
+        attributeFilter: ['translate', 'content', 'name'],
         characterData: true,
         childList: true,
         subtree: true,
@@ -7288,7 +7289,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-01_1.0.20";
+        const installedVersion = "2026-12-02_1.0.21";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
