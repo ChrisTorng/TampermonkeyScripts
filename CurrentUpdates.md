@@ -1,3 +1,8 @@
+## Translation-friendly Wikipedia collapse — 2026-12-02
+
+- [TranslatePreformattedText 2026-12-02_1.5.58](src/TranslatePreformattedText.user.js) or [SharedMenuAllInOne 2026-12-02_1.0.21](src/SharedMenuAllInOne.user.js).
+- Keep collapsed Wikipedia article text in zero-height clipped boxes rather than forcing sections open. Reload and test [Wikipedia](https://en.wikipedia.org/wiki/Parque_Arqueol%C3%B3gico_do_Solst%C3%ADcio): collapse, translate, expand; native Edge verification remains required.
+
 ## Preserve BetaCats article bookmark stars — 2026-12-01
 
 - [AllGoInternetArchive 2026-12-01_1.3.23](src/AllGoInternetArchive.user.js)

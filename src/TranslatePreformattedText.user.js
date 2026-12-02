@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-01_1.5.57
+// @version      2026-12-02_1.5.58
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -2977,7 +2977,7 @@
         if (root === document) enhanceOpenSSHReleaseNotes();
         enableAstroFullPageNavigation(root);
         enableMastodonTranslation(root);
-        revealWikipediaSections(root);
+        preserveWikipediaCollapsedTranslation();
         if (root.nodeType === 1 && isSpecialBlock(root)) {
             enhance(root);
         }
@@ -3080,22 +3080,23 @@
             && Boolean(element.querySelector('[data-testid="code-cell"]'));
     }
 
-    function revealWikipediaSections(root) {
-        if (!isWikipedia) {
-            return;
-        }
-
-        const sections = [];
-        if (root.nodeType === 1 && root.classList.contains('mw-collapsible-content')) {
-            sections.push(root);
-        }
-        if (root.querySelectorAll) {
-            sections.push(...root.querySelectorAll('.mw-collapsible-content'));
-        }
-        sections.forEach((section) => {
-            section.hidden = false;
-            section.removeAttribute('hidden');
-        });
+    function preserveWikipediaCollapsedTranslation() {
+        if (!isWikipedia || document.getElementById('tm-wikipedia-collapsed-translation')) return;
+        // Preserve the site's hidden state and toggle logic. BetaCat mobile Edge
+        // testing confirmed that clipped zero-height content can be translated.
+        // Never globally reveal hidden UI, dialogs, or private content.
+        const style = document.createElement('style');
+        style.id = 'tm-wikipedia-collapsed-translation';
+        style.textContent = `
+            .mw-collapsible-content[hidden] {
+                display: block !important;
+                height: 0 !important; min-height: 0 !important; max-height: 0 !important;
+                overflow: hidden !important;
+                padding-block: 0 !important; margin-block: 0 !important;
+                border-block-width: 0 !important; pointer-events: none !important;
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
     }
 
     allButton.addEventListener('click', (event) => {
@@ -3127,7 +3128,7 @@
         mutations.forEach((mutation) => {
             if (restoreInlineCode(mutation.target)) return;
             if (mutation.type === 'attributes') {
-                revealWikipediaSections(mutation.target);
+                preserveWikipediaCollapsedTranslation();
                 if ((mutation.target === document.documentElement && mutation.attributeName === 'translate')
                     || (mutation.target?.tagName === 'META'
                         && ['content', 'name'].includes(mutation.attributeName))) {
@@ -3153,7 +3154,7 @@
         }
     }).observe(document.documentElement, {
         attributes: true,
-        attributeFilter: isWikipedia ? ['hidden', 'translate', 'content', 'name'] : ['translate', 'content', 'name'],
+        attributeFilter: ['translate', 'content', 'name'],
         characterData: true,
         childList: true,
         subtree: true,
