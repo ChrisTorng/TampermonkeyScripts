@@ -1,3 +1,11 @@
+## Wikipedia sections and scroll-direction controls — 2026-12-02
+
+- [SharedMenuAllInOne 2026-12-02_1.0.23](src/SharedMenuAllInOne.user.js), or update the five standalone menu scripts together.
+- [AllGoInternetArchive 2026-12-02_1.3.24](src/AllGoInternetArchive.user.js) · [InternetArchive 2026-12-02_1.5.24](src/InternetArchive.user.js) · [ForceMobileView 2026-12-02_2.1.28](src/ForceMobileView.user.js) · [ForceDarkMode 2026-12-02_2.0.25](src/ForceDarkMode.user.js) · [TranslatePreformattedText 2026-12-02_1.5.60](src/TranslatePreformattedText.user.js)
+- Update installed standalone edge controls as well: [TranslationDiagnostics 2026-12-02_1.2.20](src/TranslationDiagnostics.user.js) · [HackerNewsComments 2026-12-02_1.5.5](src/HackerNewsComments.user.js) · [YouTubeTools 2026-12-02_1.8.7](src/YouTubeTools.user.js).
+- Reload [Wikipedia](https://en.wikipedia.org/wiki/Parque_Arqueol%C3%B3gico_do_Solst%C3%ADcio). Collapsed Minerva sections retain their text layout for translation while staying visually collapsed. Native Edge translation output requires device verification.
+- On [Hacker News](https://news.ycombinator.com/item?id=50663595), scroll down to hide closed controls and slightly back toward the start to reveal them, including after pinch zoom.
+
 ## Translation-friendly Wikipedia collapse — 2026-12-02
 
 - [TranslatePreformattedText 2026-12-02_1.5.58](src/TranslatePreformattedText.user.js) or [SharedMenuAllInOne 2026-12-02_1.0.21](src/SharedMenuAllInOne.user.js).

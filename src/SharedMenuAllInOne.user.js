@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-02_1.0.21
+// @version      2026-12-02_1.0.23
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -614,12 +614,17 @@
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
                 ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
-            const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
-            let pinchBase = null, touchingMultiple = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
             const nested = new WeakMap();
-            const scale = () => window.visualViewport?.scale || 1;
-            const rootTarget = t => !t || t === window || t === document || t === html ||
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
                 t === document.body || t === document.scrollingElement;
             const mainScroller = t => t && !rootTarget(t) &&
                 t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
@@ -641,7 +646,12 @@
                 }
                 html.setAttribute('data-tm-edge-scroll-hidden', String(value));
             };
-            const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
             const scroll = event => {
                 const target = event?.target;
                 let y, previous;
@@ -652,15 +662,26 @@
                     nested.set(target, y);
                     if (previous === undefined) return;
                 } else return;
-                if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
-                if (pinchBase !== null) pinchBase = null;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
                 if (y <= 1) { direction = travel = 0; setHidden(false); return; }
                 const delta = (y - previous) * scale();
                 if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
                 const sign = Math.sign(delta);
-                if (direction !== sign) { direction = sign; travel = 0; }
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
                 travel += Math.abs(delta);
-                if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
             };
             function seedScroller(event) {
                 for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
@@ -669,11 +690,11 @@
             }
             document.addEventListener('scroll', scroll, { capture: true, passive: true });
             window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
             document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
             document.addEventListener('touchstart', event => {
                 seedScroller(event);
                 if (event.touches?.length >= 2) {
-                    if (!touchingMultiple) pinchBase = scale();
                     touchingMultiple = true; resetMotion();
                 }
             }, { capture: true, passive: true });
@@ -1460,12 +1481,17 @@
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
                 ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
-            const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
-            let pinchBase = null, touchingMultiple = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
             const nested = new WeakMap();
-            const scale = () => window.visualViewport?.scale || 1;
-            const rootTarget = t => !t || t === window || t === document || t === html ||
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
                 t === document.body || t === document.scrollingElement;
             const mainScroller = t => t && !rootTarget(t) &&
                 t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
@@ -1487,7 +1513,12 @@
                 }
                 html.setAttribute('data-tm-edge-scroll-hidden', String(value));
             };
-            const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
             const scroll = event => {
                 const target = event?.target;
                 let y, previous;
@@ -1498,15 +1529,26 @@
                     nested.set(target, y);
                     if (previous === undefined) return;
                 } else return;
-                if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
-                if (pinchBase !== null) pinchBase = null;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
                 if (y <= 1) { direction = travel = 0; setHidden(false); return; }
                 const delta = (y - previous) * scale();
                 if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
                 const sign = Math.sign(delta);
-                if (direction !== sign) { direction = sign; travel = 0; }
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
                 travel += Math.abs(delta);
-                if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
             };
             function seedScroller(event) {
                 for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
@@ -1515,11 +1557,11 @@
             }
             document.addEventListener('scroll', scroll, { capture: true, passive: true });
             window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
             document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
             document.addEventListener('touchstart', event => {
                 seedScroller(event);
                 if (event.touches?.length >= 2) {
-                    if (!touchingMultiple) pinchBase = scale();
                     touchingMultiple = true; resetMotion();
                 }
             }, { capture: true, passive: true });
@@ -2223,12 +2265,17 @@
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
                 ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
-            const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
-            let pinchBase = null, touchingMultiple = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
             const nested = new WeakMap();
-            const scale = () => window.visualViewport?.scale || 1;
-            const rootTarget = t => !t || t === window || t === document || t === html ||
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
                 t === document.body || t === document.scrollingElement;
             const mainScroller = t => t && !rootTarget(t) &&
                 t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
@@ -2250,7 +2297,12 @@
                 }
                 html.setAttribute('data-tm-edge-scroll-hidden', String(value));
             };
-            const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
             const scroll = event => {
                 const target = event?.target;
                 let y, previous;
@@ -2261,15 +2313,26 @@
                     nested.set(target, y);
                     if (previous === undefined) return;
                 } else return;
-                if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
-                if (pinchBase !== null) pinchBase = null;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
                 if (y <= 1) { direction = travel = 0; setHidden(false); return; }
                 const delta = (y - previous) * scale();
                 if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
                 const sign = Math.sign(delta);
-                if (direction !== sign) { direction = sign; travel = 0; }
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
                 travel += Math.abs(delta);
-                if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
             };
             function seedScroller(event) {
                 for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
@@ -2278,11 +2341,11 @@
             }
             document.addEventListener('scroll', scroll, { capture: true, passive: true });
             window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
             document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
             document.addEventListener('touchstart', event => {
                 seedScroller(event);
                 if (event.touches?.length >= 2) {
-                    if (!touchingMultiple) pinchBase = scale();
                     touchingMultiple = true; resetMotion();
                 }
             }, { capture: true, passive: true });
@@ -3872,12 +3935,17 @@
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
                 ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
-            const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
-            let pinchBase = null, touchingMultiple = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
             const nested = new WeakMap();
-            const scale = () => window.visualViewport?.scale || 1;
-            const rootTarget = t => !t || t === window || t === document || t === html ||
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
                 t === document.body || t === document.scrollingElement;
             const mainScroller = t => t && !rootTarget(t) &&
                 t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
@@ -3899,7 +3967,12 @@
                 }
                 html.setAttribute('data-tm-edge-scroll-hidden', String(value));
             };
-            const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
             const scroll = event => {
                 const target = event?.target;
                 let y, previous;
@@ -3910,15 +3983,26 @@
                     nested.set(target, y);
                     if (previous === undefined) return;
                 } else return;
-                if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
-                if (pinchBase !== null) pinchBase = null;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
                 if (y <= 1) { direction = travel = 0; setHidden(false); return; }
                 const delta = (y - previous) * scale();
                 if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
                 const sign = Math.sign(delta);
-                if (direction !== sign) { direction = sign; travel = 0; }
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
                 travel += Math.abs(delta);
-                if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
             };
             function seedScroller(event) {
                 for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
@@ -3927,11 +4011,11 @@
             }
             document.addEventListener('scroll', scroll, { capture: true, passive: true });
             window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
             document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
             document.addEventListener('touchstart', event => {
                 seedScroller(event);
                 if (event.touches?.length >= 2) {
-                    if (!touchingMultiple) pinchBase = scale();
                     touchingMultiple = true; resetMotion();
                 }
             }, { capture: true, passive: true });
@@ -6064,12 +6148,17 @@
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
                 ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
-            const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
-            let pinchBase = null, touchingMultiple = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
             const nested = new WeakMap();
-            const scale = () => window.visualViewport?.scale || 1;
-            const rootTarget = t => !t || t === window || t === document || t === html ||
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
                 t === document.body || t === document.scrollingElement;
             const mainScroller = t => t && !rootTarget(t) &&
                 t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
@@ -6091,7 +6180,12 @@
                 }
                 html.setAttribute('data-tm-edge-scroll-hidden', String(value));
             };
-            const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
             const scroll = event => {
                 const target = event?.target;
                 let y, previous;
@@ -6102,15 +6196,26 @@
                     nested.set(target, y);
                     if (previous === undefined) return;
                 } else return;
-                if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
-                if (pinchBase !== null) pinchBase = null;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
                 if (y <= 1) { direction = travel = 0; setHidden(false); return; }
                 const delta = (y - previous) * scale();
                 if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
                 const sign = Math.sign(delta);
-                if (direction !== sign) { direction = sign; travel = 0; }
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
                 travel += Math.abs(delta);
-                if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
             };
             function seedScroller(event) {
                 for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
@@ -6119,11 +6224,11 @@
             }
             document.addEventListener('scroll', scroll, { capture: true, passive: true });
             window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
             document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
             document.addEventListener('touchstart', event => {
                 seedScroller(event);
                 if (event.touches?.length >= 2) {
-                    if (!touchingMultiple) pinchBase = scale();
                     touchingMultiple = true; resetMotion();
                 }
             }, { capture: true, passive: true });
@@ -7204,19 +7309,31 @@
 
     function preserveWikipediaCollapsedTranslation() {
         if (!isWikipedia || document.getElementById('tm-wikipedia-collapsed-translation')) return;
-        // Preserve the site's hidden state and toggle logic. BetaCat mobile Edge
-        // testing confirmed that clipped zero-height content can be translated.
-        // Never globally reveal hidden UI, dialogs, or private content.
+        // Minerva hides article sections via display:none before its JS starts
+        // and via hidden="until-found" afterward. Chromium applies
+        // content-visibility:hidden to the latter, so changing display alone
+        // leaves the paragraphs unrendered. Keep the marker for Wikipedia's
+        // toggle, and clip only these article bodies with their layout enabled.
         const style = document.createElement('style');
         style.id = 'tm-wikipedia-collapsed-translation';
+        const heading = 'body.mf-collapsible-sections #mw-content-text '
+            + '.mw-parser-output[data-mw-parsoid-version] > section > .mw-heading';
+        const clipped = `{
+            display: block !important;
+            content-visibility: visible !important;
+            height: 0 !important; min-height: 0 !important; max-height: 0 !important;
+            overflow: hidden !important;
+            padding-block: 0 !important; margin-block: 0 !important;
+            border-block-width: 0 !important; pointer-events: none !important;
+        }`;
+        // Match Minerva's responsive initial collapse breakpoint. Sections
+        // start expanded on wide screens, even when using the Minerva skin.
         style.textContent = `
-            .mw-collapsible-content[hidden] {
-                display: block !important;
-                height: 0 !important; min-height: 0 !important; max-height: 0 !important;
-                overflow: hidden !important;
-                padding-block: 0 !important; margin-block: 0 !important;
-                border-block-width: 0 !important; pointer-events: none !important;
+            @media screen and (max-width: 639px) {
+                .client-js.mf-expand-sections-clientpref-0 ${heading}:not(:has(:target))
+                    + .mw-collapsible-content:not(.mf-collapsible-content, :has(:target)) ${clipped}
             }
+            ${heading} + .mw-collapsible-content[hidden="until-found"] ${clipped}
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -7289,7 +7406,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-02_1.0.21";
+        const installedVersion = "2026-12-02_1.0.23";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

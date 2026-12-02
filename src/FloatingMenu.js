@@ -554,12 +554,17 @@
                     'html:has(#tm-webdiag-host[data-open="true"]) ' + s
                 ]).join(', ') + ' { transition: none !important; }';
             html.appendChild(style);
-            const rootY = () => Math.max(0, Number(document.scrollingElement?.scrollTop ?? window.scrollY ?? 0) || 0);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
             let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
-            let pinchBase = null, touchingMultiple = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
             const nested = new WeakMap();
-            const scale = () => window.visualViewport?.scale || 1;
-            const rootTarget = t => !t || t === window || t === document || t === html ||
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
                 t === document.body || t === document.scrollingElement;
             const mainScroller = t => t && !rootTarget(t) &&
                 t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
@@ -581,7 +586,12 @@
                 }
                 html.setAttribute('data-tm-edge-scroll-hidden', String(value));
             };
-            const resetMotion = () => { lastY = rootY(); direction = travel = 0; };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
             const scroll = event => {
                 const target = event?.target;
                 let y, previous;
@@ -592,15 +602,26 @@
                     nested.set(target, y);
                     if (previous === undefined) return;
                 } else return;
-                if (touchingMultiple || (pinchBase !== null && scale() > pinchBase * 1.05)) return;
-                if (pinchBase !== null) pinchBase = null;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
                 if (y <= 1) { direction = travel = 0; setHidden(false); return; }
                 const delta = (y - previous) * scale();
                 if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
                 const sign = Math.sign(delta);
-                if (direction !== sign) { direction = sign; travel = 0; }
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
                 travel += Math.abs(delta);
-                if (travel >= 12) { setHidden(sign > 0); travel = 0; }
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
             };
             function seedScroller(event) {
                 for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
@@ -609,11 +630,11 @@
             }
             document.addEventListener('scroll', scroll, { capture: true, passive: true });
             window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
             document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
             document.addEventListener('touchstart', event => {
                 seedScroller(event);
                 if (event.touches?.length >= 2) {
-                    if (!touchingMultiple) pinchBase = scale();
                     touchingMultiple = true; resetMotion();
                 }
             }, { capture: true, passive: true });

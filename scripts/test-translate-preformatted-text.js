@@ -982,24 +982,27 @@ describe('Translate Preformatted Text', () => {
             initialSection = currentHarness.document.createElement('div');
             initialSection.className = 'mw-collapsible-content';
             initialSection.hidden = true;
-            initialSection.setAttribute('hidden', 'hidden');
+            initialSection.setAttribute('hidden', 'until-found');
             initialSection.textContent = 'The first reports of the Rego Grande site';
             currentHarness.appendToBody(initialSection);
         }, 'https://en.wikipedia.org/wiki/Parque_Arqueol%C3%B3gico_do_Solst%C3%ADcio');
 
         assert.equal(initialSection.hidden, true);
-        assert.equal(initialSection.hasAttribute('hidden'), true);
+        assert.equal(initialSection.getAttribute('hidden'), 'until-found');
 
         const style = harness.document.getElementById('tm-wikipedia-collapsed-translation');
         assert.ok(style);
-        assert.match(style.textContent, /\.mw-collapsible-content\[hidden\]/);
+        assert.match(style.textContent, /\.mw-collapsible-content\[hidden="until-found"\]/);
+        assert.match(style.textContent, /\.mf-expand-sections-clientpref-0 body\.mf-collapsible-sections/);
+        assert.match(style.textContent, /@media screen and \(max-width: 639px\)/);
         assert.match(style.textContent, /display: block !important/);
+        assert.match(style.textContent, /content-visibility: visible !important/);
         assert.match(style.textContent, /height: 0 !important/);
         initialSection.hidden = false;
         initialSection.removeAttribute('hidden');
         assert.equal(initialSection.hasAttribute('hidden'), false);
         initialSection.hidden = true;
-        initialSection.setAttribute('hidden', 'hidden');
+        initialSection.setAttribute('hidden', 'until-found');
         harness.triggerMutation([], {
             type: 'attributes',
             target: initialSection,
@@ -1007,7 +1010,7 @@ describe('Translate Preformatted Text', () => {
         });
 
         assert.equal(initialSection.hidden, true);
-        assert.equal(initialSection.hasAttribute('hidden'), true);
+        assert.equal(initialSection.getAttribute('hidden'), 'until-found');
     });
 
     test('Mastodon instances allow browser translation without a host allowlist', () => {
