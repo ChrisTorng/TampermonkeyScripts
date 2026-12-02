@@ -982,7 +982,7 @@ describe('Translate Preformatted Text', () => {
             initialSection = currentHarness.document.createElement('div');
             initialSection.className = 'mw-collapsible-content';
             initialSection.hidden = true;
-            initialSection.setAttribute('hidden', '');
+            initialSection.setAttribute('hidden', 'hidden');
             initialSection.textContent = 'The first reports of the Rego Grande site';
             currentHarness.appendToBody(initialSection);
         }, 'https://en.wikipedia.org/wiki/Parque_Arqueol%C3%B3gico_do_Solst%C3%ADcio');
@@ -999,7 +999,7 @@ describe('Translate Preformatted Text', () => {
         initialSection.removeAttribute('hidden');
         assert.equal(initialSection.hasAttribute('hidden'), false);
         initialSection.hidden = true;
-        initialSection.setAttribute('hidden', '');
+        initialSection.setAttribute('hidden', 'hidden');
         harness.triggerMutation([], {
             type: 'attributes',
             target: initialSection,
