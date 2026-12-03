@@ -1,3 +1,9 @@
+## Prevent runaway mobile font sizing — 2026-12-03
+
+- [ForceMobileView 2026-12-03_2.1.29](src/ForceMobileView.user.js) or [SharedMenuAllInOne 2026-12-03_1.0.24](src/SharedMenuAllInOne.user.js).
+- Use bounded layout-viewport font sizes instead of content widths; neutralize root/body minimum widths in manual mode and avoid generic resize overrides in automatic mode.
+- Reload [Advent of Code](https://adventofcode.com/2026/about), tap ↔, and verify text stabilizes instead of growing repeatedly. Toggle off to restore; Android Edge device verification required.
+
 ## Wikipedia sections and scroll-direction controls — 2026-12-02
 
 - [SharedMenuAllInOne 2026-12-02_1.0.23](src/SharedMenuAllInOne.user.js), or update the five standalone menu scripts together.

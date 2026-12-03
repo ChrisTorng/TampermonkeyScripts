@@ -159,6 +159,31 @@ describe('ForceMobileView on captured pages', () => {
         assert.equal(harness.document.getElementById('tm-force-width-style'), null);
     });
 
+    test('manual mobile font size cannot feed back from an em-sized body or visual viewport', () => {
+        const { harness, textElement } = executeForceMobileView('https://adventofcode.com/2026/about');
+        harness.dispatchDocumentEvent('DOMContentLoaded');
+        const button = harness.document.querySelector('[data-floating-tool="mobile"]');
+        button.click();
+        const style = harness.document.getElementById('tm-force-width-style');
+        assert.match(style.textContent, /min-width: 0 !important/);
+        assert.equal(textElement.style.getPropertyValue('font-size'), '18px');
+        // Simulate the captured 60em body expansion and repeated Edge resize.
+        for (const width of [1080, 3240, 9720, 29160, 233280]) {
+            harness.document.body.clientWidth = width;
+            harness.window.visualViewport.width = width;
+            harness.dispatchWindowEvent('resize');
+            harness.runAllTimeouts();
+            assert.equal(textElement.style.getPropertyValue('font-size'), '18px');
+        }
+        // Even a pathological layout viewport is bounded.
+        harness.document.documentElement.clientWidth = 233280;
+        harness.dispatchWindowEvent('resize');
+        harness.runAllTimeouts();
+        assert.equal(textElement.style.getPropertyValue('font-size'), '40px');
+        button.click();
+        assert.equal(textElement.style.getPropertyValue('font-size'), '');
+    });
+
     test('paulbourke.net pages auto-enable mobile view by default', () => {
         const { harness } = executeForceMobileView('https://paulbourke.net/geometry/');
         harness.dispatchDocumentEvent('DOMContentLoaded');
