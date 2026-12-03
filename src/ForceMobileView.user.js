@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-02_2.1.28
+// @version      2026-12-03_2.1.29
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -782,6 +782,7 @@
 
     const STYLE_ID = 'tm-force-width-style';
     const DEFAULT_MIN_FONT_SIZE_PX = 12;
+    const MAX_MIN_FONT_SIZE_PX = 40;
     const PORTRAIT_MAX_CHARS = 20;
     const LANDSCAPE_MAX_CHARS = 40;
     const MIN_LINE_HEIGHT_RATIO = 1.4;
@@ -1255,6 +1256,7 @@
         }
         return `:root, body {\n` +
             `    width: auto !important;\n` +
+            `    min-width: 0 !important;\n` +
             `    max-width: 100vw !important;\n` +
             `    overflow-x: auto !important;\n` +
             `}\n` +
@@ -1436,20 +1438,13 @@
     }
 
     function getContentWidthPx() {
-        const widths = [];
-        if (window.visualViewport && Number.isFinite(window.visualViewport.width)) {
-            widths.push(window.visualViewport.width);
-        }
-        if (document.documentElement && Number.isFinite(document.documentElement.clientWidth)) {
-            widths.push(document.documentElement.clientWidth);
-        }
-        if (document.body && Number.isFinite(document.body.clientWidth)) {
-            widths.push(document.body.clientWidth);
-        }
-        if (Number.isFinite(window.innerWidth)) {
-            widths.push(window.innerWidth);
-        }
-        return Math.max(0, ...widths);
+        // Read the layout viewport, never a content box or the pinch-dependent
+        // visual viewport. A body with min-width:60em grows when we raise its
+        // font size; using body.clientWidth feeds that growth back into the font.
+        const layout = document.documentElement?.clientWidth;
+        if (Number.isFinite(layout) && layout > 0) return layout;
+        const inner = window.innerWidth;
+        return Number.isFinite(inner) && inner > 0 ? inner : 0;
     }
 
     function calculateMinimumFontSizePx() {
@@ -1465,7 +1460,7 @@
             return DEFAULT_MIN_FONT_SIZE_PX;
         }
         const maxChars = getMaxCharsPerLine();
-        return Math.max(1, Math.floor(contentWidth / maxChars));
+        return Math.min(MAX_MIN_FONT_SIZE_PX, Math.max(1, Math.floor(contentWidth / maxChars)));
     }
 
     function getActiveMinFontSizePx() {
@@ -1476,9 +1471,9 @@
     }
 
     function refreshMinimumFontSize() {
-        // The explicit column layout already sets readable fonts and padding.
-        // Do not apply legacy inline overrides to its columns or floating UI.
-        if (isScottBlog && earlyReflow) return;
+        // Automatic reflow has its own bounded styles and font handling.
+        // Do not switch to the legacy minimum-font algorithm on resize.
+        if (autoMode) return;
         if (!shouldEnforceMinFontSize()) {
             if (currentMinFontSizePx !== null) {
                 clearMinimumFontSize();
@@ -1774,7 +1769,9 @@
     window.addEventListener('resize', scheduleMinimumFontRefresh);
     window.addEventListener('orientationchange', scheduleMinimumFontRefresh);
     if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', scheduleMinimumFontRefresh);
+        // Archive snapshots intentionally compensate for browser auto-fit.
+        // Other pages use layout resize only, not pinch/visual viewport resize.
+        if (isArchiveSnapshot) window.visualViewport.addEventListener('resize', scheduleMinimumFontRefresh);
     }
 
     onDocumentReady(createFloatingToggleButton);
