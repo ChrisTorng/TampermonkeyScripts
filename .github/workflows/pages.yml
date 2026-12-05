@@ -1,0 +1,54 @@
+name: Publish GitHub Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'README.md'
+      - 'CurrentUpdates.md'
+      - 'TestCases.md'
+      - 'src/**'
+      - 'tests/**'
+      - 'IframeViewer.html'
+      - 'scripts/generate-index.js'
+      - 'package*.json'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'ChrisTorng/TampermonkeyScripts'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/configure-pages@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:all-in-one
+      - run: npm run generate:index
+      - name: Stage public browser assets and fixtures
+        run: |
+          mkdir -p dist
+          cp index.html TestCases.html CurrentUpdates.html IframeViewer.html dist/
+          cp -r src tests dist/
+          touch dist/.nojekyll
+          test -f dist/tests/ControlButtons/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
