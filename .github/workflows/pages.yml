@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/pages.yml'
       - 'README.md'
       - 'CurrentUpdates.md'
       - 'TestCases.md'
@@ -40,7 +41,7 @@ jobs:
           cp -r src tests dist/
           touch dist/.nojekyll
           test -f dist/tests/ControlButtons/index.html
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
   deploy:
