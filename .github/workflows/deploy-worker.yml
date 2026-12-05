@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/scripts/deploy-worker.mjs'
+      - '.github/workflows/deploy-worker.yml'
       - 'cloudflare/web-diagnostics-worker.js'
 permissions:
   contents: read
