@@ -90,14 +90,15 @@ describe('AllGoInternetArchive on captured pages', () => {
     });
 
     test('archive-today-host button opens archive submission url for the current page', () => {
-        const harness = executeAllGo('https://www.404media.co/anyone-can-push-updates-to-the-doge-gov-website-2/');
+        const article = 'https://nymag.com/intelligencer/article/substack-hamish-mckenzie-emily-sundberg-max-stein.html?ref=home&source=feed';
+        const harness = executeAllGo(article + '#article');
         const button = harness.document.querySelector('[data-floating-tool="archive"]');
 
         assert(button, 'Expected floating archive button on archive-today host.');
         button.click();
         assert.equal(
             harness.location.href,
-            'https://archive.is/submit/?url=https://www.404media.co/anyone-can-push-updates-to-the-doge-gov-website-2/'
+            'https://archive.is/submit/?url=' + encodeURIComponent(article)
         );
     });
 });

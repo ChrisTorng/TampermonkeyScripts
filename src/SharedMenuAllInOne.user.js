@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-06_1.0.25
+// @version      2026-12-06_1.0.26
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -720,9 +720,11 @@
     if (floatingMenuForbiddenHost()) return;
 
     const hostname = window.location.hostname.toLowerCase();
+    // Keep publisher hosts in sync with ArchiveToday.user.js.
     const archiveTodayHosts = new Set([
         'archive.is',
         'archive.ph',
+        'nymag.com',
         'www.404media.co',
         'www.bloomberg.com',
         'www.economist.com',
@@ -901,7 +903,9 @@
         goButton.addEventListener('click', () => {
             const targetUrl = window.location.href;
             if (isArchiveTodayHost) {
-                window.location.href = `https://archive.is/submit/?url=${targetUrl}`;
+                const sourceUrl = new URL(targetUrl);
+                sourceUrl.hash = '';
+                window.location.href = `https://archive.is/submit/?url=${encodeURIComponent(sourceUrl.href)}`;
             } else {
                 window.location.href = `https://web.archive.org/${targetUrl}`;
             }
@@ -7404,7 +7408,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-06_1.0.25";
+        const installedVersion = "2026-12-06_1.0.26";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
