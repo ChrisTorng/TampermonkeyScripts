@@ -625,9 +625,18 @@ describe('shared floating menu', () => {
                 assert.match(text, /if \(isOwnerSite\) return;/);
                 assert.match(text, /location\.pathname === '\/TampermonkeyScripts\/IframeViewer\.html'/);
                 assert.doesNotMatch(text, /@exclude\s+\*:\/\/christorng\.idv\.tw\/\*/);
+            } else if (feature === 'mobile') {
+                // The exact HTTPS updater is the only exception; the root host otherwise returns early.
+                assert.match(text, /const isPagesHost = location\.hostname === 'christorng\.idv\.tw'/);
+                assert.match(text, /location\.pathname === '\/TampermonkeyScripts\/tests\/SharedFloatingMenuUpdates\/index\.html'/);
+                assert.doesNotMatch(text, /@exclude\s+\*:\/\/christorng\.idv\.tw\/\*/);
             } else {
                 assert.match(text, /@exclude\s+\*:\/\/christorng\.idv\.tw\/\*/);
             }
+        }
+        for (const url of ['https://christorng.idv.tw/article', 'https://christorng.github.io/article', 'https://christorng.idv.tw/TampermonkeyScripts/tests/SharedFloatingMenuUpdates/index.html']) {
+            const owned = run(['mobile'], { url, pre: true });
+            assert.equal(owned.document.getElementById('tm-shared-floating-menu'), null);
         }
     });
 
