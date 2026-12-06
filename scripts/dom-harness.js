@@ -619,6 +619,7 @@ function createHarness(options) {
     const location = {
         href: url,
         hostname: new URL(url).hostname,
+        protocol: new URL(url).protocol,
         origin: new URL(url).origin,
         pathname: new URL(url).pathname,
         search: new URL(url).search,
@@ -643,6 +644,7 @@ function createHarness(options) {
         const parsed = new URL(nextUrl);
         location.href = nextUrl;
         location.hostname = parsed.hostname;
+        location.protocol = parsed.protocol;
         location.origin = parsed.origin;
         location.pathname = parsed.pathname;
         location.search = parsed.search;
