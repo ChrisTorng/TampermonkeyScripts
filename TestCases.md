@@ -41,6 +41,7 @@ Section note: Node.js runtime DOM-harness tests simulate known and localized Red
 - [編號 1～11 的原始文章網址、測試步驟與 I/a/X 結果紀錄](ArchiveRedirectOverlapTestCases.md)。使用者實測 11 項皆為 Archive Today；InternetArchive.user.js 已移除重疊 @match。
 
 # Archive Today
+- https://nymag.com/intelligencer/article/substack-hamish-mckenzie-emily-sundberg-max-stein.html [TEST_STATUS: LIMITED] (automatic and manual redirect rules tested locally; archive response not verified)
 - https://www.404media.co/anyone-can-push-updates-to-the-doge-gov-website-2/ [CONTENT_CLASS: VALID_ARTICLE_CONTENT]
 - https://www.bloomberg.com/news/articles/2025-11-25/three-years-of-ai-mania-how-chatgpt-reordered-the-stock-market [TEST_STATUS: LIMITED] (redirect rule only; archived content not independently confirmed)
 - https://www.economist.com/interactive/christmas-specials/2024/12/21/the-chart-of-everything [CONTENT_CLASS: INVALID_ANTI_BOT] [TEST_STATUS: LIMITED] (anti-bot sample; redirect rule only)

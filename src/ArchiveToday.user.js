@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ArchiveToday Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-05_1.2.10
-// @description  Redirect selected paywall pages to Archive Today, hide prompts, and jump into the content.
+// @version      2026-12-06_1.2.11
+// @description  Redirect NYMag and other selected paywall pages to Archive Today, hide prompts, and jump into the content.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ArchiveToday.user.js
@@ -10,6 +10,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=archive.is
 // @match        https://archive.is/*
 // @match        https://archive.ph/*
+// @match        https://nymag.com/*
 // @match        https://www.404media.co/*
 // @match        https://www.bloomberg.com/*
 // @match        https://www.economist.com/*
@@ -24,6 +25,12 @@
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
+
+// Keep the publisher matches and Archive.today URL format in sync with:
+// - AllGoInternetArchive.user.js (manual action and link icons).
+// - ChrisTorng/blog-bookmarks: tampermonkey/BlogBookmarks.user.js and src/redirect.js.
+// - ChrisTorng/christorng.github.io: public/bookmarks/redirect-options.mjs on main and integration.
+//   Update the integration branch's blog-bookmarks pin in apps/astro-staging/scripts/prepare-admin.sh.
 
 (function() {
     'use strict';

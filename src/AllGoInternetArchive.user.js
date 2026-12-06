@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         All Go InternetArchive Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-02_1.3.24
+// @version      2026-12-06_1.3.25
 // @description  Add a quick Internet Archive action in the shared floating menu and mark Archive Today links.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -739,9 +739,11 @@
     if (floatingMenuForbiddenHost()) return;
 
     const hostname = window.location.hostname.toLowerCase();
+    // Keep publisher hosts in sync with ArchiveToday.user.js.
     const archiveTodayHosts = new Set([
         'archive.is',
         'archive.ph',
+        'nymag.com',
         'www.404media.co',
         'www.bloomberg.com',
         'www.economist.com',
@@ -920,7 +922,9 @@
         goButton.addEventListener('click', () => {
             const targetUrl = window.location.href;
             if (isArchiveTodayHost) {
-                window.location.href = `https://archive.is/submit/?url=${targetUrl}`;
+                const sourceUrl = new URL(targetUrl);
+                sourceUrl.hash = '';
+                window.location.href = `https://archive.is/submit/?url=${encodeURIComponent(sourceUrl.href)}`;
             } else {
                 window.location.href = `https://web.archive.org/${targetUrl}`;
             }

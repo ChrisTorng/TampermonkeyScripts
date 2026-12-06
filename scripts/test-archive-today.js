@@ -101,7 +101,7 @@ describe('ArchiveToday redirects captured pages', () => {
             const harness = executeArchiveToday(testCase.sourceUrl);
             assert.equal(
                 harness.location.replacedUrl,
-                `https://archive.is/submit/?url=${testCase.sourceUrl}`
+                `https://archive.is/submit/?url=${encodeURIComponent(testCase.sourceUrl)}`
             );
         });
     }

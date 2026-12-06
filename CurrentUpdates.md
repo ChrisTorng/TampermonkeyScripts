@@ -1,3 +1,9 @@
+## NYMag Archive.today redirect — 2026-12-06
+
+- [ArchiveToday 2026-12-06_1.2.11](src/ArchiveToday.user.js) enables automatic navigation to Archive.today on NYMag.
+- [AllGoInternetArchive 2026-12-06_1.3.25](src/AllGoInternetArchive.user.js) or [SharedMenuAllInOne 2026-12-06_1.0.26](src/SharedMenuAllInOne.user.js) updates the manual archive action and link icon.
+- After updating, reopen the [NYMag article](https://nymag.com/intelligencer/article/substack-hamish-mckenzie-emily-sundberg-max-stein.html) and verify navigation to the Archive.today submission page.
+
 ## Prevent runaway mobile font sizing — 2026-12-03
 
 - [ForceMobileView 2026-12-03_2.1.29](src/ForceMobileView.user.js) or [SharedMenuAllInOne 2026-12-03_1.0.24](src/SharedMenuAllInOne.user.js).
