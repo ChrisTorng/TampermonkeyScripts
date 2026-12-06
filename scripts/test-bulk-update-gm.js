@@ -16,7 +16,7 @@ const names = [
     'ForceDarkMode.user.js'
 ];
 
-function createUpdater({ url = 'https://tampermonkey-scripts-test.vercel.app/tests/SharedFloatingMenuUpdates/index.html', tamper = null } = {}) {
+function createUpdater({ url = 'https://christorng.idv.tw/TampermonkeyScripts/tests/SharedFloatingMenuUpdates/index.html', tamper = null } = {}) {
     const harness = createHarness({ url, readyState: 'loading' });
     const calls = [];
     const list = harness.document.createElement('ol');
@@ -53,7 +53,7 @@ describe('Force Mobile View Tampermonkey updater bridge', () => {
     test('opens all five source links in background tabs on one explicit click', () => {
         const { harness, calls, event, click } = createUpdater();
         assert.equal(harness.document.getElementById('tm-shared-floating-menu'), null,
-            'Vercel must remain excluded from the mobile layout code');
+            'GitHub Pages must remain excluded from the mobile layout code');
         click();
         assert.equal(event.prevented, true);
         assert.equal(event.stopped, true);
@@ -62,15 +62,22 @@ describe('Force Mobile View Tampermonkey updater bridge', () => {
         assert.match(harness.document.getElementById('status').textContent, /five Tampermonkey update tabs/);
     });
 
-    test('does not open arbitrary links or trigger on other Vercel pages', () => {
+    test('does not open arbitrary links or trigger on other Pages or Vercel pages', () => {
         const allowed = createUpdater();
         allowed.list.querySelector('a').href = 'https://example.com/evil.user.js';
         allowed.click();
         assert.equal(allowed.calls.length, 0);
         assert.equal(allowed.event.prevented, false);
-        const other = createUpdater({ url: 'https://unrelated.vercel.app/tests/SharedFloatingMenuUpdates/index.html' });
+        for (const url of ['https://unrelated.vercel.app/tests/SharedFloatingMenuUpdates/index.html', 'https://tampermonkey-scripts-test.vercel.app/tests/SharedFloatingMenuUpdates/index.html', 'https://christorng.idv.tw/TampermonkeyScripts/other.html', 'http://christorng.idv.tw/TampermonkeyScripts/tests/SharedFloatingMenuUpdates/index.html']) {
+            const other = createUpdater({ url });
+            other.click();
+            assert.equal(other.calls.length, 0);
+            assert.equal(other.event.stopped, false);
+        }
+    });
+    test('also opens from the exact github.io Pages updater', () => {
+        const other = createUpdater({ url: 'https://christorng.github.io/TampermonkeyScripts/tests/SharedFloatingMenuUpdates/index.html' });
         other.click();
-        assert.equal(other.calls.length, 0);
-        assert.equal(other.event.stopped, false);
+        assert.equal(other.calls.length, 5);
     });
 });

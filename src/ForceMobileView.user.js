@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-03_2.1.29
+// @version      2026-12-06_2.1.30
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -13,7 +13,6 @@
 // @match        https://paulbourke.net/*
 // @match        https://www.paulbourke.net/*
 // @match        *://*/*
-// @exclude      *://christorng.idv.tw/*
 // @exclude      *://*.christorng.idv.tw/*
 // @exclude      *://hackernews.betacat.io/*
 // @exclude      *://*.hackernews.betacat.io/*
@@ -27,7 +26,6 @@
 // @exclude      *://kagi.com/*
 // @exclude      *://chatgpt.com/*
 // @exclude      *://*.chatgpt.com/*
-// @exclude      *://christorng.github.io/*
 // @exclude      *://github.com/*
 // @exclude      *://*.github.com/*
 // @exclude      *://discord.com/*
@@ -79,12 +77,13 @@
 (function () {
     'use strict';
 
-    // The Vercel preview is excluded from mobile-layout changes. The one
-    // repository-owned updater page is allowed only to open userscript tabs.
-    // This reimplements the previous metadata Vercel exclusion at runtime.
-    if (location.hostname === 'vercel.app' || location.hostname.endsWith('.vercel.app')) {
-        const isUpdater = location.hostname.startsWith('tampermonkey-scripts-')
-            && location.pathname === '/tests/SharedFloatingMenuUpdates/index.html';
+    // Keep both GitHub Pages hosts and Vercel excluded from layout changes.
+    // Only the exact official Pages updater may open userscript tabs.
+    const isPagesHost = location.hostname === 'christorng.idv.tw'
+        || location.hostname === 'christorng.github.io';
+    if (isPagesHost || location.hostname === 'vercel.app' || location.hostname.endsWith('.vercel.app')) {
+        const isUpdater = isPagesHost && location.protocol === 'https:'
+            && location.pathname === '/TampermonkeyScripts/tests/SharedFloatingMenuUpdates/index.html';
         if (isUpdater && typeof GM_openInTab === 'function') {
             const files = new Set([
                 'TranslatePreformattedText.user.js',
