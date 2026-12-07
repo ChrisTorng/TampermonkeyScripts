@@ -1,3 +1,8 @@
+## GitHub Raw userscript installation retry — 2026-12-07
+
+- [RedirectUrls 2026-12-07_1.6.3](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/RedirectUrls.user.js) retries a fresh GitHub Raw `.user.js` navigation once, only when a valid userscript header remains visible as source. No Medium script or shared-menu update is needed.
+- Reopen the [All in One installation URL](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js) in Android Edge. Native extension interception requires device verification; if the raw page cannot run userscripts, use the Dashboard URL import workaround.
+
 ## Bluesky post language detection — 2026-12-07
 
 - [TranslatePreformattedText 2026-12-07_1.5.62](src/TranslatePreformattedText.user.js) or [SharedMenuAllInOne 2026-12-07_1.0.29](src/SharedMenuAllInOne.user.js) passes verified English AT Protocol post language to the browser before the localized interface loads.
