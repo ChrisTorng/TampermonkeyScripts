@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         RedirectUrls
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-01_1.6.2
-// @description  Redirect supported pages to readable destinations, with a compact X viewer fallback arrow and normal browsing history.
+// @version      2026-12-07_1.6.3
+// @description  Redirect supported pages to readable destinations, with a compact X viewer fallback arrow and normal browsing history; retry raw userscript installation once.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/RedirectUrls.user.js
@@ -17,6 +17,7 @@
 // @match        https://old.reddit.com/*
 // @match        https://www.reddit.com/login*
 // @match        https://github.com/*
+// @match        https://raw.githubusercontent.com/*.user.js*
 // @match        https://arxiv.org/abs/*
 // @match        https://arxiv.org/pdf/*
 // @run-at       document-start
@@ -28,6 +29,40 @@
 
 (function() {
     'use strict';
+
+    function retryRawUserscript(window, document) {
+        const navigation = window.performance?.getEntriesByType?.('navigation')[0];
+        // Only fresh navigations: never retry reloads, Back/Forward, or unknown navigation types.
+        if (navigation?.type !== 'navigate') return;
+        if (window.history.state?.redirectUrlsRawRetried === window.location.href) return;
+    
+        const retry = () => {
+            if (!/^(?:text\/plain|(?:text|application)\/(?:x-)?javascript)$/i.test(document.contentType)) return;
+            const source = (document.querySelector('body > pre') || document.body)?.textContent || '';
+            const header = source.slice(0, 32768).match(/^\s*\/\/\s*==UserScript==[ \t]*\r?\n([\s\S]*?)^\/\/\s*==\/UserScript==/m);
+            if (!header || header.index !== 0 || !/^\s*\/\/\s*@name[ \t]+\S/m.test(header[1])) return;
+            // Mark this history entry before reloading. If storage is unavailable, fail closed.
+            try {
+                window.history.replaceState({ ...window.history.state, redirectUrlsRawRetried: window.location.href }, '', window.location.href);
+            } catch {
+                return;
+            }
+            window.location.reload();
+        };
+    
+        // Allow Tampermonkey's native installation interception to finish first.
+        const schedule = () => window.setTimeout(retry, 800);
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', schedule, { once: true });
+        } else {
+            schedule();
+        }
+    }
+
+    if (window.location.hostname === 'raw.githubusercontent.com') {
+        if (window.location.pathname.endsWith('.user.js')) retryRawUserscript(window, document);
+        return;
+    }
 
     const currentUrl = window.location.href;
     const currentHostname = window.location.hostname;
