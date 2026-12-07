@@ -80,6 +80,7 @@ Supported sites:
 - [X](https://x.com/) / [Twitter](https://twitter.com/) posts → [Tiekoetter](https://nitter.tiekoetter.com/), then [Meowing](https://nitter.meowing.monster/) via a separate floating → below the tools menu, then the exact original URL. The Tampermonkey menu also offers Return to original. Every visit remains in history; Back/Forward do not retrigger redirects, while fresh X links do.
 - [Reddit](https://www.reddit.com/) stays on www.reddit.com for account-free browsing; old.reddit.com links and old-site login (`reason=lor2`) redirects recover the equivalent www URL without third-party frontends.
 - [GitHub](https://github.com/) repository `readme-ov-file` tab → repository main page on GitHub
+- [GitHub Raw](https://raw.githubusercontent.com/) `*.user.js` source pages → retry the same URL once if a valid userscript is still displayed as plain text; never retry a reload or Back/Forward navigation. The browser extension must be able to inject on the raw page.
 - [arXiv](https://arxiv.org/) abs/pdf pages → arXiv HTML view
 
 ### [Reddit Hide App Popup User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/RedditHideAppPopup.user.js)
