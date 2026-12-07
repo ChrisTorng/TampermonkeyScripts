@@ -1,6 +1,6 @@
 ## Bluesky post language detection — 2026-12-07
 
-- [TranslatePreformattedText 2026-12-07_1.5.61](src/TranslatePreformattedText.user.js) or [SharedMenuAllInOne 2026-12-07_1.0.28](src/SharedMenuAllInOne.user.js) passes verified English AT Protocol post language to the browser before the localized interface loads.
+- [TranslatePreformattedText 2026-12-07_1.5.62](src/TranslatePreformattedText.user.js) or [SharedMenuAllInOne 2026-12-07_1.0.29](src/SharedMenuAllInOne.user.js) passes verified English AT Protocol post language to the browser before the localized interface loads.
 - Reopen the [Bluesky post](https://bsky.app/profile/steverattner.bsky.social/post/3n3txzafd7s2j) and the [Mastodon post](https://grapheneos.social/@GrapheneOS/117645038299496084) to check Android Edge automatic translation.
 
 ## NYMag Archive.today redirect — 2026-12-06

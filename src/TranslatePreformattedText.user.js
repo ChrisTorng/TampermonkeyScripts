@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-07_1.5.61
+// @version      2026-12-07_1.5.62
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -2554,7 +2554,9 @@
             white-space: break-spaces;
         }
     `;
-    (document.head || document.documentElement).appendChild(style);
+    const styleRoot = document.head || document.documentElement;
+    if (styleRoot) styleRoot.appendChild(style);
+    else document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style), { once: true });
 
     const allButton = document.createElement('button');
     allButton.id = 'tm-translate-all-pre';
@@ -3260,7 +3262,7 @@
             updateAllButton();
             scheduleAutomaticTranslation();
         }
-    }).observe(document.documentElement, {
+    }).observe(document.documentElement || document, {
         attributes: true,
         attributeFilter: ['translate', 'content', 'name'],
         characterData: true,

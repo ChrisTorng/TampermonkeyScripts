@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-07_1.0.28
+// @version      2026-12-07_1.0.29
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -6762,7 +6762,9 @@
             white-space: break-spaces;
         }
     `;
-    (document.head || document.documentElement).appendChild(style);
+    const styleRoot = document.head || document.documentElement;
+    if (styleRoot) styleRoot.appendChild(style);
+    else document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style), { once: true });
 
     const allButton = document.createElement('button');
     allButton.id = 'tm-translate-all-pre';
@@ -7468,7 +7470,7 @@
             updateAllButton();
             scheduleAutomaticTranslation();
         }
-    }).observe(document.documentElement, {
+    }).observe(document.documentElement || document, {
         attributes: true,
         attributeFilter: ['translate', 'content', 'name'],
         characterData: true,
@@ -7483,7 +7485,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-07_1.0.28";
+        const installedVersion = "2026-12-07_1.0.29";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
