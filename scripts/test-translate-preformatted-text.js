@@ -1311,3 +1311,86 @@ test('Chinese, stale and ordinary OG locale metadata do not force English', () =
         assert.equal(h.document.documentElement.getAttribute('lang'), 'zh-TW', mode);
     }
 });
+
+const blueskyPost = 'https://bsky.app/profile/steverattner.bsky.social/post/3n3txzafd7s2j';
+const englishPost = 'The richest 0.01% of Americans, now about 26,000 people, now hold their largest share of wealth in American history.';
+const chinesePost = '這是一則繁體中文貼文，介紹近期的公共議題。這段英文引用只是補充，正文仍然是繁體中文。';
+
+function addAtPostHead(h, { description = englishPost, canonical = blueskyPost, key = '3n3txzafd7s2j' } = {}) {
+    const link = h.document.createElement('link');
+    link.setAttribute('rel', 'canonical');
+    link.setAttribute('href', canonical);
+    h.appendToHead(link);
+    for (const [name, content] of [
+        ['at:canonical', 'at://did:plc:2siuzncztvvgr47k7e7esvim/app.bsky.feed.post/' + key],
+        ['description', description],
+    ]) {
+        const meta = h.document.createElement('meta');
+        meta.setAttribute('name', name);
+        meta.setAttribute('content', content);
+        h.appendToHead(meta);
+    }
+}
+
+test('Bluesky gives Edge the English post language before rendering and repairs one hydration overwrite', () => {
+    const h = execute(h => addAtPostHead(h), blueskyPost);
+    const html = h.document.documentElement;
+    assert.equal(html.getAttribute('lang'), 'en');
+
+    html.setAttribute('lang', 'zh-Hant-TW');
+    h.triggerMutation([], { type: 'attributes', target: html, attributeName: 'lang' });
+    assert.equal(html.getAttribute('lang'), 'zh-Hant-TW');
+
+    const main = h.document.createElement('main');
+    main.textContent = englishPost;
+    h.appendToBody(main);
+    h.triggerMutation([main]);
+    assert.equal(html.getAttribute('lang'), 'en');
+    assert.equal(main.textContent, englishPost);
+
+    html.setAttribute('lang', 'zh-Hant-TW');
+    h.triggerMutation([], { type: 'attributes', target: html, attributeName: 'lang' });
+    h.triggerMutation([main]);
+    assert.equal(html.getAttribute('lang'), 'zh-Hant-TW');
+});
+
+test('an early AT post hint is cleared when the client navigates to a different post', () => {
+    const h = execute(h => addAtPostHead(h), blueskyPost);
+    const html = h.document.documentElement;
+    assert.equal(html.getAttribute('lang'), 'en');
+    h.location.pathname = h.location.pathname.replace(/[^/]+$/, '3n3txzafd7s2k');
+    h.triggerMutation([h.appendToBody(h.document.createElement('main'))]);
+    assert.equal(html.getAttribute('lang'), null);
+});
+
+test('a compatible AT Protocol site can supply its post language while the head is still parsing', () => {
+    const url = blueskyPost.replace('bsky.app', 'at-client.example');
+    const h = execute(h => { h.document.readyState = 'loading'; }, url);
+    const html = h.document.documentElement;
+    assert.equal(html.getAttribute('lang'), null);
+    addAtPostHead(h, { canonical: url });
+    h.triggerMutation(Array.from(h.document.head.children), { target: h.document.head });
+    assert.equal(html.getAttribute('lang'), 'en');
+});
+
+test('AT protocol language repair ignores Chinese, mixed text, unrelated metadata, and already translated DOM', () => {
+    const cases = [
+        { description: chinesePost },
+        { description: chinesePost + englishPost },
+        { key: '3n3txzafd7s2k' },
+        { canonical: blueskyPost.replace('bsky.app', 'other.example') },
+    ];
+    for (const metadata of cases) {
+        const h = execute(h => addAtPostHead(h, metadata), blueskyPost);
+        assert.equal(h.document.documentElement.getAttribute('lang'), null);
+    }
+
+    const h = execute(h => {
+        addAtPostHead(h);
+        h.document.documentElement.setAttribute('lang', 'zh-Hant-TW');
+        const main = h.document.createElement('main');
+        main.textContent = chinesePost;
+        h.appendToBody(main);
+    }, blueskyPost);
+    assert.equal(h.document.documentElement.getAttribute('lang'), 'zh-Hant-TW');
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-06_1.0.26
+// @version      2026-12-07_1.0.28
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -4238,6 +4238,88 @@
 
 
     // BEGIN EARLY MISSING LANGUAGE
+    function englishEvidence(text) {
+        const words = (text.match(/\b(?:the|and|of|to|in|is|for|that|with|on|as|are|by|from|this|which|have|will|can|their|you|your|our|a|an|it|its)\b/gi) || [])
+            .map(word => word.toLowerCase());
+        const latin = (text.match(/[A-Za-z]/g) || []).length;
+        return { words: words.length, unique: new Set(words).size, latin,
+            other: (text.match(/\p{L}/gu) || []).length - latin };
+    }
+
+    const atPostPath = pathname => pathname.replace(/\/$/, '');
+    const normalizePostText = text => text.trim().replace(/\s+/g, ' ');
+    let atPostLanguageRepair;
+
+    function englishAtPostDescription(head, url) {
+        const path = atPostPath(url.pathname);
+        const post = path.match(/^\/profile\/[^/]+\/post\/([a-z2-7]{13})$/);
+        if (!post || !head) return '';
+        const record = head.querySelector('meta[name="at:canonical"]')?.getAttribute('content') || '';
+        const recordKey = record.match(/^at:\/\/did:[^/]+\/app\.bsky\.feed\.post\/([a-z2-7]{13})$/)?.[1];
+        if (recordKey !== post[1]) return '';
+        const canonical = head.querySelector('link[rel="canonical"]')?.getAttribute('href');
+        if (!canonical) return '';
+        const permalink = new URL(canonical, url.href);
+        if (permalink.origin !== url.origin || atPostPath(permalink.pathname) !== path) return '';
+
+        const description = normalizePostText(head.querySelector('meta[name="description"]')?.getAttribute('content') || '');
+        const prose = description.replace(/https?:\/\/\S+|[@#]\S+/g, '');
+        const { latin, other, words, unique } = englishEvidence(prose);
+        return latin >= 60 && other * 20 < latin && words >= 5 && unique >= 4 ? description : '';
+    }
+
+    function repairAtPostLanguage(doc) {
+        const view = doc.defaultView;
+        const html = doc.documentElement;
+        if (!view?.location || !html) return false;
+        const path = atPostPath(view.location.pathname);
+        const language = html.getAttribute('lang');
+        const previous = atPostLanguageRepair;
+        if (previous && previous.path !== path) {
+            previous.stop?.();
+            view.navigation?.removeEventListener('currententrychange', previous.refresh);
+            atPostLanguageRepair = undefined;
+            if (language === 'en') {
+                if (previous.originalLanguage === null) html.removeAttribute('lang');
+                else html.setAttribute('lang', previous.originalLanguage);
+            }
+            return false;
+        }
+        if (previous?.finished || /^en(?:-|$)/i.test(language || '')) return Boolean(previous);
+
+        let description;
+        try { description = englishAtPostDescription(doc.head, view.location); }
+        catch (_) { return false; }
+        if (!description) return false;
+        // The web app sets the interface language at hydration. Before correcting
+        // that write, confirm the rendered post still contains its original text.
+        const shellLanguage = Boolean(language?.trim());
+        if (shellLanguage && !normalizePostText(doc.querySelector('main')?.textContent || '')
+            .includes(description.slice(0, 80))) return false;
+
+        if (previous) {
+            previous.originalLanguage = language;
+            previous.stop();
+        } else {
+            const refresh = () => repairAtPostLanguage(doc);
+            const repair = { path, originalLanguage: language, finished: shellLanguage, refresh };
+            atPostLanguageRepair = repair;
+            view.navigation?.addEventListener('currententrychange', refresh);
+            if (!shellLanguage) {
+                const observer = new MutationObserver(refresh);
+                repair.stop = () => {
+                    observer.disconnect();
+                    clearTimeout(timeout);
+                    repair.finished = true;
+                };
+                const timeout = setTimeout(repair.stop, 15000);
+                observer.observe(html, { attributes: true, attributeFilter: ['lang'] });
+            }
+        }
+        html.setAttribute('lang', 'en');
+        return true;
+    }
+
     // Dynamic pages can discard their initial HTML before native language
     // detection. Use independent, strongly English head metadata only when
     // the author has not declared a language. Never rewrite translated DOM.
@@ -4254,15 +4336,7 @@
         })) return false;
         const title = (head.querySelector('title')?.textContent || '').trim().slice(0, 250);
         const description = (head.querySelector('meta[name="description" i]')?.getAttribute('content') || '').trim().slice(0, 1000);
-        const english = /\b(?:the|and|of|to|in|is|for|that|with|on|as|are|by|from|this|which|have|will|can|their|you|your|our|a|an|it|its)\b/gi;
-        const evidence = text => {
-            const words = (text.match(english) || []).map(word => word.toLowerCase());
-            const letters = text.match(/\p{L}/gu) || [];
-            return { words: words.length, unique: new Set(words).size,
-                latin: (text.match(/[A-Za-z]/g) || []).length,
-                other: letters.filter(letter => !/[A-Za-z]/.test(letter)).length };
-        };
-        const t = evidence(title), d = evidence(description);
+        const t = englishEvidence(title), d = englishEvidence(description);
         if (t.latin < 18 || t.words < 2 || d.latin < 70 || d.words < 7 || d.unique < 5
             || t.other * 10 > t.latin || d.other * 10 > d.latin) return false;
         html.setAttribute('lang', 'en');
@@ -4278,7 +4352,7 @@
             document.removeEventListener('DOMContentLoaded', finish);
         };
         const check = () => {
-            if ((document.documentElement?.getAttribute('lang') || '').trim()
+            if (repairAtPostLanguage(document) || (document.documentElement?.getAttribute('lang') || '').trim()
                 || inferEarlyEnglishLanguage(document)) {
                 stop();
                 return;
@@ -4297,7 +4371,7 @@
             stop();
         };
         if (document.readyState !== 'loading') {
-            inferEarlyEnglishLanguage(document);
+            if (!repairAtPostLanguage(document)) inferEarlyEnglishLanguage(document);
             return;
         }
         observer = new MutationObserver(check);
@@ -6499,6 +6573,7 @@
 
     function restoreReadableArticleLanguage() {
         if (window !== window.top) return;
+        if (repairAtPostLanguage(document)) return;
         const html = document.documentElement;
         const declaredLanguage = (html?.getAttribute('lang') || '').trim();
         // An absent language marker lets the browser perform its own detection.
@@ -7408,7 +7483,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-06_1.0.26";
+        const installedVersion = "2026-12-07_1.0.28";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
