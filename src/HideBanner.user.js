@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hide Banner script
 // @namespace    http://tampermonkey.net/
-// @version      2026-06-25_1.5.5
+// @version      2026-12-08_1.5.6
 // @description  Hide/click/scroll to specified elements on multiple websites
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -42,9 +42,7 @@
         },
         'www.inside.com.tw': {
             hide: [],
-            click: [
-                '#article_content'
-            ],
+            click: [],
             scrollTo: 'picture'
         },
         'www.latimes.com': {
@@ -152,9 +150,76 @@
         }
     }
 
+    // INSIDE can render its read-more control after the article has loaded.
+    // Match the actual visible control, not the article container.
+    const isInsideArticle = location.hostname === 'www.inside.com.tw' &&
+        location.pathname.startsWith('/article/');
+    const insideClicked = new WeakSet();
+    let insideTimer = null;
+    let insideFinished = false;
+
+    function isInsideReadMore(element) {
+        const text = (element.value || element.textContent || '').replace(/\s+/g, '');
+        return text === '繼續閱讀' || text === '继续阅读';
+    }
+
+    function isVisible(element) {
+        if (!element.getClientRects().length) return false;
+        const style = getComputedStyle(element);
+        return style.visibility === 'visible' && style.display !== 'none';
+    }
+
+    function findInsideReadMore() {
+        const controls = 'button, a, [role="button"], input[type="button"], input[type="submit"], [onclick], [tabindex]';
+        const candidates = Array.from(document.querySelectorAll(controls));
+        // Some site templates use a styled div/span with a delegated click handler.
+        for (const leaf of document.querySelectorAll('div, span')) {
+            if (leaf.childElementCount !== 0 || !isInsideReadMore(leaf)) continue;
+            const control = leaf.closest(controls);
+            if (control) {
+                candidates.push(control);
+            } else {
+                let node = leaf;
+                for (let i = 0; node && i < 4; i++, node = node.parentElement) {
+                    if (!isInsideReadMore(node)) break;
+                    if (getComputedStyle(node).cursor === 'pointer' ||
+                        /(?:^|[\s_-])(?:btn|button|readmore|read-more|continue)(?:$|[\s_-])/i.test(node.getAttribute('class') || '')) {
+                        candidates.push(node);
+                        break;
+                    }
+                }
+            }
+        }
+        return candidates.find(element => {
+            if (!isInsideReadMore(element) || !isVisible(element) ||
+                element.matches(':disabled, [aria-disabled="true"]') ||
+                insideClicked.has(element)) return false;
+            const link = element.closest('a[href]');
+            if (link) {
+                const href = link.getAttribute('href').trim();
+                if (href && !href.startsWith('#') && !/^javascript:\s*(?:void\s*\(\s*0\s*\)|;?)\s*;?$/i.test(href)) return false;
+            }
+            return !element.closest('nav, header, footer, [role="dialog"]');
+        });
+    }
+
+    function scheduleInsideReadMore() {
+        if (!isInsideArticle || insideFinished || insideTimer !== null) return;
+        insideTimer = setTimeout(() => {
+            insideTimer = null;
+            if (document.readyState !== 'complete') return;
+            const control = findInsideReadMore();
+            if (!control) return;
+            insideClicked.add(control);
+            insideFinished = true;
+            control.click();
+        }, 300);
+    }
+
     function processPage() {
         hideElements();
         clickElements();
+        scheduleInsideReadMore();
         scrollToElement();
     }
 
@@ -168,4 +233,14 @@
     // Watch for dynamic content changes
     const observer = new MutationObserver(processPage);
     observer.observe(document.body, { childList: true, subtree: true });
+
+    if (isInsideArticle) {
+        window.addEventListener('load', scheduleInsideReadMore, { once: true });
+        // Also catch attribute-only changes or late event-handler initialization.
+        const poll = setInterval(() => {
+            if (insideFinished) clearInterval(poll);
+            else scheduleInsideReadMore();
+        }, 500);
+        setTimeout(() => clearInterval(poll), 20000);
+    }
 })();
