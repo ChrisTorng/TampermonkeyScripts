@@ -801,3 +801,50 @@ test('manual enlargement leaves SVG coordinates, foreignObject and math internal
     assert.equal(svg.style.getPropertyValue('font-size'), '12px');
     assert.equal(caption.style.getPropertyValue('font-size'), '');
 });
+
+
+test('Chromium fits single article figures to the reading width without distorting SVG or icons', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable'
+}, () => {
+    const os = require('node:os');
+    const { pathToFileURL } = require('node:url');
+    const { spawnSync } = require('node:child_process');
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-figure-fit-'));
+    try {
+        const html = [
+            '<!doctype html><html><head><meta charset="utf-8"><style>',
+            'body{margin:0} figure{margin:10px 0} figure svg{display:block;margin:auto} svg text{font-size:10px} #icon{width:24px;height:24px}',
+            '</style></head><body><article>',
+            '<p>Normal article text <svg id="icon" viewBox="0 0 24 24"><path d="M0 0L24 24"/></svg></p>',
+            '<figure><svg id="small" width="460" height="356" viewBox="0 0 460 356"><text id="label" x="17" y="30">110000</text><rect x="100" y="100" width="20" height="20"/></svg><figcaption>Caption</figcaption></figure>',
+            '<figure><svg id="large" width="1272" height="736" viewBox="0 0 1272 736"><text x="20" y="30">FFT</text></svg></figure>',
+            '<figure><img id="raster" width="160" height="80" src="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22160%22%20height=%2280%22%3E%3C/svg%3E"></figure>',
+            '<figure><svg id="panel" width="100" height="50" viewBox="0 0 100 50"></svg><svg width="100" height="50" viewBox="0 0 100 50"></svg></figure>',
+            '<p><span class="katex"><svg id="formula" width="36" height="20" viewBox="0 0 36 20"><path d="M0 0L36 20"/></svg></span></p>',
+            '</article><p id="browser-result">Pending</p>',
+            '<script>const realMatchMedia=window.matchMedia.bind(window);window.matchMedia=q=>q.includes("pointer: coarse")?{matches:true}:realMatchMedia(q);</script>',
+            '<script>' + scriptContents.replace(/<\/script/gi, '<\\/script') + '</script>',
+            '<script>document.addEventListener("DOMContentLoaded",()=>{',
+            'const out=document.getElementById("browser-result");const el=id=>document.getElementById(id);const verify=(ok,msg)=>{if(!ok)throw Error(msg)};',
+            'try{const small=el("small"), label=el("label"), original=small.getBoundingClientRect().width;',
+            'const font=getComputedStyle(label).fontSize;const button=document.querySelector("[data-floating-tool=mobile]");verify(button,"toggle missing");button.click();',
+            'const fit=(id,ratio)=>{const e=el(id),r=e.getBoundingClientRect(),p=e.closest("figure").getBoundingClientRect();verify(Math.abs(r.width-p.width)<5,id+" not full width: "+r.width+"/"+p.width);verify(r.width<=innerWidth+1,id+" overflow");verify(Math.abs(r.width/r.height-ratio)<0.02,id+" distorted: "+r.width+"/"+r.height);};',
+            'fit("small",460/356);fit("large",1272/736);fit("raster",2);verify(small.getBoundingClientRect().width>original,"small SVG not enlarged");',
+            'verify(getComputedStyle(label).fontSize===font && label.getAttribute("x")==="17","SVG text changed");',
+            'verify(el("icon").getBoundingClientRect().width===24,"inline icon enlarged");verify(el("formula").getBoundingClientRect().width===36,"formula enlarged");verify(el("panel").getBoundingClientRect().width===100,"multi-panel figure enlarged");',
+            'button.click();verify(Math.abs(small.getBoundingClientRect().width-original)<1,"disable did not restore original width");out.dataset.testStatus="passed";out.textContent="Figure geometry verified";',
+            '}catch(e){out.dataset.testStatus="failed";out.textContent=e.stack||e.message}});</script></body></html>'
+        ].join('\n');
+        const file = path.join(folder, 'figure.html');
+        fs.writeFileSync(file, html);
+        const run = spawnSync(process.env.CONTROL_BROWSER_BIN, [
+            '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+            '--user-data-dir=' + path.join(folder, 'profile'),
+            '--virtual-time-budget=3000', '--window-size=784,900', '--dump-dom', pathToFileURL(file).href
+        ], { encoding:'utf8', timeout:30000, maxBuffer:4*1024*1024 });
+        assert.ifError(run.error);
+        assert.equal(run.status, 0, run.stderr);
+        const report = run.stdout.match(/<p id="browser-result"[^>]*>[\s\S]*?<\/p>/)?.[0] || 'Missing browser report';
+        assert.match(report, /data-test-status="passed"/, report);
+    } finally { fs.rmSync(folder, { recursive:true, force:true }); }
+});
