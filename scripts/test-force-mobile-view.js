@@ -703,3 +703,64 @@ test('Scott blog early layout uses separate viewport-width columns and no generi
     assert.match(style.textContent, /position: static !important/);
     assert.equal(textElement.style.getPropertyValue('font-size'), '');
 });
+
+
+test('manual enlargement leaves SVG coordinates, foreignObject and math internals intact', () => {
+    const { harness, textElement, svg, label, foreignText, mathText, caption } =
+        executeForceMobileView('https://example.org/fft', {
+            setupBody(h) {
+                const d = h.document;
+                const figure = d.createElement('figure');
+                const svg = d.createElement('svg');
+                svg.setAttribute('viewBox', '0 0 400 200');
+                svg.style.setProperty('font-size', '12px');
+                const label = d.createElement('text');
+                label.setAttribute('x', '17');
+                label.style.setProperty('font-size', '9px');
+                svg.appendChild(label);
+                const foreign = d.createElement('foreignObject');
+                const foreignText = d.createElement('p');
+                foreignText.style.setProperty('padding-left', '12px');
+                foreign.appendChild(foreignText);
+                svg.appendChild(foreign);
+                figure.appendChild(svg);
+                const caption = d.createElement('figcaption');
+                caption.textContent = 'A diagram caption';
+                figure.appendChild(caption);
+                h.appendToBody(figure);
+                const math = d.createElement('mjx-container');
+                const mathText = d.createElement('span');
+                math.appendChild(mathText);
+                h.appendToBody(math);
+                return { svg, label, foreignText, mathText, caption };
+            },
+            computedStyle(element) {
+                return { fontSize: element.style.getPropertyValue('font-size') || '10px',
+                    lineHeight: '12px', paddingLeft: '12px' };
+            }
+        });
+    harness.dispatchDocumentEvent('DOMContentLoaded');
+    harness.document.documentElement.clientWidth = 784;
+    const button = harness.document.querySelector('[data-floating-tool="mobile"]');
+    button.click();
+    assert.equal(textElement.style.getPropertyValue('font-size'), '39px');
+    assert.equal(caption.style.getPropertyValue('font-size'), '39px');
+    assert.equal(label.style.getPropertyValue('font-size'), '9px');
+    assert.equal(label.getAttribute('x'), '17');
+    assert.equal(foreignText.style.getPropertyValue('padding-left'), '12px');
+    assert.equal(foreignText.style.getPropertyValue('font-size'), '');
+    assert.equal(mathText.style.getPropertyValue('font-size'), '');
+    assert.equal(svg.style.getPropertyValue('font-size'), '12px');
+    const later = harness.document.createElement('tspan');
+    label.appendChild(later);
+    harness.triggerMutation([later], { target: label });
+    assert.equal(later.style.getPropertyValue('font-size'), '');
+    harness.document.documentElement.clientWidth = 360;
+    harness.dispatchWindowEvent('resize');
+    harness.runAllTimeouts();
+    assert.equal(label.style.getPropertyValue('font-size'), '9px');
+    button.click();
+    assert.equal(svg.style.getPropertyPriority('font-size'), '');
+    assert.equal(svg.style.getPropertyValue('font-size'), '12px');
+    assert.equal(caption.style.getPropertyValue('font-size'), '');
+});
