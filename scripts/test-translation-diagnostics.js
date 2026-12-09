@@ -604,7 +604,7 @@ test('report includes bounded anonymous long-task timing and the actual script v
     await Promise.resolve();
     await Promise.resolve();
     const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
-    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.23');
+    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.24');
     assert.equal(report.longTaskSupported, true);
     assert.equal(report.longTasks.length, 32);
     assert.equal(report.longTasks[0].startMs, 800);
@@ -682,11 +682,27 @@ test('success collector authenticates and stores only allowlisted metadata for o
         put: async (...args) => saved.push(args),
     };
     const base = { deviceId, secret, page: 'https://news.ycombinator.com/item?private=gone#gone',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.23',
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.24',
         document: 'should not be stored', screenshot: 'should not be stored' };
     const submit = data => handler.fetch(new Request('https://worker.example/api/success', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
     }), { REPORTS: reports });
     assert.equal((await submit({ ...base, secret: 'ff'.repeat(32) })).status, 403);
     assert.equal(saved.length, 0);
-    assert.equal((await submit({ ...base, page: 'https://user:pass@example.org/' })).status, 400)
+    assert.equal((await submit({ ...base, page: 'https://user:pass@example.org/' })).status, 400);
+    const res = await submit(base);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).outcome, 'verified');
+    const [key, serialized, options] = saved[0];
+    assert.match(key, /^report:/);
+    assert.equal(options.expirationTtl, 86400);
+    assert.equal(options.metadata.outcome, 'verified');
+    const item = JSON.parse(serialized);
+    assert.deepEqual(item.report, { outcome: 'verified', url: 'https://news.ycombinator.com/item',
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.24' });
+    assert.doesNotMatch(serialized, /private=|gone|should not be stored|abababab/);
+    await submit({ ...base, page: 'https://example.org/item?id=123' });
+    assert.equal(JSON.parse(saved[1][1]).report.publicThreadId, null);
+    const read = await handler.fetch(new Request('https://worker.example/api/success'), { REPORTS: reports });
+    assert.equal(read.status, 404);
+});

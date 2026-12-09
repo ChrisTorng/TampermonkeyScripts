@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.2.23
+// @version      2026-12-10_1.2.24
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting, one-tap success confirmation and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -22,7 +22,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-10_1.2.23';
+    const VERSION = '2026-12-10_1.2.24';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -1156,4 +1156,233 @@
                     try { offerExport(report); fallback = ' 或點「儲存 TXT 檔案」。'; }
                     catch (_) { /* Preserve the original upload error. */ }
                 }
-                showResult('送出失敗：' + e.mess
+                showResult('送出失敗：' + e.message + '。未收到伺服器成功確認，可再手動送出。' + fallback);
+            } finally { submit.disabled = false; next.disabled = exportButton.disabled = success.disabled = false; submit.textContent = '立即送出'; }
+        }
+        submit.addEventListener('click', sendReport);
+        close.addEventListener('click', () => { setPanelOpen(false); });
+        fitDiagnosticViewport();
+    }
+
+    function startAutomaticReport() {
+        if (!autoReportArmed) return;
+        startRecording();
+        let completed = false;
+        let loaded = document.readyState === 'complete';
+        let lastChange = Date.now();
+        const startedWaiting = Date.now();
+        const observer = new MutationObserver(records => {
+            if (records.some(record => !record.target?.closest?.('#tm-webdiag-host'))) {
+                lastChange = Date.now();
+            }
+        });
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+        const tick = async () => {
+            if (completed) return;
+            const elapsed = Date.now() - startedWaiting;
+            const timeout = elapsed >= AUTO_MAX_WAIT_MS;
+            if (document.readyState === 'complete') loaded = true;
+            if (!timeout && (elapsed < AUTO_MIN_WAIT_MS
+                || !loaded || Date.now() - lastChange < AUTO_QUIET_MS)) return;
+            completed = true;
+            observer.disconnect();
+            clearInterval(interval);
+            recordSnapshot(timeout ? 'auto-timeout' : 'auto-page-stable');
+            try {
+                const issuePage = successPage();
+                const report = buildReport(arm?.includeText === true);
+                let screenshotTask;
+                try { screenshotTask = captureScreenshot(report, arm?.includeText === true); }
+                catch (_) { report.screenshot = { status: 'capture-error' }; }
+                try {
+                    const frameTask = collectFrameReports(arm?.includeText === true);
+                    if (frameTask) attachFrameReports(report, await frameTask);
+                } catch (_) { report.embeddedFrames = { status: 'capture-error', frames: [] }; }
+                if (screenshotTask) {
+                    try { report.screenshot = await screenshotTask; }
+                    catch (_) { report.screenshot = { status: 'capture-error' }; }
+                }
+                report.autoSubmission = { triggeredBy: 'explicit-reload-click',
+                    reason: timeout ? 'timeout' : 'page-stable', waitedMs: elapsed,
+                    readyState: document.readyState, quietMs: Date.now() - lastChange };
+                fitReportBudget(report);
+                const response = await post('/api/report', { deviceId, secret, report });
+                rememberIssueReceipt(issuePage.key, response.reportId);
+                showResult('已送出重新整理後的報告 ' + response.reportId
+                    + (timeout ? '（頁面尚未確認穩定）' : '') + '（' + (response.retentionDays || 1) + ' 天後自動刪除）');
+            } catch (e) {
+                showResult('自動回報失敗：' + e.message + '；未自動重試，可手動送出。');
+            }
+        };
+        const interval = setInterval(() => { void tick(); }, 500);
+        window.addEventListener('load', () => { loaded = true; }, { once: true });
+        setTimeout(() => { void tick(); }, AUTO_MAX_WAIT_MS);
+    }
+
+    window.visualViewport?.addEventListener('resize', fitDiagnosticViewport);
+    window.visualViewport?.addEventListener('scroll', fitDiagnosticViewport);
+    window.addEventListener('scroll', fitDiagnosticViewport, { passive: true });
+    window.addEventListener('resize', fitDiagnosticViewport);
+    window.addEventListener('orientationchange', fitDiagnosticViewport);
+    window.addEventListener('touchstart', fitDiagnosticViewport, { passive: true });
+    window.addEventListener('focusin', fitDiagnosticViewport, { passive: true });
+    window.addEventListener('focusout', fitDiagnosticViewport, { passive: true });
+    recordSnapshot('document-start');
+    if (GM_getValue(START_KEY, false)) {
+        GM_setValue(START_KEY, false);
+        startRecording();
+    }
+    startAutomaticReport();
+    installUI();
+    // Recovery does not submit or collect content.
+    if (typeof GM_registerMenuCommand === 'function') {
+        GM_registerMenuCommand('網頁回報：顯示／恢復', () => {
+            installUI();
+            openReportPanel();
+        });
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        recordSnapshot('dom-ready');
+        installUI();
+    }, { once: true });
+    window.addEventListener('load', () => {
+        recordSnapshot('load');
+        installUI();
+    }, { once: true });
+    setTimeout(() => { recordSnapshot('after-2s'); installUI(); }, 2000);
+    setTimeout(() => { recordSnapshot('after-8s'); installUI(); }, 8000);
+    // SPA hydration or translator rewrites can remove injected DOM.
+    // Reattach a single existing control; never scan/rewrite site article nodes.
+    setInterval(installUI, 4000);
+})();
+
+// BEGIN EDGE SCROLL CONTROLS
+(function installEdgeScrollControls() {
+    'use strict';
+    if (window.top !== window.self || typeof window.addEventListener !== 'function') return;
+    const marker = 'tm-edge-scroll-controls-style';
+    function install() {
+        const html = document.documentElement;
+        if (!html || typeof html.setAttribute !== 'function' || !document.getElementById ||
+            document.getElementById(marker)) return;
+        const groups = [
+            ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
+            ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
+        ];
+        const style = document.createElement('style');
+        style.id = marker;
+        const hidden = 'html[data-tm-edge-scroll-hidden="true"]';
+        style.textContent = groups.map(([direction, ...selectors]) => {
+            const base = selectors.join(', ');
+            const targets = selectors.map(s => hidden + ' ' + s);
+            const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
+            const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
+                '0 ' + distance;
+            return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
+                targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
+                targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
+        }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
+            groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
+            ' { transition: none !important; } }' + ' ' +
+            groups.flatMap(g => g.slice(1)).flatMap(s => [
+                'html.tm-fullscreen-game-view-active ' + s,
+                'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+            ]).join(', ') + ' { transition: none !important; }';
+        html.appendChild(style);
+        const viewport = window.visualViewport;
+        // A zoomed reader can pan vertically without moving the layout
+        // scroller. Track that motion for visibility only; docking is
+        // still handled independently in layout viewport coordinates.
+        const rootY = () => Math.max(0, window.scrollY || 0,
+            document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+        const scale = () => viewport?.scale || 1;
+        let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
+        let lastScale = scale(), touchingMultiple = false, activeScroller = null;
+        const nested = new WeakMap();
+        const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
+            t === document.body || t === document.scrollingElement;
+        const mainScroller = t => t && !rootTarget(t) &&
+            t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
+            t.scrollHeight > t.clientHeight + 8 &&
+            !t.closest?.('#tm-shared-floating-menu, #tm-webdiag-host, #tm-reading-insights');
+        const setHidden = value => {
+            if (value === isHidden) return;
+            isHidden = value;
+            if (value && document.querySelectorAll) {
+                for (const [edge, ...selectors] of groups) {
+                    for (const el of document.querySelectorAll(selectors.join(', '))) {
+                        const rect = el.getBoundingClientRect?.();
+                        if (!rect) continue;
+                        const height = Math.max(window.innerHeight || 0, html.clientHeight || 0);
+                        const distance = Math.max(12, edge === 'up' ? rect.bottom + 12 : height - rect.top + 12);
+                        el.style?.setProperty('--tm-edge-scroll-distance', distance + 'px');
+                    }
+                }
+            }
+            html.setAttribute('data-tm-edge-scroll-hidden', String(value));
+        };
+        const resetMotion = () => {
+            lastY = rootY();
+            lastScale = scale();
+            activeScroller = null;
+            direction = travel = 0;
+        };
+        const scroll = event => {
+            const target = event?.target;
+            let y, previous;
+            if (rootTarget(target)) { y = rootY(); previous = lastY; lastY = y; }
+            else if (mainScroller(target)) {
+                y = Math.max(0, target.scrollTop || 0);
+                previous = nested.get(target);
+                nested.set(target, y);
+                if (previous === undefined) return;
+            } else return;
+            // Ignore the pinch itself and the final scale change. A
+            // one-finger scroll must work again at the resulting zoom.
+            if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                resetMotion();
+                return;
+            }
+            if (y <= 1) { direction = travel = 0; setHidden(false); return; }
+            const delta = (y - previous) * scale();
+            if (!delta) return;
+            const scroller = rootTarget(target) ? document : target;
+            const sign = Math.sign(delta);
+            if (activeScroller !== scroller || direction !== sign) {
+                activeScroller = scroller;
+                direction = sign;
+                travel = 0;
+            }
+            travel += Math.abs(delta);
+            // A short intentional reversal should reveal the controls
+            // without needing to scroll back to the top of the article.
+            if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
+        };
+        function seedScroller(event) {
+            for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
+                if (mainScroller(t)) { nested.set(t, Math.max(0, t.scrollTop || 0)); break; }
+            }
+        }
+        document.addEventListener('scroll', scroll, { capture: true, passive: true });
+        window.addEventListener('scroll', scroll, { passive: true });
+        viewport?.addEventListener?.('scroll', scroll, { passive: true });
+        document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
+        document.addEventListener('touchstart', event => {
+            seedScroller(event);
+            if (event.touches?.length >= 2) {
+                touchingMultiple = true; resetMotion();
+            }
+        }, { capture: true, passive: true });
+        const endTouch = event => {
+            if (touchingMultiple && (!event.touches || event.touches.length < 2)) {
+                touchingMultiple = false; resetMotion();
+            }
+        };
+        document.addEventListener('touchend', endTouch, { capture: true, passive: true });
+        document.addEventListener('touchcancel', endTouch, { capture: true, passive: true });
+        window.addEventListener('pageshow', () => { resetMotion(); setHidden(false); });
+    }
+    if (document.documentElement) install();
+    else document.addEventListener('DOMContentLoaded', install, { once: true });
+})();
+// END EDGE SCROLL CONTROLS
