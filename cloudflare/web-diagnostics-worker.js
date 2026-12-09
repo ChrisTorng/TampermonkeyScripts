@@ -14,6 +14,7 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 const validId = value => typeof value === "string" && /^[a-zA-Z0-9-]{8,100}$/.test(value);
+const validReportId = value => typeof value === "string" && /^[0-9]{8}-[A-Z2-9]{12}$/.test(value);
 const validSecret = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const encodeHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 async function sha256(text) {
@@ -34,6 +35,18 @@ async function isAuthorized(env, deviceId, secret) {
   const expected = await env.REPORTS.get("device:" + deviceId);
   return Boolean(expected && expected === await sha256(secret));
 }
+function normalizePage(value) {
+  const parsed = new URL(value);
+  if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) throw Error();
+  return parsed.origin + parsed.pathname;
+}
+function publicThreadIdForPage(page, id) {
+  return page === "https://news.ycombinator.com/item" && typeof id === "string" && /^[0-9]{1,12}$/.test(id)
+    ? id : null;
+}
+function newReportId() {
+  return new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + randomCode(12);
+}
 async function throttlePair(request, env) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const key = "pair-limit:" + await sha256(ip + ":" + new Date().toISOString().slice(0, 13));
@@ -48,7 +61,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "tm-web-diagnostics", retentionDays: 1, maxUploadBytes: MAX_UPLOAD_BYTES,
-        pairingRequired: true, privateReports: true });
+        pairingRequired: true, privateReports: true, successReports: true });
     }
     if (request.method !== "POST") return json({ error: "not found" }, 404);
     if (!request.headers.get("content-type")?.includes("application/json")) {
@@ -70,6 +83,28 @@ export default {
       try { data = await readJson(request); } catch { return json({ error: "invalid request" }, 400); }
       return json({ authorized: await isAuthorized(env, data?.deviceId, data?.secret) });
     }
+    if (url.pathname === "/api/success") {
+      let data;
+      try { data = await readJson(request); } catch { return json({ error: "invalid request" }, 400); }
+      if (!await isAuthorized(env, data?.deviceId, data?.secret)) return json({ error: "device not paired" }, 403);
+      let page;
+      try {
+        if (typeof data.page !== "string" || data.page.length > 700) throw Error();
+        page = normalizePage(data.page);
+      } catch { return json({ error: "invalid page" }, 400); }
+      const id = newReportId();
+      const receivedAt = new Date().toISOString();
+      const relatedReportId = validReportId(data.relatedReportId) ? data.relatedReportId : null;
+      const publicThreadId = publicThreadIdForPage(page, data.publicThreadId);
+      const scriptVersion = typeof data.scriptVersion === "string" && /^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(data.scriptVersion)
+        ? data.scriptVersion.slice(0, 32) : null;
+      const report = { outcome: "verified", url: page, publicThreadId, relatedReportId, scriptVersion };
+      const metadata = { receivedAt, page, outcome: "verified", publicThreadId, relatedReportId };
+      await env.REPORTS.put("report:" + id,
+        JSON.stringify({ reportId: id, receivedAt, deviceId: data.deviceId, report }),
+        { expirationTtl: RETENTION_SECONDS, metadata });
+      return json({ ok: true, outcome: "verified", reportId: id, retentionDays: 1 });
+    }
     if (url.pathname === "/api/report") {
       let data;
       try { data = await readJson(request, MAX_UPLOAD_BYTES); }
@@ -82,11 +117,9 @@ export default {
       }
       let page;
       try {
-        const parsed = new URL(report.url);
-        if (!["https:", "http:"].includes(parsed.protocol)) throw Error();
-        page = parsed.origin + parsed.pathname; // No search query or fragment.
+        page = normalizePage(report.url);
       } catch { return json({ error: "invalid page" }, 400); }
-      const id = new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + randomCode(12);
+      const id = newReportId();
       const saved = {
         reportId: id, receivedAt: new Date().toISOString(), deviceId: data.deviceId,
         report: { ...report, url: page }
@@ -102,7 +135,7 @@ export default {
       try { data = await readJson(request); } catch { return json({ error: "invalid request" }, 400); }
       if (!await isAuthorized(env, data?.deviceId, data?.secret)) return json({ error: "device not paired" }, 403);
       const id = String(data?.reportId || "");
-      if (!/^[0-9]{8}-[A-Z2-9]{12}$/.test(id)) return json({ error: "invalid report id" }, 400);
+      if (!validReportId(id)) return json({ error: "invalid report id" }, 400);
       const stored = await env.REPORTS.get("report:" + id, "json");
       if (!stored || stored.deviceId !== data.deviceId) return json({ error: "not found" }, 404);
       await env.REPORTS.delete("report:" + id);

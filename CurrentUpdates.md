@@ -1,3 +1,8 @@
+## One-tap web verification — 2026-12-10
+
+- [TranslationDiagnostics 2026-12-10_1.2.24](src/TranslationDiagnostics.user.js): the lower-right 回報成功 sends a metadata-only confirmation; reload reporting moves above the footer.
+- Reload [a Hacker News thread](https://news.ycombinator.com/item?id=50805617); open the report panel to check both footer actions. Only send success after verifying the relevant fix.
+
 ## Hacker News native translation stalls — 2026-12-10
 
 - [All in One 2026-12-10_1.0.33](src/SharedMenuAllInOne.user.js) or [ForceMobileView 2026-12-10_2.1.34](src/ForceMobileView.user.js) + [TranslatePreformattedText 2026-12-10_1.5.63](src/TranslatePreformattedText.user.js): minimal HN-specific CSS and no continuous translation subtree scans.

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.2.22
-// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
+// @version      2026-12-10_1.2.24
+// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting, one-tap success confirmation and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
 // @run-at       document-start
@@ -22,7 +22,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-10_1.2.22';
+    const VERSION = '2026-12-10_1.2.24';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -255,6 +255,36 @@
                 onabort: () => reject(new Error('Cloudflare request aborted'))
             });
         });
+    }
+
+    const RECENT_REPORTS = 'tm-webdiag-recent-issue-receipts';
+    const RECEIPT_AGE = 30 * 86400000;
+    const isReportId = value => typeof value === 'string' && /^\d{8}-[A-Z2-9]{12}$/.test(value);
+
+    function successPage() {
+        const u = new URL(location.href);
+        const page = safeFrameUrl(u.href);
+        const candidate = u.origin === 'https://news.ycombinator.com' && u.pathname === '/item'
+            ? u.searchParams.get('id') : null;
+        const publicThreadId = /^\d{1,12}$/.test(candidate || '') ? candidate : null;
+        // Other query-based resources may share a path. Do not falsely link them.
+        const key = page && (publicThreadId ? page + '?id=' + publicThreadId : u.search ? null : page);
+        return { page, publicThreadId, key };
+    }
+
+    function recentReceipts() {
+        const stored = GM_getValue(RECENT_REPORTS, []);
+        return (Array.isArray(stored) ? stored : []).filter(entry =>
+            entry && typeof entry.key === 'string' && isReportId(entry.id)
+            && entry.at <= Date.now() && Date.now() - entry.at < RECEIPT_AGE);
+    }
+
+    function rememberIssueReceipt(key, id) {
+        if (!key || !isReportId(id)) return;
+        try {
+            const remaining = recentReceipts().filter(entry => entry.key !== key);
+            GM_setValue(RECENT_REPORTS, [{ key, id, at: Date.now() }, ...remaining].slice(0, 24));
+        } catch (_) { /* A local storage error must not hide the upload receipt. */ }
     }
 
     function flags(element) {
@@ -815,7 +845,8 @@
             '#tm-webdiag-body{order:0!important;flex:0 1 auto!important}',
             '#tm-webdiag-actions{order:1!important;padding:0!important;flex-wrap:nowrap!important;align-items:stretch!important}',
             '#tm-webdiag-actions #tm-webdiag-submit{flex:0 0 auto!important;min-width:85px!important;min-height:32px!important;background:#126a4f!important;white-space:nowrap!important}',
-            '#tm-webdiag-actions #tm-webdiag-next{flex:1 1 auto!important;min-width:0!important}',
+            '#tm-webdiag-actions #tm-webdiag-success{flex:0 1 auto!important;min-height:32px!important;margin-left:auto!important;white-space:nowrap!important;background:#205f76!important}',
+            '#tm-webdiag-body #tm-webdiag-next{margin:4px 0!important}',
             '#tm-webdiag-host[data-open="true"] #tm-webdiag-toggle{visibility:hidden!important;pointer-events:none!important}',
             'html:has(#tm-webdiag-host[data-open="true"]) #tm-hacker-news-comments{visibility:hidden!important;pointer-events:none!important}',
             'html:has(#tm-webdiag-host[data-open="true"]:not([data-pinched="true"])) #tm-shared-floating-menu{visibility:hidden!important}',
@@ -898,6 +929,11 @@
         submit.id = 'tm-webdiag-submit';
         submit.type = 'button';
         submit.textContent = '立即送出';
+        const success = document.createElement('button');
+        success.id = 'tm-webdiag-success';
+        success.type = 'button';
+        success.textContent = '回報成功';
+        success.title = '確認已實測成功；不擷取或上傳畫面';
         const exportButton = document.createElement('button');
         exportButton.id = 'tm-webdiag-export';
         exportButton.type = 'button';
@@ -925,14 +961,14 @@
         }
         window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [monitor, label, imageLabel, exportButton, exportLink]) body.appendChild(element);
+        for (const element of [next, monitor, label, imageLabel, exportButton, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
         actions.id = 'tm-webdiag-actions';
         // The lower-left submit occupies the closed report button's hit area.
         actions.appendChild(submit);
-        actions.appendChild(next);
+        actions.appendChild(success);
         footer.appendChild(actions);
         footer.appendChild(status);
         panel.appendChild(footer);
@@ -1027,12 +1063,12 @@
         });
         next.addEventListener('click', async event => {
             // Reject synthetic clicks from arbitrary websites.
-            if (event.isTrusted === false) return;
-            next.disabled = true;
+            if (event.isTrusted === false || next.disabled || submit.disabled) return;
+            submit.disabled = next.disabled = exportButton.disabled = success.disabled = true;
             const authorized = pairingAuthorized === true || await refreshPairing();
             if (!authorized) {
                 setStatus('尚未配對，請先完成配對。');
-                next.disabled = false;
+                submit.disabled = next.disabled = exportButton.disabled = success.disabled = false;
                 return;
             }
             GM_setValue(AUTO_KEY, { mode: 'once', armedAt: Date.now(), includeText: include.checked });
@@ -1057,7 +1093,7 @@
         }
         exportButton.addEventListener('click', async event => {
             if (event.isTrusted === false || submit.disabled || exportButton.disabled) return;
-            submit.disabled = next.disabled = exportButton.disabled = true;
+            submit.disabled = next.disabled = exportButton.disabled = success.disabled = true;
             setStatus('正在擷取本機報告…');
             exportButton.textContent = '擷取中…';
             try {
@@ -1067,8 +1103,31 @@
                 setStatus('報告已準備好，請點「儲存 TXT 檔案」，不會上傳至 Cloudflare。');
             } catch (e) { setStatus('下載準備失敗：' + e.message); }
             finally {
-                submit.disabled = next.disabled = exportButton.disabled = false;
+                submit.disabled = next.disabled = exportButton.disabled = success.disabled = false;
                 exportButton.textContent = '下載報告';
+            }
+        });
+        success.addEventListener('click', async event => {
+            if (event.isTrusted !== true || success.disabled || submit.disabled) return;
+            submit.disabled = next.disabled = exportButton.disabled = success.disabled = true;
+            success.textContent = '送出中…';
+            setStatus('正在送出成功回報，不擷取畫面…');
+            try {
+                const { page, publicThreadId, key } = successPage();
+                if (!page) throw new Error('無法辨識目前網頁');
+                const relatedReportId = key ? recentReceipts().find(entry => entry.key === key)?.id : null;
+                const response = await post('/api/success', { deviceId, secret, page, publicThreadId,
+                    relatedReportId, scriptVersion: VERSION });
+                if (response.ok !== true || response.outcome !== 'verified' || !isReportId(response.reportId)) {
+                    throw new Error('伺服器未確認成功回報');
+                }
+                showResult('已送出成功回報 ' + response.reportId);
+            } catch (e) {
+                showResult('未收到成功回報確認：' + e.message + '。請確認配對後再試。');
+                void refreshPairing();
+            } finally {
+                submit.disabled = next.disabled = exportButton.disabled = success.disabled = false;
+                success.textContent = '回報成功';
             }
         });
         async function sendReport(event) {
@@ -1076,9 +1135,10 @@
             submit.disabled = true;
             setStatus('1/3 正在擷取 DOM、CSS 與位置…');
             submit.textContent = '擷取中…';
-            next.disabled = exportButton.disabled = true;
+            next.disabled = exportButton.disabled = success.disabled = true;
             let report;
             try {
+                const issuePage = successPage();
                 report = await captureCurrentReport();
                 fitReportBudget(report);
                 setStatus('3/3 正在上傳至 Cloudflare…');
@@ -1086,6 +1146,7 @@
                 const response = await post('/api/report', { deviceId, secret, report }, percent => {
                     setStatus('3/3 正在上傳至 Cloudflare… ' + percent + '%');
                 });
+                rememberIssueReceipt(issuePage.key, response.reportId);
                 imageFile.value = '';
                 showResult('已送出報告 ' + response.reportId + '（' + (response.retentionDays || 1) + ' 天後自動刪除）'
                     + (report.screenshot?.status === 'captured' ? '；附畫面' : '；畫面：' + report.screenshot?.status));
@@ -1096,7 +1157,7 @@
                     catch (_) { /* Preserve the original upload error. */ }
                 }
                 showResult('送出失敗：' + e.message + '。未收到伺服器成功確認，可再手動送出。' + fallback);
-            } finally { submit.disabled = false; next.disabled = false; exportButton.disabled = false; submit.textContent = '立即送出'; }
+            } finally { submit.disabled = false; next.disabled = exportButton.disabled = success.disabled = false; submit.textContent = '立即送出'; }
         }
         submit.addEventListener('click', sendReport);
         close.addEventListener('click', () => { setPanelOpen(false); });
@@ -1128,6 +1189,7 @@
             clearInterval(interval);
             recordSnapshot(timeout ? 'auto-timeout' : 'auto-page-stable');
             try {
+                const issuePage = successPage();
                 const report = buildReport(arm?.includeText === true);
                 let screenshotTask;
                 try { screenshotTask = captureScreenshot(report, arm?.includeText === true); }
@@ -1145,6 +1207,7 @@
                     readyState: document.readyState, quietMs: Date.now() - lastChange };
                 fitReportBudget(report);
                 const response = await post('/api/report', { deviceId, secret, report });
+                rememberIssueReceipt(issuePage.key, response.reportId);
                 showResult('已送出重新整理後的報告 ' + response.reportId
                     + (timeout ? '（頁面尚未確認穩定）' : '') + '（' + (response.retentionDays || 1) + ' 天後自動刪除）');
             } catch (e) {

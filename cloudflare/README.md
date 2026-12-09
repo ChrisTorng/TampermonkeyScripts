@@ -23,12 +23,19 @@ List KV keys with prefix `report:` via Cloudflare API. Each key's metadata inclu
 
 Do not quote private page content in public GitHub PRs. Compare translation opt-outs, root `lang`, browser language, rendered article structure and subsequent Console/errors. Console capture begins only after explicit activation or requested capture on next reload; prior DevTools history cannot be retrieved.
 
+## Success confirmations
+
+In the existing web panel, **回報成功** sends a separate `outcome: verified` event. No capture runs: the collector stores just the sanitized page, time, version and optional correlation hints. A numeric public Hacker News item ID is accepted only for its exact public item route; other query strings and fragments are never sent. The browser keeps up to 24 sanitized page keys and recent issue receipts locally for 30 days to suggest a matching report ID. The event expires in one day like ordinary reports.
+
+For cross-chat triage, list only private KV metadata first and check `outcome: verified`. Match the issue receipt or a unique exact page or public thread against the user's prior chats or Activity. Do not close multiple possible matches, treat a browser receipt as authentication proof outside this flow, or infer success from silence. Record a resolved match in shared private task context, without sending a duplicate chat reply. The collector does not have permission to edit ChatGPT conversations.
+
 ## API
 
 - `GET /health`: public non-sensitive status.
 - `POST /api/pair`: `{deviceId,secret}` creates a one-hour pairing code.
 - `POST /api/status`: `{deviceId,secret}` checks authorization.
 - `POST /api/report`: `{deviceId,secret,report}` stores a one-day report and returns an ID.
+- `POST /api/success`: `{deviceId,secret,page,publicThreadId,relatedReportId,scriptVersion}` stores a one-day metadata-only success confirmation.
 - `POST /api/delete`: `{deviceId,secret,reportId}` removes an owned report.
 
 The secret is 256-bit device-generated random data kept in Tampermonkey storage; KV holds only the SHA-256 digest. All requests use HTTPS. CORS is not authentication. The public pairing endpoint has a basic IP-based rate limiter; add a Cloudflare WAF rule if abused.
