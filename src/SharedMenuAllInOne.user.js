@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-07_1.0.29
+// @version      2026-12-10_1.0.30
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -2635,8 +2635,63 @@
         return (element.textContent || '').trim();
     }
 
+    // Graphics and formula renderers own their internal coordinate systems.
+    const GRAPHIC_TAGS = ['svg', 'math', 'mjx-container'];
+    const GRAPHIC_CLASSES = ['MathJax', 'MathJax_Display', 'MathJax_SVG',
+        'MathJax_CHTML', 'MathJax_Preview', 'katex', 'katex-display'];
+    const GRAPHIC_ROOTS = [...GRAPHIC_TAGS, ...GRAPHIC_CLASSES.map(name => '.' + name)];
+    const GRAPHIC_EXCLUSION = ':not(:where(' +
+        GRAPHIC_ROOTS.flatMap(selector => [selector, selector + ' *']).join(', ') + '))';
+    const outsideGraphics = selectors => selectors.split(',').map(selector =>
+        selector.trim() + GRAPHIC_EXCLUSION).join(', ');
+    const pinnedDiagramFonts = new Map();
+
+    function isGraphicRoot(element) {
+        return GRAPHIC_TAGS.includes((element.tagName || '').toLowerCase()) ||
+            GRAPHIC_CLASSES.some(name => element.classList?.contains(name));
+    }
+
+    function isProtectedGraphic(element) {
+        for (let node = element; node; node = node.parentElement) {
+            if (isGraphicRoot(node)) return true;
+        }
+        return false;
+    }
+
+    // Preserve inherited typography before enlarging surrounding HTML.
+    // Keep all authored child styles and coordinate systems unchanged.
+    function preserveDiagramTypography(root) {
+        if (!root) return;
+        const diagrams = [];
+        if ((root.tagName || '').toLowerCase() === 'svg') diagrams.push(root);
+        if (root.querySelectorAll) diagrams.push(...root.querySelectorAll('svg'));
+        for (const svg of diagrams) {
+            if (pinnedDiagramFonts.has(svg) || isProtectedGraphic(svg.parentElement) ||
+                !isArchiveReadingElement(svg) || !svg.querySelector('text, foreignObject')) continue;
+            const css = window.getComputedStyle(svg);
+            const original = ['font-size', 'line-height'].map(name =>
+                [name, svg.style.getPropertyValue(name), svg.style.getPropertyPriority(name)]);
+            const fontSize = css.fontSize, lineHeight = css.lineHeight;
+            pinnedDiagramFonts.set(svg, original);
+            if (Number.isFinite(Number.parseFloat(fontSize))) {
+                svg.style.setProperty('font-size', fontSize, 'important');
+            }
+            if (lineHeight) svg.style.setProperty('line-height', lineHeight, 'important');
+        }
+    }
+
+    function restoreDiagramTypography() {
+        for (const [svg, properties] of pinnedDiagramFonts) {
+            for (const [name, value, priority] of properties) {
+                if (value) svg.style.setProperty(name, value, priority);
+                else svg.style.removeProperty(name);
+            }
+        }
+        pinnedDiagramFonts.clear();
+    }
+
     function isReadingElement(element) {
-        if (!element || !element.tagName) return false;
+        if (!element || !element.tagName || isProtectedGraphic(element)) return false;
         for (let parent = element; parent && parent !== document.body; parent = parent.parentElement) {
             const tag = parent.tagName;
             if (['NAV', 'FOOTER', 'BUTTON', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'CANVAS', 'IFRAME', 'INPUT', 'TEXTAREA'].includes(tag)) return false;
@@ -2718,11 +2773,11 @@
         if (detection.legacy) return;
         autoMode = true;
         isEnabled = true;
+        preserveDiagramTypography(document.body);
         const style = document.createElement('style');
         style.id = AUTO_STYLE_ID;
         style.textContent = [
-            'body p, body li, body blockquote, body article, body section,',
-            'body h1, body h2, body h3, body h4, body h5, body h6 {',
+            outsideGraphics('body p, body li, body blockquote, body article, body section, body h1, body h2, body h3, body h4, body h5, body h6') + ' {',
             'line-height: 1.45 !important; height: auto !important; max-height: none !important;',
             'overflow-wrap: break-word !important; }',
         ].join(String.fromCharCode(10));
@@ -2746,6 +2801,7 @@
         const style = document.getElementById(AUTO_STYLE_ID);
         if (style) style.remove();
         clearAutoFontOverrides();
+        restoreDiagramTypography();
         if (userDisabled) setAutomaticPreference(true);
         setAutomaticButtonState();
     }
@@ -2837,12 +2893,10 @@
             // Their parent/header must NOT receive generic width, table or font rewrites.
             return `
                 #CONTENT { overflow-wrap: break-word !important; }
-                #CONTENT p, #CONTENT li, #CONTENT blockquote,
-                #CONTENT article, #CONTENT section, #CONTENT h1, #CONTENT h2,
-                #CONTENT h3, #CONTENT h4, #CONTENT h5, #CONTENT h6 {
+                ${outsideGraphics('#CONTENT p, #CONTENT li, #CONTENT blockquote, #CONTENT article, #CONTENT section, #CONTENT h1, #CONTENT h2, #CONTENT h3, #CONTENT h4, #CONTENT h5, #CONTENT h6')} {
                     line-height: 1.45 !important; max-height: none !important;
                 }
-                #CONTENT img, #CONTENT video { max-width: 100% !important; height: auto !important; }
+                ${outsideGraphics('#CONTENT img, #CONTENT video')} { max-width: 100% !important; height: auto !important; }
             `;
         }
         return `:root, body {\n` +
@@ -2857,7 +2911,7 @@
             `    padding-left: 0 !important;\n` +
             `    padding-right: 0 !important;\n` +
             `}\n` +
-            `body, body * {\n` +
+            `body, body *${GRAPHIC_EXCLUSION} {\n` +
             `    box-sizing: border-box !important;\n` +
             `}\n` +
             `@media (max-width: 768px), (pointer: coarse) {\n` +
@@ -2866,44 +2920,48 @@
             `        -webkit-text-size-adjust: 100% !important;\n` +
             `        text-size-adjust: 100% !important;\n` +
             `    }\n` +
-            `    body > * {\n` +
+            `    body > *${GRAPHIC_EXCLUSION} {\n` +
             `        margin-left: 0 !important;\n` +
             `        margin-right: 0 !important;\n` +
             `        padding-left: min(0.6vw, 2px) !important;\n` +
             `        padding-right: min(0.6vw, 2px) !important;\n` +
             `    }\n` +
             `}\n` +
-            `body *:not(#tm-shared-floating-menu):not(#tm-shared-floating-menu *):not(.tm-fullscreen-game-view-button) {\n` +
+            `body *:not(#tm-shared-floating-menu):not(#tm-shared-floating-menu *):not(.tm-fullscreen-game-view-button)${GRAPHIC_EXCLUSION} {\n` +
             `    max-width: 100% !important;\n` +
             `    min-width: 0 !important;\n` +
             `    word-break: break-word !important;\n` +
             `    overflow-wrap: anywhere !important;\n` +
             `}\n` +
-            `img, video, canvas, svg, iframe {\n` +
+            `${outsideGraphics('img, video, canvas, iframe')} {\n` +
             `    max-width: 100% !important;\n` +
             `    height: auto !important;\n` +
             `}\n` +
-            `table {\n` +
+            `svg[viewBox]:not(svg *):not(:where(math *, mjx-container *, .MathJax *, .MathJax_SVG *, .MathJax_CHTML *, .katex *)) {\n` +
+            `    max-width: 100% !important;\n` +
+            `    height: auto !important;\n` +
+            `}\n` +
+            `${outsideGraphics('table')} {\n` +
             `    width: 100% !important;\n` +
             `    max-width: 100vw !important;\n` +
             `    table-layout: auto !important;\n` +
             `    border-collapse: collapse !important;\n` +
             `    border-spacing: 0 !important;\n` +
             `}\n` +
-            `td, th {\n` +
+            `${outsideGraphics('td, th')} {\n` +
             `    word-break: break-word !important;\n` +
             `    overflow-wrap: anywhere !important;\n` +
             `}\n` +
-            `pre, code, kbd, samp {\n` +
+            `${outsideGraphics('pre, code, kbd, samp')} {\n` +
             `    white-space: pre-wrap !important;\n` +
             `}\n` +
-            `textarea, input, select {\n` +
+            `${outsideGraphics('textarea, input, select')} {\n` +
             `    max-width: 100% !important;\n` +
             `    width: 100% !important;\n` +
             `    box-sizing: border-box !important;\n` +
             `}\n` +
             `@media (max-width: 768px), (pointer: coarse) {\n` +
-            `  p, li, article, blockquote, h1, h2, h3, h4, h5, h6 {\n` +
+            `  ${outsideGraphics('p, li, article, blockquote, h1, h2, h3, h4, h5, h6')} {\n` +
             `    line-height: 1.45 !important; height: auto !important; max-height: none !important;\n` +
             `  }\n` +
             `}`;
@@ -2940,6 +2998,7 @@
                     mutations.forEach((mutation) => {
                         mutation.addedNodes.forEach((node) => {
                             if (node.nodeType === Node.ELEMENT_NODE) {
+                                preserveDiagramTypography(node);
                                 applyMinimumFontSize(node, minFontSizePx);
                                 applyHorizontalSpacingNormalization(node);
                             }
@@ -2966,6 +3025,7 @@
             return;
         }
         isEnabled = true;
+        preserveDiagramTypography(document.body || document.documentElement);
         insertStyle();
         ensureObserver();
         applyMinimumFontSizeIfNeeded();
@@ -2985,6 +3045,7 @@
         stopObserver();
         clearMinimumFontSize();
         clearHorizontalSpacingNormalization();
+        restoreDiagramTypography();
         currentMinFontSizePx = null;
     }
 
@@ -3110,12 +3171,12 @@
     }
 
     function applyHorizontalSpacingNormalization(root) {
-        if (!root || !shouldEnforceMinFontSize()) {
+        if (!root || isProtectedGraphic(root) || !shouldEnforceMinFontSize()) {
             return;
         }
         const elements = getElementsForSpacingNormalization(root);
         elements.forEach((element) => {
-            if (element.hasAttribute(SPACING_FLAG_ATTR)) {
+            if (isProtectedGraphic(element) || element.hasAttribute(SPACING_FLAG_ATTR)) {
                 return;
             }
             const computedStyle = window.getComputedStyle(element);
@@ -3202,7 +3263,7 @@
     }
 
     function applyMinimumFontSize(root, minFontSizePx) {
-        if (!root || !Number.isFinite(minFontSizePx)) {
+        if (!root || isProtectedGraphic(root) || !Number.isFinite(minFontSizePx)) {
             return;
         }
         const enforcedAncestors = new Set();
@@ -3212,7 +3273,7 @@
         }
         elements.push(...root.querySelectorAll('*'));
         elements.forEach((element) => {
-            if (!isArchiveReadingElement(element)) return;
+            if (!isArchiveReadingElement(element) || isProtectedGraphic(element)) return;
             if (element.hasAttribute(MIN_FONT_FLAG_ATTR)) {
                 return;
             }
@@ -3244,7 +3305,7 @@
     }
 
     function enforceReadableLineHeight(element) {
-        if (!element || element.hasAttribute(MIN_FONT_FLAG_ATTR) || element.hasAttribute(MIN_LINE_HEIGHT_ONLY_FLAG_ATTR)) {
+        if (!element || isProtectedGraphic(element) || element.hasAttribute(MIN_FONT_FLAG_ATTR) || element.hasAttribute(MIN_LINE_HEIGHT_ONLY_FLAG_ATTR)) {
             return;
         }
         const computedStyle = window.getComputedStyle(element);
@@ -7485,7 +7546,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-07_1.0.29";
+        const installedVersion = "2026-12-10_1.0.30";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
