@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-02_1.2.20
+// @version      2026-12-10_1.2.21
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -21,7 +21,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-11-29_1.2.15';
+    const VERSION = '2026-12-10_1.2.21';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -38,6 +38,24 @@
         window.addEventListener('message', receiveFrameRequest);
         return;
     }
+
+    // Only bounded, anonymous timing data; no URLs, DOM or attribution.
+    // It stays local until the user explicitly submits a report.
+    const longTasks = [];
+    let longTaskObserver = null;
+    function collectLongTasks(entries) {
+        for (const entry of entries) {
+            if (!Number.isFinite(entry.startTime) || !Number.isFinite(entry.duration)) continue;
+            longTasks.push({ startMs: Math.round(entry.startTime), durationMs: Math.round(entry.duration) });
+            if (longTasks.length > 32) longTasks.shift();
+        }
+    }
+    try {
+        if (typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+            longTaskObserver = new PerformanceObserver(list => collectLongTasks(list.getEntries()));
+            longTaskObserver.observe({ type: 'longtask', buffered: true });
+        }
+    } catch (_) { longTaskObserver = null; }
 
     function safeFrameUrl(value, base = location.href) {
         try {
@@ -622,6 +640,7 @@
         event.preventDefault();
     }
     function buildReport(includeText) {
+        try { if (longTaskObserver) collectLongTasks(longTaskObserver.takeRecords()); } catch (_) {}
         measureReportInteraction('build-report');
         recordSnapshot('report');
         let dom;
@@ -648,6 +667,8 @@
             userAgent: navigator.userAgent,
             mode: includeText ? 'public-text' : 'structure',
             snapshots: snapshots.slice(),
+            longTasks: longTasks.slice(),
+            longTaskSupported: Boolean(longTaskObserver),
             events: events.slice(),
             reportInteractionGeometry: reportInteractionGeometry.slice(),
             ...dom, renderedLayout, stylesheets
@@ -768,7 +789,7 @@
             '#tm-webdiag-host{all:initial!important;position:fixed!important;bottom:10px!important;left:8px!important;max-width:calc(100vw - 16px)!important;z-index:2147483647!important;pointer-events:none!important;-webkit-text-size-adjust:none!important;text-size-adjust:none!important}',
             '#tm-webdiag-host *{box-sizing:border-box!important;font:14px/1.4 system-ui,sans-serif!important}',
             '#tm-webdiag-host button,#tm-webdiag-host input{pointer-events:auto!important}',
-            '#tm-webdiag-host button{background:#363636!important;color:#fff!important;border:1px solid #777!important;border-radius:7px!important;padding:5px 8px!important;margin:0!important;cursor:pointer!important}',
+            '#tm-webdiag-host button{background:#363636!important;color:#fff!important;border:1px solid #777!important;border-radius:7px!important;padding:5px 8px!important;margin:0!important;cursor:pointer!important;touch-action:manipulation!important}',
             '#tm-webdiag-panel{position:fixed!important;bottom:10px!important;left:max(8px,env(safe-area-inset-left,0px))!important;background:#202020!important;color:#fff!important;border:1px solid #666!important;border-radius:9px!important;width:min(370px,calc(100vw - 16px))!important;height:min(72dvh,560px)!important;max-height:calc(100dvh - 90px)!important;overflow:hidden!important;overscroll-behavior:contain!important;pointer-events:auto!important;flex-direction:column!important}',
             '#tm-webdiag-panel[hidden]{display:none!important}',
             '#tm-webdiag-export-link[hidden]{display:none!important}',

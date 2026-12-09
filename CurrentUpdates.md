@@ -1,3 +1,14 @@
+## Large Hacker News discussions — 2026-12-10
+
+- [ForceMobileView 2026-12-10_2.1.32](src/ForceMobileView.user.js) or [SharedMenuAllInOne 2026-12-10_1.0.31](src/SharedMenuAllInOne.user.js): HN discussion font sizing uses CSS instead of per-element layout reads and mutations.
+- [TranslationDiagnostics 2026-12-10_1.2.21](src/TranslationDiagnostics.user.js): correct version metadata and record bounded anonymous long-task timings for explicitly submitted reports.
+- Reload [the 901-comment HN thread](https://news.ycombinator.com/item?id=50797973); verify readability, responsive report controls and native translation. Native Edge translation remains device-dependent.
+
+## Viewport-aligned root scroll marker — 2026-12-10
+
+- [ResponsiveScrollIndicator 2026-12-10_1.4.5](src/ResponsiveScrollIndicator.user.js) removes the root track padding, mounts it outside body layout and coalesces overlapping scroll/mutation work.
+- Reload [Hacker News](https://news.ycombinator.com/item?id=50797973): at the start, the root marker begins at the viewport top-right; nested scrollports retain their own positioning. Android Edge translation remains a separate unverified issue.
+
 ## GitHub Raw userscript installation retry — 2026-12-07
 
 - [RedirectUrls 2026-12-07_1.6.3](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/RedirectUrls.user.js) retries a fresh GitHub Raw `.user.js` navigation once, only when a valid userscript header remains visible as source. No Medium script or shared-menu update is needed.

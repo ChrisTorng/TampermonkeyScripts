@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-10_2.1.31
+// @version      2026-12-10_2.1.32
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -840,6 +840,12 @@
                 || !/^\d+$/.test(new URLSearchParams(location.search).get('id') || ''));
     }
 
+    // HN discussions use a stable table layout, including comments inserted
+    // during parsing and native translation. CSS can size them without a
+    // per-element computed-style read/write loop.
+    const isHackerNewsDiscussion = location.hostname.toLowerCase() === 'news.ycombinator.com'
+        && !isHackerNewsNonDiscussion();
+
     function isAndroidBrowser() {
         return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
     }
@@ -1295,6 +1301,20 @@
     }
 
 
+    function hackerNewsDiscussionStyle() {
+        const text = outsideGraphics('#hnmain td, #hnmain th, #hnmain .title, #hnmain .subtext, #hnmain .comhead, #hnmain .comment, #hnmain .commtext, #hnmain .pagetop, #hnmain p, #hnmain span, #hnmain a, #hnmain font, #hnmain pre, #hnmain code');
+        return `
+            @media (max-width: 768px), (pointer: coarse) {
+                #hnmain { --tm-hn-reading-font: clamp(10pt, 5vw, 40px); }
+                ${text} { font-size: var(--tm-hn-reading-font) !important; line-height: 1.4 !important; }
+                #hnmain .commtext p { margin-inline: 0 !important; padding-inline: 0 !important; }
+            }
+            @media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-width: 768px) {
+                #hnmain { --tm-hn-reading-font: clamp(10pt, 2.5vw, 40px); }
+            }
+        `;
+    }
+
     function buildStyleContent() {
         if (isArchiveSnapshot) {
             // Static Archive.today snapshots preserve desktop inline coordinates.
@@ -1382,7 +1402,7 @@
         const style = document.createElement('style');
         style.id = STYLE_ID;
         style.type = 'text/css';
-        style.textContent = buildStyleContent();
+        style.textContent = buildStyleContent() + (isHackerNewsDiscussion ? hackerNewsDiscussionStyle() : '');
 
         const target = document.head || document.documentElement;
         target.appendChild(style);
@@ -1433,6 +1453,12 @@
             return;
         }
         isEnabled = true;
+        if (isHackerNewsDiscussion) {
+            // Do not attach the legacy DOM observer or force synchronous
+            // layout during the streaming parse of a long discussion.
+            insertStyle();
+            return;
+        }
         preserveDiagramTypography(document.body || document.documentElement);
         insertStyle();
         ensureObserver();
@@ -1451,6 +1477,7 @@
         isEnabled = false;
         removeStyle();
         stopObserver();
+        if (isHackerNewsDiscussion) return;
         clearMinimumFontSize();
         clearHorizontalSpacingNormalization();
         restoreDiagramTypography();
@@ -1533,7 +1560,7 @@
     function refreshMinimumFontSize() {
         // Automatic reflow has its own bounded styles and font handling.
         // Do not switch to the legacy minimum-font algorithm on resize.
-        if (autoMode) return;
+        if (autoMode || isHackerNewsDiscussion) return;
         if (!shouldEnforceMinFontSize()) {
             if (currentMinFontSizePx !== null) {
                 clearMinimumFontSize();
@@ -1618,7 +1645,7 @@
     }
 
     function scheduleMinimumFontRefresh() {
-        if (!isEnabled) {
+        if (!isEnabled || isHackerNewsDiscussion) {
             return;
         }
         if (resizeTimer) {

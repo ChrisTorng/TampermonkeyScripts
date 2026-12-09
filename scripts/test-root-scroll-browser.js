@@ -16,12 +16,12 @@ test('Chromium keeps a flush-right outer marker for document and viewport-app sc
             .replace(/<\/script/gi, '<\\/script');
         const html = [
             '<!doctype html><html><head><meta charset="utf-8"><style>',
-            'html,body{margin:0;padding:0} body{min-height:2600px;background:#222}',
+            'html,body{margin:0;padding:0} body{margin:16px;transform:translateZ(0);min-height:2600px;background:#222}',
             'main{height:2500px;color:#fff}',
             '#fake-native-scrollbar{position:fixed;z-index:2147483647;right:0;top:150px;width:8px;height:100px;background:#888;pointer-events:none}',
             '#app{display:none;position:fixed;z-index:10;inset:0;overflow-y:auto;background:#181818;color:white}',
             '#app-content{height:3600px}',
-            'html.app-mode,html.app-mode body{height:100%;min-height:0;overflow:hidden}',
+            'html.app-mode,html.app-mode body{margin:0;transform:none;height:100%;min-height:0;overflow:hidden}',
             'html.app-mode main{display:none}',
             'html.app-mode #app{display:block}',
             '</style></head><body>',
@@ -43,6 +43,8 @@ test('Chromium keeps a flush-right outer marker for document and viewport-app sc
             '   verify(marker && marker.style.display!=="none","Long root page must display marker");',
             '   const rect=marker.getBoundingClientRect();',
             '   verify(Math.abs(rect.right-(visualViewport.offsetLeft+visualViewport.width))<=2,"Custom marker must be flush with the viewport edge");',
+            '   verify(Math.abs(thumb.getBoundingClientRect().top-visualViewport.offsetTop)<=1,"Thumb starts at the viewport top even with body margin and transform");',
+            '   verify(Math.abs(rect.top-visualViewport.offsetTop)<=1,"Root track starts at viewport top");',
             '   const initialTop=thumb.style.transform;',
             '   window.scrollTo(0,600);window.dispatchEvent(new Event("scroll"));',
             '   await delay();',
