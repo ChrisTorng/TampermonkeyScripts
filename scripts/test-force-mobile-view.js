@@ -840,7 +840,7 @@ test('Chromium fits single article figures to the reading width without distorti
         const run = spawnSync(process.env.CONTROL_BROWSER_BIN, [
             '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
             '--user-data-dir=' + path.join(folder, 'profile'),
-            '--virtual-time-budget=3000', '--window-size=784,900', '--dump-dom', pathToFileURL(file).href
+            '--virtual-time-budget=3000', '--window-size=760,900', '--dump-dom', pathToFileURL(file).href
         ], { encoding:'utf8', timeout:30000, maxBuffer:4*1024*1024 });
         assert.ifError(run.error);
         assert.equal(run.status, 0, run.stderr);
