@@ -93,7 +93,7 @@ describe('ForceMobileView on captured pages', () => {
     });
 
     test('matched URL auto-enables mobile view style, min font enforcement, and toggle button', () => {
-        const { harness, textElement } = executeForceMobileView('https://news.ycombinator.com/item?id=46255285');
+        const { harness, textElement } = executeForceMobileView('https://paulbourke.net/geometry/');
         harness.dispatchDocumentEvent('DOMContentLoaded');
 
         const style = harness.document.getElementById('tm-force-width-style');
@@ -109,6 +109,43 @@ describe('ForceMobileView on captured pages', () => {
         assert.equal(textElement.getAttribute('data-tm-force-width-min-font'), 'true');
     });
 
+
+    test('long HN discussions use CSS instead of per-node layout mutations', () => {
+        let reads = 0;
+        const { harness, thread } = executeForceMobileView('https://news.ycombinator.com/item?id=50797973', {
+            computedStyle() { reads++; return { fontSize: '10px', lineHeight: '12px' }; },
+            setupBody(harness) {
+                const thread = harness.document.createElement('table');
+                thread.id = 'hnmain';
+                for (let i = 0; i < 901; i++) {
+                    const row = harness.document.createElement('div');
+                    row.className = 'commtext';
+                    row.textContent = 'A discussion comment.';
+                    thread.appendChild(row);
+                }
+                harness.appendToBody(thread);
+                return { thread };
+            }
+        });
+        const style = harness.document.getElementById('tm-force-width-style');
+        assert(style);
+        assert.match(style.textContent, /#hnmain \{ --tm-hn-reading-font: clamp\(10pt, 5vw, 40px\)/);
+        assert.match(style.textContent, /font-size: var\(--tm-hn-reading-font\) !important/);
+        assert.equal(thread.querySelectorAll('[data-tm-force-width-min-font]').length, 0);
+        const before = reads;
+        const translated = harness.document.createElement('font');
+        translated.textContent = 'Translated comment';
+        thread.children[0].appendChild(translated);
+        harness.triggerMutation([translated], { target: thread.children[0] });
+        assert.equal(translated.style.getPropertyValue('font-size'), '');
+        assert.equal(reads, before, 'Translated nodes must not trigger a per-node layout pass.');
+        harness.dispatchDocumentEvent('DOMContentLoaded');
+        const button = harness.document.querySelector('[data-floating-tool="mobile"]');
+        button.click();
+        assert.equal(harness.document.getElementById('tm-force-width-style'), null);
+        button.click();
+        assert(harness.document.getElementById('tm-force-width-style'));
+    });
 
     test('Hacker News listings and profiles are not auto-enlarged even with translated tiny text', () => {
         const urls = [
@@ -270,7 +307,7 @@ describe('ForceMobileView on captured pages', () => {
     });
 
     test('excessive horizontal spacing is trimmed on enable and restored on disable', () => {
-        const { harness, post } = executeForceMobileView('https://news.ycombinator.com/item?id=46255285', {
+        const { harness, post } = executeForceMobileView('https://paulbourke.net/geometry/', {
             setupBody(harness) {
                 const post = harness.document.createElement('article');
                 post.id = 'post';
@@ -310,7 +347,7 @@ describe('ForceMobileView on captured pages', () => {
     });
 
     test('legacy font-only boost overlaps text lines, while current behavior raises parent line-height', () => {
-        const { harness } = executeForceMobileView('https://news.ycombinator.com/item?id=46255285', {
+        const { harness } = executeForceMobileView('https://paulbourke.net/geometry/', {
             fixtureHtml: steveBlankFixtureHtml,
             computedStyle(element) {
                 const inlineFont = element.style.getPropertyValue('font-size');

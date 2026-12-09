@@ -582,3 +582,30 @@ test('local TXT export works without submitting to Cloudflare and excludes trans
     assert(!capturedBlob.parts.join('').includes('PRIVATE'));
     assert.equal(calls.length, 0);
 });
+
+
+test('report includes bounded anonymous long-task timing and the actual script version', async () => {
+    let observer;
+    const { h, calls } = run('https://news.ycombinator.com/item?id=50797973', h => {
+        h.context.PerformanceObserver = class {
+            static supportedEntryTypes = ['longtask'];
+            constructor(callback) { this.callback = callback; observer = this; }
+            observe() {}
+            takeRecords() { return []; }
+        };
+    });
+    observer.callback({ getEntries: () => Array.from({ length: 40 }, (_, i) =>
+        ({ startTime: i * 100, duration: 51, name: 'private', attribution: [{ containerSrc: 'private' }] })) });
+    assert.equal(calls.length, 0);
+    h.document.getElementById('tm-webdiag-toggle').click();
+    h.document.getElementById('tm-webdiag-submit').click();
+    await Promise.resolve();
+    await Promise.resolve();
+    const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
+    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.21');
+    assert.equal(report.longTaskSupported, true);
+    assert.equal(report.longTasks.length, 32);
+    assert.equal(report.longTasks[0].startMs, 800);
+    assert.equal(report.longTasks[0].durationMs, 51);
+    assert.deepEqual(Object.keys(report.longTasks[0]).sort(), ['durationMs', 'startMs']);
+});
