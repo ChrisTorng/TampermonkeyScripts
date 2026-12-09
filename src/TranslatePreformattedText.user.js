@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-07_1.5.62
+// @version      2026-12-10_1.5.63
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -3232,6 +3232,16 @@
         scheduleAutomaticTranslation();
     }, { once: true });
     window.addEventListener('load', scheduleAutomaticTranslation, { once: true });
+
+    // HN is server-rendered; expanding/collapsing comments does not insert
+    // new comments. A final scan retains PRE and inline code controls.
+    // Do not rescan its native translator's ordinary text wrappers.
+    if (location.hostname === 'news.ycombinator.com') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => scan(), { once: true });
+        }
+        return;
+    }
 
     new MutationObserver((mutations) => {
         let addedContent = false;
