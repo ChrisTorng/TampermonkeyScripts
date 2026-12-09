@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-10_2.1.32
+// @version      2026-12-10_2.1.33
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -1060,6 +1060,22 @@
         selector.trim() + GRAPHIC_EXCLUSION).join(', ');
     const pinnedDiagramFonts = new Map();
 
+    // Enlarge standalone article figures, not inline icons, formula SVGs,
+    // or multiple side-by-side illustrations. The viewBox/intrinsic aspect
+    // ratio scales the entire graphic without changing any internal text.
+    function figureFitStyle() {
+        const svg = 'figure > svg[viewBox]:only-of-type:not(:where(' +
+            GRAPHIC_ROOTS.map(selector => selector + ' *').join(', ') + '))';
+        // A mixed-media figure may intentionally arrange several panels.
+        const singleMedia = ':not(figure:has(> :is(svg, img, picture, a) ~ :is(svg, img, picture, a)) *)';
+        return '@media (max-width: 768px), (pointer: coarse) { ' +
+            [svg, ...['figure > img:only-of-type', 'figure > picture:only-of-type > img',
+                'figure > a:only-of-type > img:only-of-type'].map(selector => selector + GRAPHIC_EXCLUSION)]
+                .map(selector => selector + singleMedia).join(', ') +
+            ' { width: 100% !important; max-width: min(100%, 100vw) !important;' +
+            ' height: auto !important; max-height: none !important; } }';
+    }
+
     function isGraphicRoot(element) {
         return GRAPHIC_TAGS.includes((element.tagName || '').toLowerCase()) ||
             GRAPHIC_CLASSES.some(name => element.classList?.contains(name));
@@ -1194,6 +1210,7 @@
             outsideGraphics('body p, body li, body blockquote, body article, body section, body h1, body h2, body h3, body h4, body h5, body h6') + ' {',
             'line-height: 1.45 !important; height: auto !important; max-height: none !important;',
             'overflow-wrap: break-word !important; }',
+            figureFitStyle(),
         ].join(String.fromCharCode(10));
         (document.head || document.documentElement).appendChild(style);
         applyAutoTextSize(document.body);
@@ -1392,7 +1409,7 @@
             `  ${outsideGraphics('p, li, article, blockquote, h1, h2, h3, h4, h5, h6')} {\n` +
             `    line-height: 1.45 !important; height: auto !important; max-height: none !important;\n` +
             `  }\n` +
-            `}`;
+            `}\n` + figureFitStyle();
     }
 
     function insertStyle() {
