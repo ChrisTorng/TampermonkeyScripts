@@ -27,6 +27,8 @@ jobs:
         run: node --test scripts/test-math-translation-strategies.js
       - name: Test other-site article discovery and auto-open
         run: node --test scripts/test-auto-open-new-articles.js
+      - name: Test background article links
+        run: node --test scripts/test-articles-external-new-tab.js
       - name: Test mobile readability, proportional figures and Hacker News comment-only auto-enlargement
         env:
           CONTROL_BROWSER_BIN: google-chrome
