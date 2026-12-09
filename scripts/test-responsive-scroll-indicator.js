@@ -616,3 +616,24 @@ test('incremental scanner discovers and removes dynamically inserted nested scro
     assert.equal(harness.document.querySelectorAll('[data-tm-scroll-indicator]').length, 1,
         'Removing a scrollport immediately removes its marker without a full rescan.');
 });
+
+
+test('HN text-only discussions do not scan ordinary translated elements for nested scrollbars', () => {
+    const h = executeResponsiveScrollIndicator('https://news.ycombinator.com/item?id=50805617', h => {
+        for (let i = 0; i < 260; i++) {
+            const node = h.document.createElement('div');
+            node.className = 'commtext';
+            node.dataset.overflowY = 'auto';
+            node.clientHeight = 20;
+            node.scrollHeight = 500;
+            h.appendToBody(node);
+        }
+    });
+    assert.equal(h.document.querySelectorAll('[data-tm-scroll-indicator]').length, 1);
+    assert.equal(h.document.getElementById('tm-scroll-indicator-root').getAttribute('translate'), 'no');
+    const translated = h.document.createElement('font');
+    h.appendToBody(translated);
+    h.triggerMutation([translated]);
+    h.flushAnimationFrames();
+    assert.equal(h.document.querySelectorAll('[data-tm-scroll-indicator]').length, 1);
+});

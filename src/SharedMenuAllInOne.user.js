@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-10_1.0.32
+// @version      2026-12-10_1.0.33
 // @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -2911,12 +2911,24 @@
 
 
     function hackerNewsDiscussionStyle() {
-        const text = outsideGraphics('#hnmain td, #hnmain th, #hnmain .title, #hnmain .subtext, #hnmain .comhead, #hnmain .comment, #hnmain .commtext, #hnmain .pagetop, #hnmain p, #hnmain span, #hnmain a, #hnmain font, #hnmain pre, #hnmain code');
+        // HN owns a nested table layout. Avoid universal selectors and
+        // forcing every table to full width during native translation.
+        // The captured Android viewport is 288px, below HN's breakpoint.
         return `
             @media (max-width: 768px), (pointer: coarse) {
-                #hnmain { --tm-hn-reading-font: clamp(10pt, 5vw, 40px); }
-                ${text} { font-size: var(--tm-hn-reading-font) !important; line-height: 1.4 !important; }
+                html, body { max-width: 100vw !important; }
+                body { margin: 0 !important; -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }
+                #hnmain { width: 100% !important; min-width: 0 !important; --tm-hn-reading-font: clamp(10pt, 5vw, 40px); }
+                #hnmain td, #hnmain .title, #hnmain .subtext, #hnmain .comhead,
+                #hnmain .comment, #hnmain .pagetop, #hnmain .default {
+                    font-size: var(--tm-hn-reading-font) !important; line-height: 1.4 !important;
+                }
+                #hnmain .comment, #hnmain .toptext, #hnmain .title { overflow-wrap: anywhere; }
+                #hnmain .comment { max-width: none !important; }
                 #hnmain .commtext p { margin-inline: 0 !important; padding-inline: 0 !important; }
+                #hnmain .ind img { max-width: 18vw; }
+                #hnmain pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+                #hnmain textarea { max-width: 90vw; }
             }
             @media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-width: 768px) {
                 #hnmain { --tm-hn-reading-font: clamp(10pt, 2.5vw, 40px); }
@@ -3011,7 +3023,7 @@
         const style = document.createElement('style');
         style.id = STYLE_ID;
         style.type = 'text/css';
-        style.textContent = buildStyleContent() + (isHackerNewsDiscussion ? hackerNewsDiscussionStyle() : '');
+        style.textContent = isHackerNewsDiscussion ? hackerNewsDiscussionStyle() : buildStyleContent();
 
         const target = document.head || document.documentElement;
         target.appendChild(style);
@@ -7546,6 +7558,16 @@
     }, { once: true });
     window.addEventListener('load', scheduleAutomaticTranslation, { once: true });
 
+    // HN is server-rendered; expanding/collapsing comments does not insert
+    // new comments. A final scan retains PRE and inline code controls.
+    // Do not rescan its native translator's ordinary text wrappers.
+    if (location.hostname === 'news.ycombinator.com') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => scan(), { once: true });
+        }
+        return;
+    }
+
     new MutationObserver((mutations) => {
         let addedContent = false;
         mutations.forEach((mutation) => {
@@ -7590,7 +7612,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-10_1.0.32";
+        const installedVersion = "2026-12-10_1.0.33";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

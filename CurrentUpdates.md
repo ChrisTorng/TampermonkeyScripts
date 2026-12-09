@@ -1,3 +1,10 @@
+## Hacker News native translation stalls — 2026-12-10
+
+- [All in One 2026-12-10_1.0.33](src/SharedMenuAllInOne.user.js) or [ForceMobileView 2026-12-10_2.1.34](src/ForceMobileView.user.js) + [TranslatePreformattedText 2026-12-10_1.5.63](src/TranslatePreformattedText.user.js): minimal HN-specific CSS and no continuous translation subtree scans.
+- [ResponsiveScrollIndicator 2026-12-10_1.4.6](src/ResponsiveScrollIndicator.user.js), [FullscreenGameView 2026-12-10_1.3.6](src/FullscreenGameView.user.js), [ArticlesExternalNewTab 2026-12-10_2.1.8](src/ArticlesExternalNewTab.user.js): limit HN scroll scanning to PRE blocks, skip media observer, and use generated link arrows.
+- [TranslationDiagnostics 2026-12-10_1.2.22](src/TranslationDiagnostics.user.js): Tampermonkey menu command 網頁回報：顯示／恢復 opens the report panel without submitting.
+- Disable the retired Math Translation Guard (not in main). Reload [260-comment thread](https://news.ycombinator.com/item?id=50805617) and [901-comment thread](https://news.ycombinator.com/item?id=50797973); actual Edge translation timing requires device verification.
+
 ## Large Hacker News discussions — 2026-12-10
 
 - [ForceMobileView 2026-12-10_2.1.32](src/ForceMobileView.user.js) or [SharedMenuAllInOne 2026-12-10_1.0.31](src/SharedMenuAllInOne.user.js): HN discussion font sizing uses CSS instead of per-element layout reads and mutations.

@@ -1394,3 +1394,20 @@ test('AT protocol language repair ignores Chinese, mixed text, unrelated metadat
     }, blueskyPost);
     assert.equal(h.document.documentElement.getAttribute('lang'), 'zh-Hant-TW');
 });
+
+
+test('HN static discussions do not rescan late native translation wrappers', () => {
+    const h = execute(h => {
+        const pre = h.document.createElement('pre');
+        pre.textContent = 'const original = 1;';
+        h.appendToBody(pre);
+    }, 'https://news.ycombinator.com/item?id=50805617');
+    h.dispatchDocumentEvent('DOMContentLoaded');
+    const node = h.document.createElement('font');
+    const code = h.document.createElement('code');
+    code.textContent = 'late translated node';
+    node.appendChild(code);
+    h.appendToBody(node);
+    h.triggerMutation([node]);
+    assert.equal(code.parentNode, node);
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Articles External Links New Tab
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-23_2.1.7
+// @version      2026-12-10_2.1.8
 // @description  Open supported article links in background tabs with a ↗︎ indicator on Hacker News, The Neuron Daily, Taipei Astronomical Museum News, Wiwi Blog, and Paul Bourke.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -32,6 +32,7 @@
     const PROCESSED_FLAG = 'articlesNewTabProcessed';
     const LISTENER_FLAG = 'articlesNewTabListenerAttached';
     const ICON_TEXT = '↗︎';
+    const hnDiscussion = window.location.hostname === 'news.ycombinator.com' && window.location.pathname === '/item';
 
     function ensureStyles() {
         if (document.getElementById(STYLE_ID)) {
@@ -41,7 +42,7 @@
         const style = document.createElement('style');
         style.id = STYLE_ID;
         style.textContent = `
-            .${ICON_CLASS_NAME} {
+            .${ICON_CLASS_NAME}, a[data-tm-hn-discussion-icon]::after {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
@@ -51,6 +52,7 @@
                 text-decoration: none;
                 color: inherit;
             }
+            a[data-tm-hn-discussion-icon]::after { content: '↗︎'; }
         `;
         document.head.appendChild(style);
     }
@@ -218,7 +220,9 @@
         sanitizeTrackingParameters(link);
         ensureTargetAttributes(link);
         attachClickListener(link);
-        appendIcon(link);
+        // Avoid a sibling text node that native translation can split.
+        if (hnDiscussion) link.setAttribute('data-tm-hn-discussion-icon', 'true');
+        else appendIcon(link);
         markAsProcessed(link);
     }
 

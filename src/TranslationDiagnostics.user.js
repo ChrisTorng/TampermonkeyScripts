@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.2.21
+// @version      2026-12-10_1.2.22
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -10,6 +10,7 @@
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
 // @require      https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js
 // @connect      tm-web-diagnostics.christorng.workers.dev
 // @updateURL    https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js
@@ -21,7 +22,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-10_1.2.21';
+    const VERSION = '2026-12-10_1.2.22';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -209,6 +210,7 @@
     if (arm) GM_setValue(AUTO_KEY, null); // Consume one-shot permission first.
     let latestResult = '';
     let onResult = () => {};
+    let openReportPanel = () => {};
     function showResult(message) { latestResult = message; onResult(message); }
     const snapshots = [];
     const events = [];
@@ -1000,6 +1002,7 @@
             if (open) { toggle.textContent = '回報'; fitDiagnosticViewport(); }
             else toggle.textContent = latestResult.startsWith('已送出') ? '已送出' : '回報';
         };
+        openReportPanel = () => { setPanelOpen(true); void refreshPairing(); };
         toggle.setAttribute('aria-controls', 'tm-webdiag-panel');
         setPanelOpen(false);
         if (latestResult) onResult(latestResult);
@@ -1168,6 +1171,13 @@
     }
     startAutomaticReport();
     installUI();
+    // Recovery does not submit or collect content.
+    if (typeof GM_registerMenuCommand === 'function') {
+        GM_registerMenuCommand('網頁回報：顯示／恢復', () => {
+            installUI();
+            openReportPanel();
+        });
+    }
     document.addEventListener('DOMContentLoaded', () => {
         recordSnapshot('dom-ready');
         installUI();

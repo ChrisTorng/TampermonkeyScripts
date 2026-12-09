@@ -129,8 +129,10 @@ describe('ForceMobileView on captured pages', () => {
         });
         const style = harness.document.getElementById('tm-force-width-style');
         assert(style);
-        assert.match(style.textContent, /#hnmain \{ --tm-hn-reading-font: clamp\(10pt, 5vw, 40px\)/);
+        assert.match(style.textContent, /--tm-hn-reading-font: clamp\(10pt, 5vw, 40px\)/);
         assert.match(style.textContent, /font-size: var\(--tm-hn-reading-font\) !important/);
+        assert.doesNotMatch(style.textContent, /body \*:not|table-layout: auto !important|#hnmain font/);
+        assert.match(style.textContent, /#hnmain \{ width: 100% !important; min-width: 0 !important/);
         assert.equal(thread.querySelectorAll('[data-tm-force-width-min-font]').length, 0);
         const before = reads;
         const translated = harness.document.createElement('font');

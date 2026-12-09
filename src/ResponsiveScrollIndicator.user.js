@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Responsive Scroll Position Indicator
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-10_1.4.5
+// @version      2026-12-10_1.4.6
 // @description  Keep solid-gray scroll markers only for long, truly visible page and nested content.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -22,6 +22,7 @@
     const TRACK_CLASS = 'tm-track';
     const VIEWPORT_CLASS = 'tm-viewport';
     const BAR_WIDTH = 6;
+    const isStaticHn = location.hostname === 'news.ycombinator.com';
     const PAGE_SCROLLER_EDGE_TOLERANCE_PX = 24;
     const MIN_VIEWPORT_HEIGHT_PX = BAR_WIDTH - 2;
     const MIN_VISIBLE_TRACK_PX = 12;
@@ -155,6 +156,7 @@
             container.id = id;
         }
         container.dataset.tmScrollIndicator = 'true';
+        container.setAttribute('translate', 'no');
 
         const track = document.createElement('div');
         track.className = TRACK_CLASS;
@@ -304,8 +306,11 @@
         }
 
         const found = new Set();
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-        let currentNode = walker.currentNode;
+        // HN is a static document of tables, not nested app scrollports.
+        const walker = isStaticHn ? null : document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+        const preBlocks = isStaticHn ? Array.from(document.querySelectorAll('pre')) : [];
+        let preIndex = 0;
+        let currentNode = walker ? walker.currentNode : preBlocks[preIndex++];
 
         while (currentNode) {
             if (isScrollableCandidate(currentNode)) {
@@ -317,7 +322,7 @@
                     }
                 }
             }
-            currentNode = walker.nextNode();
+            currentNode = walker ? walker.nextNode() : preBlocks[preIndex++];
         }
 
         for (const [element, indicator] of elementIndicators.entries()) {
@@ -778,6 +783,9 @@
             window.visualViewport.addEventListener('scroll', handleVisualViewportChange, { passive: true });
         }
 
+        // Native translation FONT insertions cannot create HN scrollports.
+        // Scroll/resize and periodic PRE scans remain active.
+        if (isStaticHn) return;
         const observer = new MutationObserver((records) => {
             let changed = false;
             for (const record of records) {

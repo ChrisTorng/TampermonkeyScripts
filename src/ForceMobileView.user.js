@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-10_2.1.33
+// @version      2026-12-10_2.1.34
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -1319,12 +1319,24 @@
 
 
     function hackerNewsDiscussionStyle() {
-        const text = outsideGraphics('#hnmain td, #hnmain th, #hnmain .title, #hnmain .subtext, #hnmain .comhead, #hnmain .comment, #hnmain .commtext, #hnmain .pagetop, #hnmain p, #hnmain span, #hnmain a, #hnmain font, #hnmain pre, #hnmain code');
+        // HN owns a nested table layout. Avoid universal selectors and
+        // forcing every table to full width during native translation.
+        // The captured Android viewport is 288px, below HN's breakpoint.
         return `
             @media (max-width: 768px), (pointer: coarse) {
-                #hnmain { --tm-hn-reading-font: clamp(10pt, 5vw, 40px); }
-                ${text} { font-size: var(--tm-hn-reading-font) !important; line-height: 1.4 !important; }
+                html, body { max-width: 100vw !important; }
+                body { margin: 0 !important; -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }
+                #hnmain { width: 100% !important; min-width: 0 !important; --tm-hn-reading-font: clamp(10pt, 5vw, 40px); }
+                #hnmain td, #hnmain .title, #hnmain .subtext, #hnmain .comhead,
+                #hnmain .comment, #hnmain .pagetop, #hnmain .default {
+                    font-size: var(--tm-hn-reading-font) !important; line-height: 1.4 !important;
+                }
+                #hnmain .comment, #hnmain .toptext, #hnmain .title { overflow-wrap: anywhere; }
+                #hnmain .comment { max-width: none !important; }
                 #hnmain .commtext p { margin-inline: 0 !important; padding-inline: 0 !important; }
+                #hnmain .ind img { max-width: 18vw; }
+                #hnmain pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+                #hnmain textarea { max-width: 90vw; }
             }
             @media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-width: 768px) {
                 #hnmain { --tm-hn-reading-font: clamp(10pt, 2.5vw, 40px); }
@@ -1419,7 +1431,7 @@
         const style = document.createElement('style');
         style.id = STYLE_ID;
         style.type = 'text/css';
-        style.textContent = buildStyleContent() + (isHackerNewsDiscussion ? hackerNewsDiscussionStyle() : '');
+        style.textContent = isHackerNewsDiscussion ? hackerNewsDiscussionStyle() : buildStyleContent();
 
         const target = document.head || document.documentElement;
         target.appendChild(style);
