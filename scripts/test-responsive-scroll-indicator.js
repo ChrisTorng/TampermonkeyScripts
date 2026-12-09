@@ -80,6 +80,7 @@ describe('ResponsiveScrollIndicator on captured pages', () => {
 
         assert(rootIndicator, 'Expected root indicator element to exist.');
         assert.equal(rootIndicator.style.display, '');
+        assert.equal(rootIndicator.parentElement, harness.document.documentElement, 'Root marker must be independent of body layout.');
         assert.equal(rootIndicator.style.top, '0px');
         assert.equal(rootIndicator.style.left, '1280px');
         assert.equal(rootIndicator.style.height, '720px');

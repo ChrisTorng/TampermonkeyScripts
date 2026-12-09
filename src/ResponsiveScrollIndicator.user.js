@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Responsive Scroll Position Indicator
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-26_1.4.4
+// @version      2026-12-10_1.4.5
 // @description  Keep solid-gray scroll markers only for long, truly visible page and nested content.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -78,7 +78,9 @@
             }
 
             .${INDICATOR_CLASS}.tm-root {
-                padding: calc(8px + env(safe-area-inset-top, 0px)) calc(env(safe-area-inset-right, 0px) + 1px) calc(8px + env(safe-area-inset-bottom, 0px)) 0;
+                /* The root track spans the visible viewport, not the page content. */
+                margin: 0 !important;
+                padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0 !important;
             }
 
             .${INDICATOR_CLASS} .${TRACK_CLASS} {
@@ -162,7 +164,9 @@
 
         track.appendChild(viewport);
         container.appendChild(track);
-        document.body.appendChild(container);
+        // Keep the outer marker outside body margin and body-created fixed
+        // containing blocks (for example a transformed article layout).
+        (isRoot ? document.documentElement : document.body).appendChild(container);
 
         return {
             container,
@@ -216,7 +220,8 @@
     }
 
     function scheduleUpdate(forceImmediate = false) {
-        if (scheduled && !forceImmediate) {
+        // Event listeners pass an Event, not a force flag. Coalesce their work.
+        if (scheduled && forceImmediate !== true) {
             return;
         }
 
@@ -328,8 +333,16 @@
         // Gallery image hydration must not trigger another complete DOM walk.
         const roots = Array.from(pendingScanRoots);
         pendingScanRoots.clear();
+        const rootSet = new Set(roots);
         for (const root of roots) {
             if (!root.isConnected) continue;
+            // Translation can insert both a container and its descendants in
+            // one batch. A single ancestor walk already covers those nodes.
+            let covered = false;
+            for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+                if (rootSet.has(parent)) { covered = true; break; }
+            }
+            if (covered) continue;
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
             let element = walker.currentNode;
             while (element) {
@@ -630,8 +643,9 @@
         const bodyOverflow = body && getComputedStyle(body).overflowY;
         const rootClipped = ['hidden', 'clip'].includes(htmlOverflow)
             || ['hidden', 'clip'].includes(bodyOverflow);
-        const fallback = findPageScrollport();
         const hasDocumentRange = fullHeight - viewportHeight >= 2;
+        // Ordinary document scrolling needs no nested-page paint probing.
+        const fallback = (!hasDocumentRange || rootClipped) ? findPageScrollport() : null;
         if (fallback && (!hasDocumentRange || rootClipped)) {
             return {
                 scrollTop: fallback.scrollTop,
