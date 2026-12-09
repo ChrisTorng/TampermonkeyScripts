@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fullscreen Game View
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-27_1.3.5
+// @version      2026-12-10_1.3.6
 // @description  Show visible fullscreen controls on embedded videos, rotate landscape media, and preserve Nitter poster and Back behavior.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -26,6 +26,8 @@
     const isYouTubeDocument = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com']
         .includes(window.location.hostname);
     if (isYouTubeDocument) return; // Managed exclusively by YouTube Tools.
+    // HN serves text, links and decorative images, not players.
+    if (window.location.hostname === 'news.ycombinator.com') return;
     const fullscreenControlLayouts = new Set();
     const anchoredHosts = new WeakMap();
     function refreshFullscreenControls() {

@@ -226,3 +226,17 @@ describe('ArticlesExternalNewTab on captured listings', () => {
         assert.equal(openCalls[0].href, 'https://openai.com/index/chatgpt/');
     });
 });
+
+
+test('HN discussion arrows use CSS without inserting translatable sibling nodes', () => {
+    const calls = [];
+    const h = createArticlesHarness('https://news.ycombinator.com/item?id=50805617', calls);
+    const external = createLink(h.document, 'https://example.org/', { textContent: 'external' });
+    h.appendToBody(external);
+    runArticlesScript(h);
+    h.dispatchDocumentEvent('DOMContentLoaded');
+    assert.equal(external.hasAttribute('data-tm-hn-discussion-icon'), true);
+    assert.equal(h.document.querySelectorAll('.articles-new-tab-icon').length, 0);
+    external.dispatchEvent(createMouseEvent('click'));
+    assert.equal(calls[0].href, 'https://example.org/');
+});

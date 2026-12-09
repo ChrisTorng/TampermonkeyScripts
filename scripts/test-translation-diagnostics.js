@@ -602,10 +602,23 @@ test('report includes bounded anonymous long-task timing and the actual script v
     await Promise.resolve();
     await Promise.resolve();
     const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
-    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.21');
+    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.22');
     assert.equal(report.longTaskSupported, true);
     assert.equal(report.longTasks.length, 32);
     assert.equal(report.longTasks[0].startMs, 800);
     assert.equal(report.longTasks[0].durationMs, 51);
     assert.deepEqual(Object.keys(report.longTasks[0]).sort(), ['durationMs', 'startMs']);
+});
+
+
+test('Tampermonkey menu can reopen the report panel without the floating button or uploading', async () => {
+    let action;
+    const { h, calls } = run('https://news.ycombinator.com/item?id=50805617', h => {
+        h.context.GM_registerMenuCommand = (label, callback) => { action = callback; };
+    });
+    assert.equal(typeof action, 'function');
+    h.document.getElementById('tm-webdiag-host').remove();
+    action();
+    assert.equal(h.document.getElementById('tm-webdiag-panel').hidden, false);
+    assert.equal(calls.filter(x => x.url.endsWith('/api/report')).length, 0);
 });

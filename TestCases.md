@@ -204,3 +204,7 @@ Section note: local DOM tests run the four main userscripts together, exercise t
 
 - [YouTube mobile](https://m.youtube.com/): fixed speed overlay follows vertical page scroll, not fullscreen playback. Android Edge manual test pending.
 - [Hacker News discussion](https://news.ycombinator.com/item?id=50663595): closed menu/report slide out and return after a short reversal, while in-article translation controls remain. Direction and visual-viewport panning after pinch are covered by DOM tests; Android Edge manual verification remains pending.
+
+## HN native translation stall regression
+
+- [260-comment HN thread](https://news.ycombinator.com/item?id=50805617) — captured diagnostic: 117.12s long task; synthetic DOM regression tests cover reduced scans and report recovery. Native Android Edge timing requires manual validation.
