@@ -221,7 +221,7 @@
         ensureTargetAttributes(link);
         attachClickListener(link);
         // Avoid a sibling text node that native translation can split.
-        if (hnDiscussion) link.setAttribute('data-tm-hn-discussion-icon', '');
+        if (hnDiscussion) link.setAttribute('data-tm-hn-discussion-icon', 'true');
         else appendIcon(link);
         markAsProcessed(link);
     }
