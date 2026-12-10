@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.0.5
+// @version      2026-12-11_1.0.6
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -872,7 +872,7 @@
         return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]')
             && (!image.complete || (image.naturalWidth>=160 && image.naturalHeight>=80));
     }
-    function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80; }
+    function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80&&image.width>=100&&image.height>=50; }
     function makeButton(text,title,click) {
         const button=document.createElement('button');
         button.type='button';button.setAttribute('translate','no');
@@ -890,7 +890,7 @@
     }
     function stateFor(image){
         let state=states.get(image);
-        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,screening:false,handled:false};states.set(image,state);}
+        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,screening:false,handled:false,near:false};states.set(image,state);}
         const src=sourceOf(image);
         if(state.src!==src){
             state.src=src;state.result=null;state.open=false;state.screened=null;state.screening=false;state.handled=false;
@@ -933,18 +933,18 @@
         }
     }
     function screen(state){
-        if(state.screening||state.screened!==null||state.result||state.open)return;
+        if(state.screening||state.screened!==null||state.result||state.open||!state.near)return;
         const src=state.src;
         if(captionSuggestsText(state.image)){state.screened=false;state.controls.hidden=false;return;}
         state.screening=true;
         screenQueue=screenQueue.then(async()=>{
-            if(!state.image.isConnected||state.src!==src||state.open)return;
+            if(!state.image.isConnected||state.src!==src||state.open||!state.near)return;
             const photo=await classify(state.image,src);
             if(state.src!==src||!state.image.isConnected||state.result||state.open)return;
             state.screened=photo===true;
             state.controls.hidden=photo===true;
         }).catch(console.warn).finally(()=>{
-            if(state.src===src){state.screening=false;refreshMenu();}
+            if(state.src===src){state.screening=false;if(state.screened!==null)observer.unobserve(state.image);refreshMenu();}
         });
     }
     function prepare(image){
@@ -970,7 +970,7 @@
         refreshMenu();
     }
     const observer=new IntersectionObserver(entries=>{
-        for(const e of entries)if(e.isIntersecting&&eligible(e.target)){prepare(e.target);observer.unobserve(e.target);}
+        for(const e of entries){const state=stateFor(e.target);state.near=e.isIntersecting;if(e.isIntersecting&&eligible(e.target)){prepare(e.target);if(state.screened!==null||allOpen)observer.unobserve(e.target);}}
     },{rootMargin:'200px'});
     function observe(image){
         if(states.has(image))return;
@@ -1002,7 +1002,7 @@
         if(image.tagName!=='IMG'||!image.isConnected)return;
         const state=stateFor(image);
         if(allOpen||state.controls?.isConnected)prepare(image);
-        else observer.observe(image);
+        if(!allOpen&&state.screened===null)observer.observe(image);
         refreshMenu();
     },true);
     function panelFor(state){

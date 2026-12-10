@@ -27,7 +27,7 @@ Collapsed edge controls slide out while scrolling down and reappear after a shor
 
 **Already installed?** Prefer Tampermonkey Dashboard → Settings → Userscript Update → a suitable Check Interval + **Automatic installation**. All six scripts already have `@version`, `@updateURL`, and `@downloadURL` pointing to `main`; published updates should require no manual install tabs. Reload the affected page after an update.
 
-[Manual test-build updater (open in Edge on Android)](tests/SharedFloatingMenuUpdates/index.html) — use for unmerged PR builds; on supported mobile devices the page offers an Edge deep link. Each Tampermonkey Update still needs individual confirmation, and in-app browsers may block deep links.
+[Manual test-build updater (open in Edge on Android)](tests/SharedFloatingMenuUpdates/index.html) — for the original five standalone scripts only (update standalone OCR separately); use for unmerged PR builds; on supported mobile devices the page offers an Edge deep link. Each Tampermonkey Update still needs individual confirmation, and in-app browsers may block deep links.
 
 **When the shared menu implementation changes, update all six scripts below together** to keep the menu consistent. The menu maintains a normal-sized touch target even on shrink-to-fit pages; it never scales the article. Independent feature updates (such as Fullscreen Game View or an individual block control) do not require a shared-menu update.
 
@@ -54,16 +54,16 @@ Force dark colors with a shared-menu ☽ toggle and URL-based auto-enable.
 
 Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Prose quotations with inline code translate normally; code-heavy quotations keep manual controls. The independent 譯↗ reader is also supported.
 
+### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
+
+Recognize image text locally on demand and expose it below the original image for browser translation.
+Image OCR is included in All in One. Do not enable this standalone script alongside the bundle.
+
 ---
 
 ## Independent scripts — update individually
 
 Update each script below separately as needed.
-
-### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
-
-Recognize image text locally on demand and expose it below the original image for browser translation.
-Image OCR is included in All in One. Do not enable this standalone script alongside the bundle.
 
 ### [Translation Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js)
 
@@ -190,6 +190,7 @@ Click a script link, click **Install** on the Tampermonkey installation page, th
   - [ForceMobileView.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ForceMobileView.user.js)
   - [ForceDarkMode.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ForceDarkMode.user.js)
   - [TranslatePreformattedText.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslatePreformattedText.user.js)
+  - [ImageTextOCR.user.js](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
 
 ---
 

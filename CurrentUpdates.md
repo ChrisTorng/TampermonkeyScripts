@@ -1,7 +1,7 @@
 ## Single-install image OCR and persistent page-wide mode — 2026-12-11
 
-- [All in One 2026-12-10_1.0.35](src/SharedMenuAllInOne.user.js): includes Image Text OCR. Disable the old separately installed Image Text OCR to avoid duplicate controls. The worker starts on demand.
-- [Image Text OCR 2026-12-11_1.0.5](src/ImageTextOCR.user.js) (standalone only): positive text-stroke screening, bounded anonymous image reads when pixels are inaccessible, full-page recognition including late-loaded images, and a complete outline around results.
+- [All in One 2026-12-10_1.0.36](src/SharedMenuAllInOne.user.js): includes Image Text OCR. Disable the old separately installed Image Text OCR to avoid duplicate controls. The worker starts on demand.
+- [Image Text OCR 2026-12-11_1.0.6](src/ImageTextOCR.user.js) (standalone only): positive text-stroke screening, bounded anonymous image reads when pixels are inaccessible, full-page recognition including late-loaded images, and a complete outline around results.
 - Reload [Beyond the theorem economy](https://davidbessis.substack.com/p/beyond-the-theorem-economy); inspect the cover, Slide 6, the tall citation image and late-loaded slides. Toggle 圖譯 twice and verify the entire result box collapses.
 
 ## Image OCR reading order and shared menu — 2026-12-11
