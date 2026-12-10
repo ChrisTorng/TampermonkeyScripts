@@ -60,6 +60,10 @@ Translate formatted prose without losing layout, unblock readable articles with 
 
 Update each script below separately as needed.
 
+### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
+
+Recognize image text locally on demand and expose it below the original image for browser translation.
+
 ### [Translation Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js)
 
 Universal opt-in web diagnostics with sanitized DOM, CSS, rendered geometry, viewport reconstruction or an attached screenshot, translation diagnostics and console/error logs; private paired Cloudflare reporting with one-day retention, one-tap success confirmation, deferred issue reporting and local TXT export.
