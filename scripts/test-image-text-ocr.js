@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {readingColumns,scaledSize,photoLike}=require('../src/ImageTextOCR.user.js');
+const {readingColumns,scaledSize,photoLike,hasRecognizedText}=require('../src/ImageTextOCR.user.js');
 test('slide with two columns reconstructs paragraphs, not alternating rows',()=>{
     const a=(text,x,y,w=120)=>({text,bbox:{x0:x,y0:y,x1:x+w,y1:y+14}});
     const lines=[
@@ -25,12 +25,16 @@ test('fallback joins visual lines into sentences',()=>{
     assert.deepEqual(readingColumns({text:'First line\nSecond line\n\nNext paragraph'},300)[0].paragraphs,['First line Second line','Next paragraph']);
 });
 test('image bounds preserve aspect ratio',()=>assert.deepEqual(scaledSize(10000,5000),[3200,1600]));
-test('flat slides are not rejected; smooth nonflat photo-like gradients may be',()=>{
-    const w=80,h=80,rgba=new Uint8ClampedArray(w*h*4);
-    rgba.fill(255);assert.equal(photoLike(rgba,w,h),false);
+test('blank and gradient photos lack aligned glyphs',()=>{
+    const w=120,h=100,rgba=new Uint8ClampedArray(w*h*4);
+    rgba.fill(255);assert.equal(photoLike(rgba,w,h),true);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=Math.abs((x*7+y*3)%440-220);}
-    // The classifier is deliberately conservative, not an OCR substitute.
     assert.equal(photoLike(rgba,w,h),true);
+});
+test('OCR filters low-confidence photographic noise but accepts document prose',()=>{
+    assert.equal(hasRecognizedText({text:'I I i 1',confidence:15}),false);
+    assert.equal(hasRecognizedText({text:'This is readable prose.',confidence:82}),true);
+    assert.equal(hasRecognizedText({text:'This is unreadable noise',confidence:12}),false);
 });
 
 test('CSS controls stay with their image on scroll, with one menu action', {

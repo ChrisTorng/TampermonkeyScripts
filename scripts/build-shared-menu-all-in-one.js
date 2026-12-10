@@ -1,7 +1,7 @@
 'use strict';
 
-// The five standalone files remain canonical; generate one self-contained
-// all-in-one distribution without remote @require scripts or eval().
+// The six standalone files remain canonical; generate one installable bundle.
+// The pinned OCR library is the only external @require; workers are lazy.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -12,7 +12,8 @@ const names = [
     'InternetArchive',
     'ForceMobileView',
     'ForceDarkMode',
-    'TranslatePreformattedText'
+    'TranslatePreformattedText',
+    'ImageTextOCR'
 ];
 const bundlePath = path.join(root, 'src', 'SharedMenuAllInOne.user.js');
 const metaPath = path.join(root, 'src', 'SharedMenuAllInOne.meta.js');
@@ -36,7 +37,7 @@ function header(version) {
         '// @name         Shared Floating Menu — All in One',
         '// @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one',
         '// @version      ' + version,
-        '// @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices.',
+        '// @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.',
         '// @author       ChrisTorng',
         '// @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/',
         '// @downloadURL  ' + raw + 'SharedMenuAllInOne.user.js',
@@ -58,13 +59,15 @@ function header(version) {
         '// @grant        window.focus',
         '// @grant        GM_xmlhttpRequest',
         '// @connect      raw.githubusercontent.com',
+        '// @connect      *',
+        '// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js',
         '// ==/UserScript==',
         ''
     ].join('\n');
 }
 
 function renderMeta(version) {
-    return header(version).replace(/^\/\/ @(?:match|run-at|sandbox|grant|connect)\s+[^\n]*\n/gm, '');
+    return header(version).replace(/^\/\/ @(?:match|run-at|sandbox|grant|connect|require)\s+[^\n]*\n/gm, '');
 }
 
 function renderBundle(version, files, updateRuntime) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.0.4
+// @version      2026-12-11_1.0.5
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -108,23 +108,74 @@
         return (best?.groups||[physical]).map(paragraphs);
     }
 
-    // A cheap conservative screen: smooth photos with no repeated strong
-    // contrast strokes can be skipped. Unknown / tainted pixels stay eligible.
+    // Detect repeated glyph-sized, contrasting components on common baselines.
+    // Test both dark and light text against an adaptive local background.
+    // A photograph's edges alone are not sufficient evidence of text.
     function photoLike(rgba, width, height) {
-        let flat=0, strong=0, samples=0, textRows=0;
-        const lum=i=> (rgba[i]*3+rgba[i+1]*6+rgba[i+2])/10;
-        for(let y=1;y<height-1;y++){
-            let transitions=0;
-            for(let x=1;x<width-1;x++){
-                const i=(y*width+x)*4;
-                const a=lum(i), dx=Math.abs(a-lum(i+4)), dy=Math.abs(a-lum(i+width*4));
-                samples++;
-                if(dx<5&&dy<5)flat++;
-                if(dx>48){strong++;transitions++;}
+        const n=width*height, gray=new Uint8Array(n), stride=width+1;
+        const sum=new Uint32Array(stride*(height+1));
+        for(let y=0;y<height;y++){
+            let row=0;
+            for(let x=0;x<width;x++){
+                const i=y*width+x,k=i*4;
+                gray[i]=(rgba[k]*3+rgba[k+1]*6+rgba[k+2])/10;
+                row+=gray[i];sum[(y+1)*stride+x+1]=sum[y*stride+x+1]+row;
             }
-            if(transitions>=Math.max(5,width*.025))textRows++;
         }
-        return samples>0 && flat/samples<.58 && strong/samples<.025 && textRows/height<.08;
+        const radius=Math.max(5,Math.round(Math.min(width,height)*.035));
+        for(const polarity of [-1,1]){
+            const mask=new Uint8Array(n),q=new Int32Array(n),glyphs=[];
+            for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+                const x0=Math.max(0,x-radius),x1=Math.min(width,x+radius+1);
+                const y0=Math.max(0,y-radius),y1=Math.min(height,y+radius+1);
+                const avg=(sum[y1*stride+x1]-sum[y1*stride+x0]-sum[y0*stride+x1]+sum[y0*stride+x0])/((x1-x0)*(y1-y0));
+                if(polarity*(gray[y*width+x]-avg)>30)mask[y*width+x]=1;
+            }
+            for(let i=0;i<n;i++){
+                if(!mask[i])continue;
+                let head=0,tail=1,x0=width,x1=0,y0=height,y1=0;q[0]=i;mask[i]=0;
+                while(head<tail){
+                    const k=q[head++],x=k%width,y=Math.floor(k/width);
+                    x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+                    for(let yy=Math.max(0,y-1);yy<=Math.min(height-1,y+1);yy++)
+                        for(let xx=Math.max(0,x-1);xx<=Math.min(width-1,x+1);xx++){
+                            const j=yy*width+xx;if(mask[j]){mask[j]=0;q[tail++]=j;}
+                        }
+                }
+                const w=x1-x0+1,h=y1-y0+1,fill=tail/(w*h);
+                if(h>=4&&h<=Math.max(14,height*.14)&&w>=2&&w<=h*2.2&&fill>=.12&&fill<=.94&&tail>=5)
+                    glyphs.push({x:x0,right:x1,y:y0,bottom:y1,h});
+            }
+            if(glyphs.length<7)continue;
+            // Bucket by baseline, allowing the small height differences of
+            // real letters. Require a run of nearby similarly sized glyphs.
+            const rows=[];
+            for(const g of glyphs.sort((a,b)=>a.bottom-b.bottom||a.x-b.x)){
+                const row=rows[rows.length-1];
+                if(row&&Math.abs(g.bottom-row.bottom)<=Math.max(2,row.h*.25)&&g.h>=row.h*.5&&g.h<=row.h*2)
+                    row.glyphs.push(g);
+                else rows.push({bottom:g.bottom,h:g.h,glyphs:[g]});
+            }
+            let textRows=0;
+            for(const row of rows){
+                let count=0,maxRun=0,previous;
+                for(const g of row.glyphs.sort((a,b)=>a.x-b.x)){
+                    if(!previous||g.x-previous.right>row.h*2.8)count=0;
+                    count++;maxRun=Math.max(maxRun,count);previous=g;
+                }
+                if(maxRun>=12)return false;
+                if(maxRun>=6)textRows++;
+            }
+            if(textRows>=2)return false;
+        }
+        return true;
+    }
+
+    function hasRecognizedText(data) {
+        const text=String(data.text||'');
+        const words=text.match(/[A-Za-z]{2,}/g)||[];
+        return words.length>=3&&words.join('').length>=10
+            &&(!Number.isFinite(data.confidence)||data.confidence>=35);
     }
 
     function scaledSize(width, height) {
@@ -134,10 +185,14 @@
     }
 
     if (typeof document === 'undefined' && typeof module !== 'undefined') {
-        module.exports = { readingColumns, scaledSize, photoLike };
+        module.exports = { readingColumns, scaledSize, photoLike, hasRecognizedText };
         return;
     }
-    if (!document.body || !window.IntersectionObserver || document.contentType !== 'text/html') return;
+    if (window.top !== window.self || document.contentType !== 'text/html') return;
+    // The bundle starts early; OCR UI waits for the body. The standalone and
+    // bundled entry points share a DOM guard to prevent double initialization.
+    function init() {
+    if (!document.body || !window.IntersectionObserver || document.getElementById('tm-image-ocr-style')) return;
     // BEGIN SHARED FLOATING MENU
     // Shared floating menu source. Run `node scripts/sync-floating-menu.js` after editing.
     const FLOATING_MENU_ID = 'tm-shared-floating-menu';
@@ -797,24 +852,27 @@
 
     const own = 'data-tm-image-ocr';
     const states = new Map();
-    let worker, idleTimer, queue = Promise.resolve(), pending = 0, batching = false;
+    let worker, idleTimer, queue = Promise.resolve(), pending = 0;
+    let allOpen=false, screenQueue=Promise.resolve();
     let menuAvailable=false;
     const style=document.createElement('style');
+    style.id='tm-image-ocr-style';
     style.textContent = [
         'div['+own+'="controls"]{display:flex!important;justify-content:flex-end!important;align-items:center!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:0!important;padding:0!important;clear:both!important;}',
         'button['+own+'="button"]{appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
         '['+own+'][hidden]{display:none!important;}',
-        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:4px 0 10px!important;padding:6px 8px!important;border-inline-start:2px solid rgba(128,128,128,.4)!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
+        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
         'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
     ].join('');
     document.head.append(style);
     const sourceOf=image=>image.currentSrc||image.src;
-    function eligible(image) {
-        return image.isConnected && image.complete && image.naturalWidth>=160 && image.naturalHeight>=80
-            && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]');
+    function candidate(image) {
+        return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]')
+            && (!image.complete || (image.naturalWidth>=160 && image.naturalHeight>=80));
     }
+    function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80; }
     function makeButton(text,title,click) {
         const button=document.createElement('button');
         button.type='button';button.setAttribute('translate','no');
@@ -826,16 +884,16 @@
     all.id='tm-image-ocr-all';
     registerFloatingButton('image-ocr',all,false);
     function refreshMenu() {
-        const available=[...states.values()].some(s=>eligible(s.image) && (!s.screened || !s.controls?.hidden));
+        const available=[...states.values()].some(s=>candidate(s.image));
         if(available!==menuAvailable){menuAvailable=available;setFloatingButtonAvailable(all,available);}
-        all.setAttribute('aria-pressed',String([...states.values()].some(s=>s.open)));
+        all.setAttribute('aria-pressed',String(allOpen));
     }
     function stateFor(image){
         let state=states.get(image);
-        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:false};states.set(image,state);}
+        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,screening:false,handled:false};states.set(image,state);}
         const src=sourceOf(image);
         if(state.src!==src){
-            state.src=src;state.result=null;state.open=false;state.screened=false;
+            state.src=src;state.result=null;state.open=false;state.screened=null;state.screening=false;state.handled=false;
             state.panel?.remove();state.panel=null;
         }
         return state;
@@ -846,36 +904,82 @@
         node=node.closest('a')||node;
         return node.closest('figure,p')||node;
     }
-    function likelyPhoto(image){
-        try {
-            const canvas=document.createElement('canvas');
-            canvas.width=160;canvas.height=Math.max(24,Math.min(160,Math.round(160*image.naturalHeight/image.naturalWidth)));
-            const ctx=canvas.getContext('2d',{willReadFrequently:true});
-            ctx.drawImage(image,0,0,canvas.width,canvas.height);
-            return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
-        }catch(_){return false;}
+    function captionSuggestsText(image) {
+        const caption=image.closest('figure')?.querySelector('figcaption')?.textContent||'';
+        return /\b(slide|screenshot|diagram|table|document|transcript|presentation)\b|投影片|幻燈片|螢幕截圖|表格|文件截圖/i.test(caption);
     }
-    function prepare(image) {
+    function inspectPixels(image,width,height){
+        const scale=Math.min(1,640/Math.max(width,height));
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+    }
+    async function classify(image,src){
+        if(captionSuggestsText(image))return false;
+        try{return inspectPixels(image,image.naturalWidth,image.naturalHeight);}
+        catch(_){
+            // Read the original image only when it is near the viewport, one
+            // request at a time, without credentials. Do not send it to an OCR service.
+            let bitmap;
+            try{
+                const blob=await requestImage(src);
+                bitmap=await createImageBitmap(blob);
+                return inspectPixels(bitmap,bitmap.width,bitmap.height);
+            }catch(_){return null;}
+            finally{bitmap?.close();}
+        }
+    }
+    function screen(state){
+        if(state.screening||state.screened!==null||state.result||state.open)return;
+        const src=state.src;
+        if(captionSuggestsText(state.image)){state.screened=false;state.controls.hidden=false;return;}
+        state.screening=true;
+        screenQueue=screenQueue.then(async()=>{
+            if(!state.image.isConnected||state.src!==src||state.open)return;
+            const photo=await classify(state.image,src);
+            if(state.src!==src||!state.image.isConnected||state.result||state.open)return;
+            state.screened=photo===true;
+            state.controls.hidden=photo===true;
+        }).catch(console.warn).finally(()=>{
+            if(state.src===src){state.screening=false;refreshMenu();}
+        });
+    }
+    function prepare(image){
         if(!eligible(image))return;
         const state=stateFor(image);
         if(!state.controls?.isConnected){
             const controls=document.createElement('div');controls.setAttribute(own,'controls');
             const button=makeButton('譯','Recognize image text',()=>void toggle(state));
             button.setAttribute(own,'button');controls.append(button);
-            // A normal-flow sibling of the image/caption follows the browser's
-            // scrolling, layout and zoom automatically. No coordinates or scroll handlers.
             anchor(image).after(controls);state.controls=controls;state.button=button;
         }
-        if(!state.screened){state.controls.hidden=likelyPhoto(image);state.screened=true;}
+        if(allOpen&&!state.handled){
+            // Full-page mode includes heuristic negatives: a heuristic may
+            // miss real text. Verified no-text OCR results are suppressed.
+            state.handled=true;
+            void setOpen(state,true,true);
+        }else if(!state.result&&!state.open){
+            if(state.screened===null){
+                state.controls.hidden=!captionSuggestsText(image);
+                screen(state);
+            }else state.controls.hidden=state.screened===true;
+        }
         refreshMenu();
     }
     const observer=new IntersectionObserver(entries=>{
-        for(const e of entries)if(e.isIntersecting){prepare(e.target);observer.unobserve(e.target);}
+        for(const e of entries)if(e.isIntersecting&&eligible(e.target)){prepare(e.target);observer.unobserve(e.target);}
     },{rootMargin:'200px'});
     function observe(image){
         if(states.has(image))return;
         stateFor(image);observer.observe(image);
-        if(!menuAvailable && eligible(image))refreshMenu();
+        if(allOpen&&candidate(image)){
+            if(image.loading==='lazy')image.loading='eager';
+            if(eligible(image))prepare(image);
+        }
+        if(!menuAvailable&&candidate(image))refreshMenu();
     }
     function remove(image){
         const state=states.get(image);if(!state)return;
@@ -894,8 +998,12 @@
         }
     }).observe(document.body,{childList:true,subtree:true});
     document.addEventListener('load',event=>{
-        if(event.target.tagName==='IMG'&&event.target.isConnected){const state=stateFor(event.target);
-            if(state.controls?.isConnected)prepare(event.target);else {observer.observe(event.target);refreshMenu();}}
+        const image=event.target;
+        if(image.tagName!=='IMG'||!image.isConnected)return;
+        const state=stateFor(image);
+        if(allOpen||state.controls?.isConnected)prepare(image);
+        else observer.observe(image);
+        refreshMenu();
     },true);
     function panelFor(state){
         if(state.panel?.isConnected)return state.panel;
@@ -905,10 +1013,13 @@
     }
     function render(state){
         if(!state.image.isConnected||!state.result||!state.controls?.isConnected)return;
+        if(state.result.noText&&state.automatic){state.controls.hidden=true;state.panel?.remove();state.panel=null;return;}
+        state.controls.hidden=false;
         const panel=panelFor(state);
         if(!panel.childNodes.length){
             const {columns,error}=state.result;
             if(error)panel.textContent=error;
+            else if(state.result.noText)panel.textContent='No readable English text found.';
             else {
                 const grid=document.createElement('div');grid.setAttribute(own,'columns');
                 for(const group of columns){
@@ -1016,7 +1127,7 @@
                 const { canvas, width, height } = await pixels(state.image, src);
                 const engine = await getWorker();
                 const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
-                if (sourceOf(state.image) === src) state.result = { columns: readingColumns(data, width) };
+                if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };
             } catch (error) {
                 release();
                 if (sourceOf(state.image) === src) state.result = { error: 'OCR failed: ' + (error?.message || String(error)) };
@@ -1026,15 +1137,17 @@
             state.busy = false;
             pending--;
             label(state, '譯');
+            if(state.src!==src&&state.open&&state.image.isConnected)void enqueue(state);
             if (!pending) idleTimer = setTimeout(release, IDLE_MS);
             refreshMenu();
         });
         return state.job;
     }
 
-    function setOpen(state, open) {
+    function setOpen(state, open, automatic=false) {
         stateFor(state.image);
         state.open = open;
+        if(open)state.automatic=automatic;
         state.button?.setAttribute('aria-expanded',String(open));
         refreshMenu();
         if (!open) {
@@ -1048,25 +1161,31 @@
             state.panel = null;
         }
         if (state.result) { render(state); return Promise.resolve(); }
+        if(!automatic||state.screened!==true)state.controls.hidden=false;
         return enqueue(state);
     }
     function toggle(state) { return setOpen(state, !state.open); }
-    async function toggleAll() {
-        if (batching) {
-            for (const state of states.values()) if (state.open) setOpen(state, false);
-            return;
+    function toggleAll(){
+        allOpen=!allOpen;
+        if(!allOpen){
+            for(const state of states.values()){
+                state.handled=false;
+                if(state.open)void setOpen(state,false);
+            }
+        }else{
+            for(const image of document.images){
+                if(!candidate(image))continue;
+                const state=stateFor(image);
+                state.handled=false;
+                if(image.loading==='lazy')image.loading='eager';
+                if(eligible(image))prepare(image);
+            }
         }
-        const selected = Array.from(document.images).filter(eligible).map(image=>{prepare(image);return stateFor(image);}).filter(state=>state.controls&&!state.controls.hidden);
-        if (!selected.length) return;
-        if (selected.every(state => state.open)) {
-            selected.forEach(state => setOpen(state, false));
-            return;
-        }
-        batching = true;
-        all.textContent = '…';
-        try { await Promise.all(selected.map(state => setOpen(state, true))); }
-        finally { batching = false; all.textContent = '圖譯'; refreshMenu(); }
+        refreshMenu();
     }
 
     refreshMenu();
+    }
+    if(document.body)init();
+    else document.addEventListener('DOMContentLoaded',init,{once:true});
 })();
