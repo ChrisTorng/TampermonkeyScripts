@@ -1,6 +1,6 @@
 ## Image OCR reading order and shared menu — 2026-12-11
 
-- [Image Text OCR 2026-12-11_1.0.3](src/ImageTextOCR.user.js): join lines into paragraphs, restore slide columns, filter likely photos when pixels are readable, and use CSS in-flow image controls. The optional companion adds 圖譯 to ≡.
+- [Image Text OCR 2026-12-11_1.0.4](src/ImageTextOCR.user.js): join lines into paragraphs, restore slide columns, filter likely photos when pixels are readable, and use CSS in-flow image controls. The optional companion adds 圖譯 to ≡.
 - [All in One 2026-12-10_1.0.34](src/SharedMenuAllInOne.user.js), or update all five individual menu scripts together: [AllGoInternetArchive 2026-12-11_1.3.26](src/AllGoInternetArchive.user.js), [InternetArchive 2026-12-11_1.5.25](src/InternetArchive.user.js), [ForceMobileView 2026-12-11_2.1.35](src/ForceMobileView.user.js), [ForceDarkMode 2026-12-11_2.0.26](src/ForceDarkMode.user.js), [TranslatePreformattedText 2026-12-11_1.5.64](src/TranslatePreformattedText.user.js). Formatted text uses 譯, with no infinity suffix.
 - Reload [Beyond the theorem economy](https://davidbessis.substack.com/p/beyond-the-theorem-economy) and test slide 6, scrolling and menu actions. Pixel screening is conservative; cross-origin images may remain visible.
 

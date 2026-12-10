@@ -61,7 +61,9 @@ jobs:
         run: node --test scripts/test-github-translation-browser.js scripts/test-formatted-translation-browser.js
       - name: Test shared menu, safe translation and GM update tabs
         run: node --test scripts/test-floating-menu.js scripts/test-translate-preformatted-text.js scripts/test-bulk-update-gm.js
-      - name: Test image OCR layout and pixel bounds
+      - name: Test image OCR layout, pixel bounds and CSS scroll anchoring
+        env:
+          CONTROL_BROWSER_BIN: google-chrome
         run: node --test scripts/test-image-text-ocr.js
       - name: Test opt-in native translation diagnostics
         run: node --test scripts/test-translation-diagnostics.js

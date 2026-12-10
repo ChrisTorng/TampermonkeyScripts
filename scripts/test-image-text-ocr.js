@@ -28,7 +28,23 @@ test('image bounds preserve aspect ratio',()=>assert.deepEqual(scaledSize(10000,
 test('flat slides are not rejected; smooth nonflat photo-like gradients may be',()=>{
     const w=80,h=80,rgba=new Uint8ClampedArray(w*h*4);
     rgba.fill(255);assert.equal(photoLike(rgba,w,h),false);
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=(x*7+y*3)%230;}
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=Math.abs((x*7+y*3)%440-220);}
     // The classifier is deliberately conservative, not an OCR substitute.
-    assert.equal(typeof photoLike(rgba,w,h),'boolean');
+    assert.equal(photoLike(rgba,w,h),true);
+});
+
+test('CSS controls stay with their image on scroll, with one menu action', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
+}, ()=>{
+    const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+    const {pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-ocr-browser-'));
+    try{
+        const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
+        const fixture=path.join(dir,'fixture.html');
+        fs.writeFileSync(fixture,"<!doctype html><meta charset=\"utf-8\"><style>body{margin:8px}figure{margin:0}img{display:block;width:100%;max-width:360px;height:auto}</style>\n<body><div style=\"height:180px\"></div><figure><img id=\"slide\"><figcaption>Slide 6</figcaption></figure><div style=\"height:1600px\"></div><output id=\"result\"></output><script>\n(async()=>{\nconst out=document.querySelector('#result');\ntry{\nconst slide=document.querySelector('#slide'),c=document.createElement('canvas');\nc.width=600;c.height=300;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,300);\nctx.fillStyle='black';ctx.font='30px sans-serif';ctx.fillText('Example text',30,50);\nslide.src=c.toDataURL();await slide.decode();\nwindow.IntersectionObserver=class{constructor(fn){this.fn=fn}observe(t){queueMicrotask(()=>this.fn([{target:t,isIntersecting:true}]))}unobserve(){}};\nconst sc=document.createElement('script');sc.textContent=__SOURCE__;document.body.append(sc);\nawait Promise.resolve();await Promise.resolve();\nconst controls=document.querySelector('[data-tm-image-ocr=\"controls\"]');\nconst check=(v,msg)=>{if(!v)throw Error(msg)};\ncheck(controls && controls.previousElementSibling===slide.closest('figure'),'control is not a figure sibling');\ncheck(document.querySelectorAll('#tm-image-ocr-all').length===1,'missing or duplicate menu action');\ncheck(document.querySelector('#tm-image-ocr-all').parentElement.id==='tm-shared-floating-menu','global control outside menu');\ncheck(getComputedStyle(controls).position==='static','control is not in document flow');\nconst a=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\nwindow.scrollTo(0,150);\nconst b=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\ncheck(Math.abs(a-b)<1,'control drifted relative to image');\ncheck(controls.querySelector('button').textContent==='譯','wrong label');\nout.textContent='PASS';\n}catch(e){out.textContent=e.message;}\n})();\n</script>".replace('__SOURCE__',()=>JSON.stringify(source)));
+        const result=spawnSync(process.env.CONTROL_BROWSER_BIN,['--headless=new','--disable-gpu','--no-sandbox','--no-first-run','--user-data-dir='+path.join(dir,'profile'),'--window-size=400,800','--virtual-time-budget=3000','--dump-dom',pathToFileURL(fixture).href],{encoding:'utf8',timeout:30000});
+        assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stdout.match(/<output id="result">(.*?)<\/output>/)?.[1],'PASS');
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

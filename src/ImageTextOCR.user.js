@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.0.3
+// @version      2026-12-11_1.0.4
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -57,7 +57,14 @@
             }
             return rows.map(row=>{
                 const a=row.words.sort((a,b)=>a.x-b.x);
-                return {text:a.map(w=>w.text).join(' '),x:a[0].x,
+                let text=a.map(w=>w.text).join(' ');
+                // OCR occasionally drops the dot after an isolated list number.
+                if(a.length>1 && /^\d{1,2}$/.test(a[0].text) &&
+                    /^[A-Z]/.test(a[1].text) && a[1].x-a[0].right>=h*.45) {
+                    text=a[0].text+'. '+a.slice(1).map(w=>w.text).join(' ');
+                }
+                text=text.replace(/^(\d+)\s+([.)])\s*/, '$1$2 ');
+                return {text,x:a[0].x,
                     right:Math.max(...a.map(w=>w.right)),y:Math.min(...a.map(w=>w.y)),
                     bottom:Math.max(...a.map(w=>w.bottom))};
             });
@@ -819,7 +826,7 @@
     all.id='tm-image-ocr-all';
     registerFloatingButton('image-ocr',all,false);
     function refreshMenu() {
-        const available=[...states.values()].some(s=>s.controls?.isConnected && !s.controls.hidden);
+        const available=[...states.values()].some(s=>eligible(s.image) && (!s.screened || !s.controls?.hidden));
         if(available!==menuAvailable){menuAvailable=available;setFloatingButtonAvailable(all,available);}
         all.setAttribute('aria-pressed',String([...states.values()].some(s=>s.open)));
     }
@@ -868,6 +875,7 @@
     function observe(image){
         if(states.has(image))return;
         stateFor(image);observer.observe(image);
+        if(!menuAvailable && eligible(image))refreshMenu();
     }
     function remove(image){
         const state=states.get(image);if(!state)return;
@@ -887,7 +895,7 @@
     }).observe(document.body,{childList:true,subtree:true});
     document.addEventListener('load',event=>{
         if(event.target.tagName==='IMG'&&event.target.isConnected){const state=stateFor(event.target);
-            if(state.controls?.isConnected)prepare(event.target);else observer.observe(event.target);}
+            if(state.controls?.isConnected)prepare(event.target);else {observer.observe(event.target);refreshMenu();}}
     },true);
     function panelFor(state){
         if(state.panel?.isConnected)return state.panel;
