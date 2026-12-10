@@ -61,7 +61,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "tm-web-diagnostics", retentionDays: 1, maxUploadBytes: MAX_UPLOAD_BYTES,
-        pairingRequired: true, privateReports: true, successReports: true });
+        pairingRequired: true, privateReports: true, successReports: true, deferredReports: true });
     }
     if (request.method !== "POST") return json({ error: "not found" }, 404);
     if (!request.headers.get("content-type")?.includes("application/json")) {
@@ -120,15 +120,19 @@ export default {
         page = normalizePage(report.url);
       } catch { return json({ error: "invalid page" }, 400); }
       const id = newReportId();
+      const outcome = report.outcome === "deferred" ? "deferred" : "issue";
       const saved = {
         reportId: id, receivedAt: new Date().toISOString(), deviceId: data.deviceId,
-        report: { ...report, url: page }
+        report: { ...report, url: page, outcome,
+          publicThreadId: publicThreadIdForPage(page, report.publicThreadId),
+          relatedReportId: validReportId(report.relatedReportId) ? report.relatedReportId : null }
       };
       await env.REPORTS.put("report:" + id, JSON.stringify(saved),
         { expirationTtl: RETENTION_SECONDS,
           metadata: { receivedAt: saved.receivedAt, deviceId: data.deviceId, page,
-            mode: String(report.mode || "").slice(0, 24) } });
-      return json({ ok: true, reportId: id, retentionDays: 1 });
+            mode: String(report.mode || "").slice(0, 24), outcome,
+            publicThreadId: saved.report.publicThreadId, relatedReportId: saved.report.relatedReportId } });
+      return json({ ok: true, reportId: id, retentionDays: 1, outcome });
     }
     if (url.pathname === "/api/delete") {
       let data;

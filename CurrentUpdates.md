@@ -1,3 +1,8 @@
+## Defer a persistent web issue — 2026-12-10
+
+- [TranslationDiagnostics 2026-12-10_1.2.25](src/TranslationDiagnostics.user.js): 暫時放棄 uses the full diagnostic capture and marks the issue unresolved and deferred.
+- Reload [a Hacker News thread](https://news.ycombinator.com/item?id=50805617); the footer offers 立即送出, 暫時放棄 and 回報成功.
+
 ## One-tap web verification — 2026-12-10
 
 - [TranslationDiagnostics 2026-12-10_1.2.24](src/TranslationDiagnostics.user.js): the lower-right 回報成功 sends a metadata-only confirmation; reload reporting moves above the footer.

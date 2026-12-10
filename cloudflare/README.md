@@ -29,6 +29,10 @@ In the existing web panel, **回報成功** sends a separate `outcome: verified`
 
 For cross-chat triage, list only private KV metadata first and check `outcome: verified`. Match the issue receipt or a unique exact page or public thread against the user's prior chats or Activity. Do not close multiple possible matches, treat a browser receipt as authentication proof outside this flow, or infer success from silence. Record a resolved match in shared private task context, without sending a duplicate chat reply. The collector does not have permission to edit ChatGPT conversations.
 
+## Deferred issue reports
+
+**暫時放棄** uses the same full sanitized capture and user-selected options as **立即送出**, tagging the report with `outcome: deferred`. It means unresolved, not a successful verification or a request to roll back. Review the latest report for the matching issue privately. Leave the current version in place if there is no demonstrated regression or reproducible fix. Notify only if evidence supports a useful rollback recommendation or a fix that has already passed an independent regression check; never request another speculative user retest. Existing reports expire after one day.
+
 ## API
 
 - `GET /health`: public non-sensitive status.

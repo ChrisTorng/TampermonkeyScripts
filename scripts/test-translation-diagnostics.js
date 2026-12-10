@@ -38,7 +38,7 @@ function run(url, setup = () => {}, seededValues = null) {
         if (options.url.endsWith('/api/status')) response = { authorized: true };
         if (options.url.endsWith('/api/pair')) response = { pairingCode: 'ABCDE234', expiresMinutes: 60 };
         if (options.url.endsWith('/api/success')) response = { ok: true, outcome: 'verified', reportId: '20261210-ZBCDE2345678' };
-        if (options.url.endsWith('/api/report')) response = { ok: true, reportId: '20261117-ABCDE2345678' };
+        if (options.url.endsWith('/api/report')) response = { ok: true, reportId: '20261117-ABCDE2345678', outcome: JSON.parse(options.data).report?.outcome === 'deferred' ? 'deferred' : 'issue' };
         options.onload({ status: 200, responseText: JSON.stringify(response) });
     };
     h.window.confirm = () => true;
@@ -505,7 +505,8 @@ test('report submit is the first footer action and HN overlay is hidden while op
     const { h } = run('https://example.org/');
     const actions = h.document.getElementById('tm-webdiag-actions');
     assert.equal(actions.children[0].id, 'tm-webdiag-submit');
-    assert.equal(actions.children[1].id, 'tm-webdiag-success');
+    assert.equal(actions.children[1].id, 'tm-webdiag-defer');
+    assert.equal(actions.children[2].id, 'tm-webdiag-success');
     assert.equal(h.document.getElementById('tm-webdiag-next').parentNode.id, 'tm-webdiag-body');
     const css = h.document.getElementById('tm-webdiag-host').children.find(x => x.tagName === 'STYLE').textContent;
     assert.match(css, /data-open="true".*#tm-hacker-news-comments/);
@@ -604,7 +605,7 @@ test('report includes bounded anonymous long-task timing and the actual script v
     await Promise.resolve();
     await Promise.resolve();
     const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
-    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.24');
+    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.25');
     assert.equal(report.longTaskSupported, true);
     assert.equal(report.longTasks.length, 32);
     assert.equal(report.longTasks[0].startMs, 800);
@@ -682,7 +683,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
         put: async (...args) => saved.push(args),
     };
     const base = { deviceId, secret, page: 'https://news.ycombinator.com/item?private=gone#gone',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.24',
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.25',
         document: 'should not be stored', screenshot: 'should not be stored' };
     const submit = data => handler.fetch(new Request('https://worker.example/api/success', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
@@ -699,10 +700,69 @@ test('success collector authenticates and stores only allowlisted metadata for o
     assert.equal(options.metadata.outcome, 'verified');
     const item = JSON.parse(serialized);
     assert.deepEqual(item.report, { outcome: 'verified', url: 'https://news.ycombinator.com/item',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.24' });
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.25' });
     assert.doesNotMatch(serialized, /private=|gone|should not be stored|abababab/);
     await submit({ ...base, page: 'https://example.org/item?id=123' });
     assert.equal(JSON.parse(saved[1][1]).report.publicThreadId, null);
     const read = await handler.fetch(new Request('https://worker.example/api/success'), { REPORTS: reports });
     assert.equal(read.status, 404);
+});
+
+test('defer sends one full diagnostic, not a success receipt, and retains the prior public thread link', async () => {
+    const values = new Map([['tm-webdiag-recent-issue-receipts', [
+        { key: 'https://news.ycombinator.com/item?id=50805617', at: Date.now(), id: '20261117-ZBCDE2345678' }
+    ]]]);
+    const { h, calls } = run('https://news.ycombinator.com/item?id=50805617&tracking=private#comment', () => {}, values);
+    h.document.getElementById('tm-webdiag-toggle').click();
+    const button = h.document.getElementById('tm-webdiag-defer');
+    button.dispatchEvent({ type: 'click', isTrusted: false });
+    assert(!calls.some(x => x.url.endsWith('/api/report')));
+    button.dispatchEvent({ type: 'click', isTrusted: true });
+    button.dispatchEvent({ type: 'click', isTrusted: true });
+    for (let i = 0; i < 6; ++i) await Promise.resolve();
+    assert.equal(h.document.getElementById('tm-webdiag-panel').hidden, true);
+    assert.equal(calls.filter(x => x.url.endsWith('/api/success')).length, 0);
+    const posts = calls.filter(x => x.url.endsWith('/api/report'));
+    assert.equal(posts.length, 1);
+    const { report } = posts[0].data;
+    assert.equal(report.outcome, 'deferred');
+    assert.equal(report.publicThreadId, '50805617');
+    assert.equal(report.relatedReportId, '20261117-ZBCDE2345678');
+    assert.equal(report.url, 'https://news.ycombinator.com/item');
+    assert.match(report.domHtml, /content is sanitized/);
+    assert.ok(Array.isArray(report.snapshots));
+    assert.ok(report.screenshot);
+    assert.doesNotMatch(JSON.stringify(report), /tracking=|#comment/);
+});
+
+test('paired worker keeps full deferred diagnostics, sets private index metadata and rejects fake success in the issue endpoint', async () => {
+    const worker = fs.readFileSync(path.join(__dirname, '../cloudflare/web-diagnostics-worker.js'), 'utf8');
+    const { default: handler } = await import('data:text/javascript;base64,' + Buffer.from(worker).toString('base64'));
+    const secret = 'da'.repeat(32);
+    const deviceId = 'paired-test-device';
+    const stored = [];
+    const reports = {
+        get: async key => key === 'device:' + deviceId ? require('node:crypto').createHash('sha256').update(secret).digest('hex') : null,
+        put: async (...args) => stored.push(args),
+    };
+    const report = { url: 'https://news.ycombinator.com/item?secret=redact#gone',
+        outcome: 'deferred', publicThreadId: '50805617', relatedReportId: '20261117-ZBCDE2345678',
+        domHtml: '<article>Fixture</article>', snapshots: [{ text: 'fixture' }], mode: 'structure' };
+    const post = (payload, key = secret) => handler.fetch(new Request('https://worker.example/api/report', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ deviceId, secret: key, report: payload }),
+    }), { REPORTS: reports });
+    assert.equal((await post(report, 'c9'.repeat(32))).status, 403);
+    assert.equal(stored.length, 0);
+    assert.equal((await (await post(report)).json()).outcome, 'deferred');
+    assert.equal(stored[0][2].expirationTtl, 86400);
+    assert.equal(stored[0][2].metadata.outcome, 'deferred');
+    assert.equal(stored[0][2].metadata.publicThreadId, '50805617');
+    assert.equal(stored[0][2].metadata.relatedReportId, '20261117-ZBCDE2345678');
+    const storedReport = JSON.parse(stored[0][1]).report;
+    assert.equal(storedReport.domHtml, report.domHtml);
+    assert.deepEqual(storedReport.snapshots, report.snapshots);
+    assert.equal(storedReport.url, 'https://news.ycombinator.com/item');
+    assert.equal((await (await post({ ...report, outcome: 'verified' })).json()).outcome, 'issue');
+    assert.equal(stored[1][2].metadata.outcome, 'issue');
 });
