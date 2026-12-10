@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.0.1
+// @version      2026-12-10_1.0.2
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -11,7 +11,7 @@
 // @match        https://*/*
 // @exclude      *://*.christorng.idv.tw/*
 // @noframes
-// @run-at       document-idle
+// @run-at       document-body
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @connect      *
@@ -64,8 +64,21 @@
         return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
     }
 
+    // Use the visible part of a horizontally clipped image. The button can
+    // enter the viewport progressively as its bottom edge scrolls into view.
+    function buttonPosition(rect, viewport) {
+        const { left, top, right, bottom } = viewport;
+        const edge = Math.min(rect.right, right);
+        if (rect.bottom <= top || rect.top >= bottom || edge - Math.max(rect.left, left) < 26) return null;
+        if (rect.right + 28 <= right && rect.bottom >= top + 26 && rect.bottom <= bottom) {
+            return { x: rect.right + 2, y: rect.bottom - 26 };
+        }
+        if (rect.bottom + 2 >= bottom) return null;
+        return { x: Math.max(left, edge - 26), y: rect.bottom + 2 };
+    }
+
     if (typeof document === 'undefined' && typeof module !== 'undefined') {
-        module.exports = { layoutRows, scaledSize };
+        module.exports = { layoutRows, scaledSize, buttonPosition };
         return;
     }
     if (!document.body || !window.IntersectionObserver || document.contentType !== 'text/html') return;
@@ -79,8 +92,8 @@
     style.textContent = [
         'button[' + own + ']{all:initial!important;position:fixed!important;z-index:2147483000!important;',
         'box-sizing:border-box!important;display:block!important;padding:2px!important;width:26px!important;height:26px!important;',
-        'font:14px/22px system-ui,sans-serif!important;text-align:center!important;cursor:pointer!important;',
-        'color:#777!important;background:rgba(140,140,140,.12)!important;border-radius:5px!important;opacity:.65!important;',
+        'font:15px/22px system-ui,sans-serif!important;text-align:center!important;cursor:pointer!important;',
+        'color:#888!important;background:rgba(140,140,140,.18)!important;border-radius:5px!important;opacity:.85!important;',
         'touch-action:manipulation!important;user-select:none!important;}',
         'button[' + own + ']:hover,button[' + own + ']:focus-visible{opacity:1!important;}',
         'button[' + own + '][hidden],div[' + own + '][hidden]{display:none!important;}',
@@ -117,8 +130,9 @@
         document.body.append(button);
         return button;
     }
-    const all = makeButton('E∞', 'Recognize text in all loaded images', () => void toggleAll());
-    all.style.setProperty('width', '32px', 'important');
+    const all = makeButton('圖譯∞', 'Recognize text in all loaded images', () => void toggleAll());
+    all.id = 'tm-image-ocr-all';
+    all.style.setProperty('width', '52px', 'important');
 
     function stateFor(image) {
         let state = states.get(image);
@@ -158,28 +172,25 @@
         for (const image of visible) {
             const rect = image.getBoundingClientRect();
             const state = stateFor(image);
-            // Outside the image, at its lower-right edge. Hide when that corner
-            // is offscreen instead of covering the image or pinning to the viewport.
-            if (!eligible(image, rect) || rect.bottom < top || rect.bottom + 28 > bottom
-                || rect.right < left + 26 || rect.right > right + 1 || document.fullscreenElement) {
+            const point = eligible(image, rect) && !document.fullscreenElement
+                ? buttonPosition(rect, { left, top, right, bottom }) : null;
+            if (!point) {
                 if (state.button) state.button.hidden = true;
                 continue;
             }
-            if (!state.button) state.button = makeButton('E', 'Recognize image text', () => void toggle(state));
-            label(state, state.busy ? '…' : 'E');
-            const x = rect.right + 28 <= right ? rect.right + 2 : rect.right - 26;
-            const y = rect.right + 28 <= right ? rect.bottom - 26 : rect.bottom + 2;
+            if (!state.button) state.button = makeButton('譯', 'Recognize image text', () => void toggle(state));
+            label(state, state.busy ? '…' : '譯');
+            const { x, y } = point;
             position(state.button, x, y);
             state.button.setAttribute('aria-expanded', String(state.open));
-            if (x - 34 >= left && y >= top && (!first || y < first.y)) first = { x, y, below: rect.bottom + 2 };
+            if (x - 54 >= left && rect.bottom + 2 < bottom && (!first || y < first.y)) {
+                first = { x, y, below: rect.bottom + 2 };
+            }
         }
         if (first) {
-            // When the single-image control sits to the right of the image,
-            // put E-infinity below the image rather than over its pixels.
-            const x = first.x - 34;
+            const x = first.x - 54;
             const y = first.below;
-            if (y + 26 <= bottom) position(all, x, y);
-            else all.hidden = true;
+            position(all, x, y);
         } else all.hidden = true;
     }
 
@@ -382,7 +393,7 @@
         }).catch(console.warn).finally(() => {
             state.busy = false;
             pending--;
-            label(state, 'E');
+            label(state, '譯');
             if (!pending) idleTimer = setTimeout(release, IDLE_MS);
             schedule();
         });
@@ -420,8 +431,8 @@
         batching = true;
         all.textContent = '…';
         try { await Promise.all(selected.map(state => setOpen(state, true))); }
-        finally { batching = false; all.textContent = 'E∞'; schedule(); }
+        finally { batching = false; all.textContent = '圖譯∞'; schedule(); }
     }
-    GM_registerMenuCommand('Image OCR: recognize / collapse all loaded images', () => void toggleAll());
+    GM_registerMenuCommand('圖片 OCR：辨識／收合全頁已載入圖片', () => void toggleAll());
     schedule();
 })();

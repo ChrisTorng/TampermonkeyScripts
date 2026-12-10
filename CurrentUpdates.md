@@ -1,3 +1,8 @@
+## Image OCR mobile controls — 2026-12-10
+
+- [Image Text OCR 2026-12-10_1.0.2](src/ImageTextOCR.user.js): use 譯 and 圖譯∞; allow horizontally clipped images and show the control as soon as its lower edge enters the viewport.
+- Reload [Beyond the theorem economy](https://davidbessis.substack.com/p/beyond-the-theorem-economy); scroll to a slide's lower edge and verify both controls. No model download is needed for positioning; actual Android OCR remains to be verified.
+
 ## On-demand image text OCR — 2026-12-10
 
 - [Image Text OCR 2026-12-10_1.0.1](src/ImageTextOCR.user.js): separate E and E∞ controls, local English OCR, and expandable translatable text below unchanged images. No update to All in One is required.
