@@ -1,6 +1,6 @@
 ## On-demand image text OCR — 2026-12-10
 
-- [Image Text OCR 2026-12-10_1.0.0](src/ImageTextOCR.user.js): separate E and E∞ controls, local English OCR, and expandable translatable text below unchanged images. No update to All in One is required.
+- [Image Text OCR 2026-12-10_1.0.1](src/ImageTextOCR.user.js): separate E and E∞ controls, local English OCR, and expandable translatable text below unchanged images. No update to All in One is required.
 - Reload [the math article](https://vitalik.eth.limo/general/2026/12/07/what_ai_math_is_like_a_look_into_the_sub-n-log-n_multiplication_algorithm.html); test one image first, then all loaded images. Android Edge native translation of dynamically added text needs device verification.
 
 ## Defer a persistent web issue — 2026-12-10

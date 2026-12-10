@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.0.0
+// @version      2026-12-10_1.0.1
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -171,18 +171,13 @@
             const y = rect.right + 28 <= right ? rect.bottom - 26 : rect.bottom + 2;
             position(state.button, x, y);
             state.button.setAttribute('aria-expanded', String(state.open));
-            if (x - 34 >= left && y >= top && (!first || y < first.y)) first = { x, y };
+            if (x - 34 >= left && y >= top && (!first || y < first.y)) first = { x, y, below: rect.bottom + 2 };
         }
         if (first) {
             // When the single-image control sits to the right of the image,
             // put E-infinity below the image rather than over its pixels.
-            let y = first.y;
-            let x = first.x - 34;
-            const overImage = [...visible].some(img => {
-                const r = img.getBoundingClientRect();
-                return x < r.right && x + 32 > r.left && y < r.bottom && y + 26 > r.top;
-            });
-            if (overImage) y += 28;
+            const x = first.x - 34;
+            const y = first.below;
             if (y + 26 <= bottom) position(all, x, y);
             else all.hidden = true;
         } else all.hidden = true;
@@ -200,24 +195,27 @@
         schedule();
     });
     function observe(image) {
-        if (!states.has(image)) {
-            stateFor(image);
-            observer.observe(image);
-        }
+        if (states.has(image)) return false;
+        stateFor(image);
+        observer.observe(image);
+        return true;
     }
     function remove(image) {
         const state = states.get(image);
-        if (!state) return;
+        if (!state) return false;
         observer.unobserve(image);
         visible.delete(image);
         state.button?.remove();
         state.panel?.remove();
         states.delete(image);
+        return true;
     }
     function imagesIn(node, callback) {
-        if (node.nodeType !== 1 || node.hasAttribute(own)) return;
-        if (node.tagName === 'IMG') callback(node);
-        else node.querySelectorAll('img').forEach(callback);
+        if (node.nodeType !== 1 || node.hasAttribute(own)) return false;
+        if (node.tagName === 'IMG') return Boolean(callback(node));
+        let changed = false;
+        node.querySelectorAll('img').forEach(image => { if (callback(image)) changed = true; });
+        return changed;
     }
     for (const image of document.images) observe(image);
     new MutationObserver(records => {
@@ -225,16 +223,14 @@
         for (const record of records) {
             for (const node of record.addedNodes) {
                 if (node.nodeType !== 1 || node.closest('[' + own + ']')) continue;
-                imagesIn(node, observe);
-                changed = true;
+                if (imagesIn(node, observe)) changed = true;
             }
             for (const node of record.removedNodes) {
                 if (node.nodeType !== 1 || node.hasAttribute(own)) continue;
-                imagesIn(node, image => { if (!image.isConnected) remove(image); });
-                changed = true;
+                if (imagesIn(node, image => !image.isConnected && remove(image))) changed = true;
             }
         }
-        if (changed && visible.size) schedule();
+        if (changed) schedule();
     }).observe(document.body, { childList: true, subtree: true });
     document.addEventListener('load', event => {
         if (event.target.tagName === 'IMG') { observe(event.target); schedule(); }
@@ -316,7 +312,8 @@
                 else resolve(response.response);
             },
             onerror: () => reject(new Error('Image download failed')),
-            ontimeout: () => reject(new Error('Image download timed out'))
+            ontimeout: () => reject(new Error('Image download timed out')),
+            onabort: () => reject(new Error('Image download cancelled'))
             });
         });
     }
