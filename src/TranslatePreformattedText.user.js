@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.5.63
+// @version      2026-12-11_1.5.64
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -1464,7 +1464,7 @@
     const FLOATING_MENU_ID = 'tm-shared-floating-menu';
     const FLOATING_MENU_STORAGE = 'tm-floating-menu-v1:' + window.location.hostname.toLowerCase();
     const FLOATING_MENU_DEFAULT_RIGHT_GAP = 7; // Scroll indicator width (6px) + right inset (1px).
-    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate'];
+    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate', 'image-ocr'];
 
     function floatingMenuSettings() {
         try {
@@ -2562,7 +2562,7 @@
     allButton.id = 'tm-translate-all-pre';
     allButton.className = 'tm-translate-pre-button';
     allButton.type = 'button';
-    allButton.textContent = '譯∞';
+    allButton.textContent = '譯';
     allButton.setAttribute('aria-label', 'Translate all preformatted blocks');
     allButton.title = 'Turn every preformatted block into translatable content';
     allButton.hidden = true;

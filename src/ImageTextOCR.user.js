@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.0.2
+// @version      2026-12-11_1.0.4
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -12,7 +12,6 @@
 // @exclude      *://*.christorng.idv.tw/*
 // @noframes
 // @run-at       document-body
-// @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @connect      *
 // @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js
@@ -26,36 +25,106 @@
     const MAX_BYTES = 20 * 1024 * 1024;
     const IDLE_MS = 15000;
 
-    // Group nearby horizontal labels into rows, without pinning translated text
-    // into narrow absolute-positioned boxes. A paragraph stays together.
-    function layoutRows(data, width, height) {
-        const items = [];
+    // Reconstruct physical lines from word boxes before restoring paragraphs.
+    // Tesseract sparse-text mode can return one block per line, or mix columns.
+    function readingColumns(data, width) {
+        const words = [];
+        function add(text, b) {
+            if (!text?.trim() || !b || ![b.x0,b.y0,b.x1,b.y1].every(Number.isFinite)
+                || b.x1 <= b.x0 || b.y1 <= b.y0) return;
+            words.push({ text: text.trim(), x: b.x0, right: b.x1, y: b.y0,
+                bottom: b.y1, h: b.y1-b.y0 });
+        }
         for (const block of data.blocks || []) {
             for (const para of block.paragraphs || []) {
-                const text = (para.lines || []).map(line => (line.text || '').trim())
-                    .filter(Boolean).join('\n') || (para.text || '').trim();
-                const b = para.bbox;
-                if (!text || !b || ![b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)
-                    || b.x1 <= b.x0 || b.y1 <= b.y0) continue;
-                items.push({ text, x: Math.max(0, b.x0), y: Math.max(0, b.y0),
-                    w: b.x1 - b.x0, h: b.y1 - b.y0 });
+                if (!para.lines?.length) add(para.text, para.bbox);
+                else for (const line of para.lines) {
+                    if (line.words?.length) for (const w of line.words) add(w.text,w.bbox);
+                    else add(line.text,line.bbox);
+                }
             }
         }
-        if (!items.length) return (data.text || '').trim().split(/\n\s*\n/)
-            .filter(Boolean).map(text => [{ text, x: 0, w: width, h: 0, y: 0 }]);
-        const rows = [];
-        for (const item of items.sort((a, b) => a.y - b.y || a.x - b.x)) {
-            const row = rows[rows.length - 1];
-            const peer = row && row[0];
-            if (peer && Math.abs(item.y - peer.y) <= Math.max(5, Math.min(peer.h, item.h) * 0.5)
-                && row.every(other => item.x >= other.x + other.w || other.x >= item.x + item.w)) {
-                row.push(item);
-            } else rows.push([item]);
+        if (!words.length) return [{ heading: '', paragraphs: (data.text || '').trim()
+            .split(/\n\s*\n/).map(t=>t.replace(/\s+/g,' ').trim()).filter(Boolean) }];
+        const hs = words.map(w=>w.h).sort((a,b)=>a-b);
+        const h = hs[Math.floor(hs.length/2)];
+        function lines(ws) {
+            const rows=[];
+            for (const w of [...ws].sort((a,b)=>(a.y+a.h/2)-(b.y+b.h/2)||a.x-b.x)) {
+                const row=rows[rows.length-1];
+                if (row && Math.abs(w.y+w.h/2-row.center)<=h*.55) row.words.push(w);
+                else rows.push({center:w.y+w.h/2,words:[w]});
+            }
+            return rows.map(row=>{
+                const a=row.words.sort((a,b)=>a.x-b.x);
+                let text=a.map(w=>w.text).join(' ');
+                // OCR occasionally drops the dot after an isolated list number.
+                if(a.length>1 && /^\d{1,2}$/.test(a[0].text) &&
+                    /^[A-Z]/.test(a[1].text) && a[1].x-a[0].right>=h*.45) {
+                    text=a[0].text+'. '+a.slice(1).map(w=>w.text).join(' ');
+                }
+                text=text.replace(/^(\d+)\s+([.)])\s*/, '$1$2 ');
+                return {text,x:a[0].x,
+                    right:Math.max(...a.map(w=>w.right)),y:Math.min(...a.map(w=>w.y)),
+                    bottom:Math.max(...a.map(w=>w.bottom))};
+            });
         }
-        return rows.map(row => row.sort((a, b) => a.x - b.x).map(item => ({
-            ...item, x: Math.min(item.x, width), w: Math.min(item.w, width),
-            y: Math.min(item.y, height)
-        })));
+        // A sustained central gutter with text on both sides on several rows
+        // is evidence of independent columns. Never interleave their reading order.
+        const physical=lines(words);
+        let best=null;
+        for(let cut=width*.32;cut<=width*.68;cut+=Math.max(2,width*.01)){
+            const crossing=words.filter(w=>w.x<cut && w.right>cut);
+            if(crossing.length) continue;
+            const left=words.filter(w=>w.right<=cut),right=words.filter(w=>w.x>=cut);
+            if(left.length<4||right.length<4) continue;
+            const gap=Math.min(...right.map(w=>w.x))-Math.max(...left.map(w=>w.right));
+            if(gap<Math.max(h*.65,width*.012))continue;
+            const a=lines(left),b=lines(right);
+            if(a.length<3||b.length<3)continue;
+            const overlap=a.filter(l=>b.some(r=>Math.abs(l.y-r.y)<h*1.5)).length;
+            if(overlap<2)continue;
+            const score=gap+Math.min(a.length,b.length)*h*.15;
+            if(!best||score>best.score)best={score,groups:[a,b]};
+        }
+        const numbered=/^\s*\d{1,3}\s*[.)](?:\s|$)/;
+        function paragraphs(rows) {
+            const out=[];let heading='',current='',previous;
+            const firstNumber=rows.findIndex(r=>numbered.test(r.text));
+            if(firstNumber===1 && rows[0].text.length<120) {
+                heading=rows[0].text;rows=rows.slice(1);
+            }
+            for(const row of rows){
+                const text=row.text.replace(/^(\d+)\s+([.)])\s*/, '$1$2 ').trim();
+                const isNew=numbered.test(text)||!previous||row.y-previous.bottom>h*1.15;
+                if(isNew&&current){out.push(current);current='';}
+                if(current.endsWith('-') && /^[a-z]/.test(text))current=current.slice(0,-1)+text;
+                else current+=(current?' ':'')+text;
+                previous=row;
+            }
+            if(current)out.push(current);
+            return {heading,paragraphs:out};
+        }
+        return (best?.groups||[physical]).map(paragraphs);
+    }
+
+    // A cheap conservative screen: smooth photos with no repeated strong
+    // contrast strokes can be skipped. Unknown / tainted pixels stay eligible.
+    function photoLike(rgba, width, height) {
+        let flat=0, strong=0, samples=0, textRows=0;
+        const lum=i=> (rgba[i]*3+rgba[i+1]*6+rgba[i+2])/10;
+        for(let y=1;y<height-1;y++){
+            let transitions=0;
+            for(let x=1;x<width-1;x++){
+                const i=(y*width+x)*4;
+                const a=lum(i), dx=Math.abs(a-lum(i+4)), dy=Math.abs(a-lum(i+width*4));
+                samples++;
+                if(dx<5&&dy<5)flat++;
+                if(dx>48){strong++;transitions++;}
+            }
+            if(transitions>=Math.max(5,width*.025))textRows++;
+        }
+        return samples>0 && flat/samples<.58 && strong/samples<.025 && textRows/height<.08;
     }
 
     function scaledSize(width, height) {
@@ -64,235 +133,798 @@
         return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
     }
 
-    // Use the visible part of a horizontally clipped image. The button can
-    // enter the viewport progressively as its bottom edge scrolls into view.
-    function buttonPosition(rect, viewport) {
-        const { left, top, right, bottom } = viewport;
-        const edge = Math.min(rect.right, right);
-        if (rect.bottom <= top || rect.top >= bottom || edge - Math.max(rect.left, left) < 26) return null;
-        if (rect.right + 28 <= right && rect.bottom >= top + 26 && rect.bottom <= bottom) {
-            return { x: rect.right + 2, y: rect.bottom - 26 };
-        }
-        if (rect.bottom + 2 >= bottom) return null;
-        return { x: Math.max(left, edge - 26), y: rect.bottom + 2 };
-    }
-
     if (typeof document === 'undefined' && typeof module !== 'undefined') {
-        module.exports = { layoutRows, scaledSize, buttonPosition };
+        module.exports = { readingColumns, scaledSize, photoLike };
         return;
     }
     if (!document.body || !window.IntersectionObserver || document.contentType !== 'text/html') return;
+    // BEGIN SHARED FLOATING MENU
+    // Shared floating menu source. Run `node scripts/sync-floating-menu.js` after editing.
+    const FLOATING_MENU_ID = 'tm-shared-floating-menu';
+    const FLOATING_MENU_STORAGE = 'tm-floating-menu-v1:' + window.location.hostname.toLowerCase();
+    const FLOATING_MENU_DEFAULT_RIGHT_GAP = 7; // Scroll indicator width (6px) + right inset (1px).
+    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate', 'image-ocr'];
+
+    function floatingMenuSettings() {
+        try {
+            return JSON.parse(window.localStorage.getItem(FLOATING_MENU_STORAGE)) || {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function floatingMenuSave(settings) {
+        try {
+            window.localStorage.setItem(FLOATING_MENU_STORAGE, JSON.stringify(settings));
+        } catch (_) {
+            // The menu still works when site storage is unavailable.
+        }
+    }
+
+    function floatingMenuForbiddenHost() {
+        const host = window.location.hostname.toLowerCase();
+        return host === 'christorng.idv.tw' || host.endsWith('.christorng.idv.tw');
+    }
+
+    function floatingMenuFolderPath() {
+        const path = window.location.pathname || '/';
+        if (path.endsWith('/')) return path;
+        return path.slice(0, path.lastIndexOf('/') + 1) || '/';
+    }
+
+    function floatingMenuPageKey() {
+        return `${window.location.pathname}${window.location.search}`;
+    }
+
+    function floatingMenuDisabled() {
+        const settings = floatingMenuSettings();
+        return floatingMenuForbiddenHost()
+            || settings.disabled === true
+            || settings.disabledDomain === true
+            || (settings.disabledPaths || []).includes(floatingMenuFolderPath())
+            || (settings.disabledPages || []).includes(floatingMenuPageKey());
+    }
+
+    function floatingMenuCollapse(root) {
+        root.setAttribute('data-floating-expanded', 'false');
+        const dialog = root.querySelector('[data-floating-dialog]');
+        if (dialog) dialog.hidden = true;
+        floatingMenuRender(root);
+    }
+
+    // visualViewport.scale includes Edge's automatic shrink-to-fit, not only a pinch.
+    // Inverse-scaling this menu alone preserves its normal 38 x 32 CSS-pixel
+    // apparent size without changing the page viewport, text, or layout.
+    function floatingMenuViewportScale() {
+        const scale = window.visualViewport && window.visualViewport.scale;
+        return Number.isFinite(scale) && scale > 0 ? scale : 1;
+    }
+
+    function floatingMenuPositionDialog(root) {
+        const dialog = root.querySelector('[data-floating-dialog]');
+        if (!dialog || dialog.hidden) return;
+        const viewport = window.visualViewport;
+        const viewportLeft = viewport ? viewport.offsetLeft : 0;
+        const viewportWidth = viewport ? viewport.width : window.innerWidth;
+        const inverseScale = 1 / floatingMenuViewportScale();
+        // Account for the parent's transform when keeping the settings panel
+        // within the visible viewport. Its own readable size remains <= 290px.
+        const width = Math.max(1, Math.min(290, viewportWidth / inverseScale - 24));
+        const renderedWidth = width * inverseScale;
+        const margin = 12 * inverseScale;
+        const rect = root.getBoundingClientRect();
+        const left = Math.max(viewportLeft + margin,
+            Math.min(rect.right - renderedWidth,
+                viewportLeft + viewportWidth - renderedWidth - margin));
+        dialog.style.setProperty('width', `${width}px`, 'important');
+        dialog.style.setProperty('left', `${(left - rect.left) / inverseScale}px`, 'important');
+        dialog.style.setProperty('right', 'auto', 'important');
+    }
+
+    function floatingMenuRender(root) {
+        const toggle = root.querySelector('[data-floating-toggle]');
+        const close = root.querySelector('[data-floating-close]');
+        const dialog = root.querySelector('[data-floating-dialog]');
+        const currentButtons = Array.from(root.querySelectorAll('[data-floating-tool]'));
+        const buttons = [...currentButtons].sort((a, b) => FLOATING_MENU_ORDER.indexOf(a.getAttribute('data-floating-tool')) - FLOATING_MENU_ORDER.indexOf(b.getAttribute('data-floating-tool')));
+        if (buttons.some((button, index) => button !== currentButtons[index])) {
+            buttons.forEach((button) => {
+                root.removeChild(button);
+                root.appendChild(button);
+            });
+        }
+        const available = buttons.some((button) => button.getAttribute('data-floating-available') === 'true');
+        root.hidden = !available;
+        const expanded = root.getAttribute('data-floating-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(expanded));
+        close.hidden = !expanded || !dialog.hidden;
+        buttons.forEach((button) => {
+            button.hidden = !expanded || !dialog.hidden || button.getAttribute('data-floating-available') !== 'true';
+        });
+        floatingMenuPositionDialog(root);
+    }
+
+    function floatingMenuRoot() {
+        let root = document.getElementById(FLOATING_MENU_ID);
+        if (root) {
+            return root;
+        }
+        const style = document.createElement('style');
+        style.id = FLOATING_MENU_ID + '-style';
+        style.textContent = `
+            #${FLOATING_MENU_ID} { position: absolute !important; top: 70px !important; right: ${FLOATING_MENU_DEFAULT_RIGHT_GAP}px !important; left: auto !important; z-index: 2147483647 !important; width: 38px !important; display: flex !important; flex-direction: column !important; align-items: center !important; gap: 4px !important; margin: 0 !important; padding: 0 !important; }
+            #${FLOATING_MENU_ID}[hidden], #${FLOATING_MENU_ID} button[hidden], #${FLOATING_MENU_ID} [data-floating-dialog][hidden] { display: none !important; }
+            #${FLOATING_MENU_ID} button { appearance: none !important; display: block !important; box-sizing: border-box !important; width: 38px !important; min-width: 38px !important; max-width: 38px !important; height: 32px !important; min-height: 32px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 5px !important; box-shadow: 0 2px 6px rgba(0,0,0,.25) !important; background: rgba(0,0,0,.55) !important; color: #f0f0f0 !important; font: 600 15px/32px system-ui,sans-serif !important; text-align: center !important; cursor: pointer !important; opacity: 1 !important; user-select: none !important; touch-action: none !important; }
+            #${FLOATING_MENU_ID} button[aria-pressed="true"] { background: rgba(34,139,34,.85) !important; color: white !important; }
+            #${FLOATING_MENU_ID} button, #${FLOATING_MENU_ID} button:hover, #${FLOATING_MENU_ID} button:focus, #${FLOATING_MENU_ID} button:active { text-decoration: none !important; outline: none !important; outline-offset: 0 !important; -webkit-tap-highlight-color: transparent !important; }
+            #${FLOATING_MENU_ID} button:focus-visible { box-shadow: inset 0 0 0 1px rgba(240,240,240,.8), 0 2px 6px rgba(0,0,0,.25) !important; }
+            #${FLOATING_MENU_ID} button:hover { background: rgba(0,0,0,.75) !important; }
+            #${FLOATING_MENU_ID} button[aria-pressed="true"]:hover { background: rgba(34,139,34,1) !important; }
+            #${FLOATING_MENU_ID} [data-floating-close] { position: absolute !important; top: -36px !important; right: 0 !important; }
+            #${FLOATING_MENU_ID} [data-floating-toggle] { cursor: move !important; }
+            #${FLOATING_MENU_ID} [data-floating-dialog] { position: absolute !important; top: 0 !important; right: 0 !important; width: min(290px, calc(100vw - 24px)) !important; box-sizing: border-box !important; margin: 0 !important; padding: 14px !important; border: 1px solid #777 !important; border-radius: 9px !important; box-shadow: 0 5px 18px rgba(0,0,0,.4) !important; background: #fff !important; color: #111 !important; font: 15px/1.4 system-ui,sans-serif !important; }
+            #${FLOATING_MENU_ID} [data-floating-dialog] p { margin: 0 0 10px !important; padding: 0 !important; }
+            #${FLOATING_MENU_ID} [data-floating-dialog] button { width: 100% !important; max-width: none !important; margin-top: 7px !important; background: #444 !important; color: #fff !important; }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+        root = document.createElement('div');
+        root.id = FLOATING_MENU_ID;
+        root.hidden = true;
+        root.setAttribute('data-floating-expanded', 'false');
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = '×';
+        close.title = 'Choose where to hide floating tools';
+        close.setAttribute('aria-label', close.title);
+        close.setAttribute('data-floating-close', 'true');
+        close.hidden = true;
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.textContent = '≡';
+        toggle.title = 'Floating tools';
+        toggle.setAttribute('aria-label', toggle.title);
+        toggle.setAttribute('data-floating-toggle', 'true');
+        const dialog = document.createElement('div');
+        dialog.setAttribute('data-floating-dialog', 'true');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Hide floating tools');
+        dialog.hidden = true;
+        const question = document.createElement('p');
+        question.textContent = 'Where should floating tools be hidden?';
+        dialog.appendChild(question);
+        [
+            ['page', 'This page'],
+            ['path', 'This folder path'],
+            ['domain', 'This entire domain'],
+            ['reset', 'Reset floating button position'],
+            ['cancel', 'Cancel'],
+        ].forEach(([scope, label]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.setAttribute('data-floating-hide-scope', scope);
+            dialog.appendChild(button);
+        });
+        root.appendChild(close);
+        root.appendChild(toggle);
+        root.appendChild(dialog);
+        // Use document coordinates so pinch zoom does not anchor the menu to the visual viewport.
+        document.documentElement.appendChild(root);
+
+        const settings = floatingMenuSettings();
+        let anchorX = Number.isFinite(settings.x) ? settings.x : null;
+        let anchorY = Number.isFinite(settings.y) ? Math.max(0, settings.y) : 70;
+        // Fixed positioning prevents the menu from changing document scrollWidth.
+        // The visual viewport can differ from the layout viewport on legacy mobile pages.
+        const menuWidth = 38;
+        // This legacy desktop-width document places CSS-fixed controls outside
+        // the visual scrolling viewport on Android Edge. Use a bounded document
+        // position for it; other sites retain their existing fixed behavior.
+        const documentDock = /(^|\.)openssh\.org$/i.test(location.hostname)
+            && location.pathname === '/releasenotes.html';
+        const layoutWidth = () => Math.max(menuWidth, Math.min(
+            window.innerWidth || menuWidth,
+            document.documentElement.clientWidth || window.innerWidth || menuWidth));
+        const visualBounds = () => {
+            const viewport = window.visualViewport;
+            return {
+                left: viewport ? viewport.offsetLeft : 0,
+                top: viewport ? viewport.offsetTop : 0,
+                width: Math.max(menuWidth, viewport ? viewport.width : layoutWidth()),
+            };
+        };
+        // Reserve the same apparent width as the scroll marker even on auto-fit pages.
+        // Only the default uses this gap; saved/dragged positions still use clampX.
+        const defaultX = (viewport) => viewport.width - menuWidth
+            - FLOATING_MENU_DEFAULT_RIGHT_GAP / floatingMenuViewportScale();
+        const clampX = (x) => {
+            const viewport = visualBounds();
+            // A transformed menu grows left from its right edge; keep the
+            // enlarged hit target visible when a saved position is near x=0.
+            const visibleWidth = Math.min(viewport.width,
+                menuWidth / floatingMenuViewportScale());
+            return Math.max(viewport.left + visibleWidth - menuWidth,
+                Math.min(x, viewport.left + viewport.width - menuWidth));
+        };
+        const scrollX = () => Math.max(0, window.scrollX || 0);
+        // Older pages and mobile browser engines can scroll through body/html
+        // while window.scrollY remains zero; read all root-scroller representations.
+        const scrollY = () => {
+            const viewport = window.visualViewport;
+            const viewportPageScroll = viewport && Number.isFinite(viewport.pageTop)
+                ? viewport.pageTop - (viewport.offsetTop || 0) : 0;
+            return Math.max(0, window.scrollY || 0,
+                document.scrollingElement ? document.scrollingElement.scrollTop || 0 : 0,
+                document.documentElement.scrollTop || 0,
+                document.body ? document.body.scrollTop || 0 : 0,
+                viewportPageScroll);
+        };
+        // Capture an overflow ceiling before moving the menu. Never let the
+        // absolutely-positioned handle enlarge the document and then chase it.
+        const unzoomedDocumentWidth = Math.max(
+            layoutWidth(), document.documentElement.scrollWidth || 0);
+        const pageTop = () => {
+            const viewport = window.visualViewport;
+            return Math.max(scrollY(), viewport && Number.isFinite(viewport.pageTop)
+                ? viewport.pageTop : 0);
+        };
+        const pageLeft = () => {
+            const viewport = window.visualViewport;
+            return Math.max(scrollX(), viewport && Number.isFinite(viewport.pageLeft)
+                ? viewport.pageLeft : 0);
+        };
+        const dockX = () => {
+            const viewport = visualBounds();
+            const relativeX = anchorX === null ? defaultX(viewport) : anchorX;
+            return Math.max(0, Math.min(
+                pageLeft() + Math.max(0, Math.min(relativeX, viewport.width - menuWidth)),
+                unzoomedDocumentWidth - menuWidth));
+        };
+        let documentY = anchorY;
+        let previousScrollY = scrollY();
+        // A scale change alone is NOT a pinch gesture. Legacy desktop-width pages
+        // (e.g. OpenSSH on Android) can auto-refit after load/translation or when
+        // the browser toolbar moves, which previously froze the vertical menu.
+        let normalScale = window.visualViewport ? window.visualViewport.scale : 1;
+        let pinchGestureArmed = false;
+        const zoomed = () => {
+            if (!window.visualViewport) return false;
+            const current = window.visualViewport.scale;
+            if (!pinchAnchored && !pinchGestureArmed) normalScale = current;
+            return (pinchAnchored || pinchGestureArmed) && current > normalScale * 1.01;
+        };
+        document.addEventListener('touchstart', (event) => {
+            if (!pinchAnchored && event.touches && event.touches.length >= 2) {
+                normalScale = window.visualViewport ? window.visualViewport.scale : 1;
+                pinchGestureArmed = true;
+            }
+        }, { capture: true, passive: true });
+        document.addEventListener('touchend', (event) => {
+            if (!pinchAnchored && (!event.touches || event.touches.length < 2)) {
+                pinchGestureArmed = false;
+            }
+        }, { capture: true, passive: true });
+        document.addEventListener('touchcancel', () => {
+            if (!pinchAnchored) pinchGestureArmed = false;
+        }, { capture: true, passive: true });
+        const scaleControlOnly = () => {
+            const inverseScale = 1 / floatingMenuViewportScale();
+            if (Math.abs(inverseScale - 1) < 0.01) {
+                root.style.removeProperty('transform');
+                root.style.removeProperty('transform-origin');
+            } else {
+                root.style.setProperty('transform', `scale(${inverseScale})`, 'important');
+                root.style.setProperty('transform-origin', 'top right', 'important');
+            }
+        };
+        const place = (x, y, fixed) => {
+            root.style.setProperty('position', fixed ? 'fixed' : 'absolute', 'important');
+            root.style.setProperty('left', `${x}px`, 'important');
+            root.style.setProperty('top', `${y}px`, 'important');
+            root.style.setProperty('right', 'auto', 'important');
+            scaleControlOnly();
+            floatingMenuPositionDialog(root);
+        };
+        let pinchAnchored = false;
+        const position = () => {
+            if (dragging) return;
+            if (zoomed()) {
+                if (!pinchAnchored) {
+                    // Freeze the document position when pinch-zoom starts. Switching
+                    // from fixed to absolute stops following the visual viewport.
+                    if (!documentDock) {
+                        const documentWidth = Math.max(unzoomedDocumentWidth, layoutWidth(), document.documentElement.scrollWidth || 0);
+                        const x = Math.max(0, Math.min(scrollX() + parseFloat(root.style.left), documentWidth - menuWidth));
+                        place(x, scrollY() + parseFloat(root.style.top), false);
+                    }
+                    pinchAnchored = true;
+                }
+                // Preserve existing document anchoring during a pinch; resize
+                // only the menu and its child controls, never the webpage.
+                scaleControlOnly();
+                floatingMenuPositionDialog(root);
+                return;
+            }
+            if (pinchAnchored) {
+                pinchAnchored = false;
+                pinchGestureArmed = false;
+                previousScrollY = scrollY();
+            }
+            const currentScrollY = scrollY();
+            // A temporary placement returns smoothly to the saved clearance on the way up.
+            if (currentScrollY < previousScrollY && previousScrollY > 0) {
+                documentY = anchorY + (documentY - anchorY) * currentScrollY / previousScrollY;
+            }
+            if (currentScrollY >= Math.max(documentY, anchorY)) documentY = anchorY;
+            previousScrollY = currentScrollY;
+            const viewport = visualBounds();
+            const x = anchorX === null ? defaultX(viewport) : anchorX;
+            // CSS position:fixed uses the layout viewport's top. Adding
+            // visualViewport.offsetTop here double-counts mobile viewport
+            // panning on desktop-width pages, leaving the handle far below
+            // the top until translation changes the page's reflow.
+            if (documentDock) {
+                place(dockX(), Math.max(documentY, pageTop()), false);
+            } else {
+                place(clampX(viewport.left + x),
+                    Math.max(documentY, currentScrollY) - currentScrollY, true);
+            }
+        };
+
+        let dragging = false;
+        let moved = false;
+        let startX = 0;
+        let startY = 0;
+        let originX = 0;
+        let originY = 0;
+        // Start inside the visual viewport without contributing to page overflow.
+        const viewport = visualBounds();
+        if (documentDock) {
+            place(dockX(), Math.max(anchorY, pageTop()), false);
+        } else {
+            place(clampX(viewport.left + (anchorX === null ? defaultX(viewport) : anchorX)),
+                Math.max(anchorY - scrollY(), 0), true);
+        }
+        window.addEventListener('scroll', position, { passive: true });
+        // Capture scroll on body/html in browsers that don't forward it to window.
+        document.addEventListener('scroll', position, { capture: true, passive: true });
+        window.addEventListener('resize', position);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', position);
+            window.visualViewport.addEventListener('scroll', position);
+        }
+        const pointer = (event) => event.touches ? event.touches[0] : event;
+        const onMove = (event) => {
+            if (!dragging) return;
+            if (event.touches && event.touches.length !== 1) {
+                dragging = false;
+                moved = false;
+                return;
+            }
+            const point = pointer(event);
+            if (!moved && Math.abs(point.clientX - startX) < 3 && Math.abs(point.clientY - startY) < 3) return;
+            moved = true;
+            event.preventDefault();
+            const x = clampX(originX + point.clientX - startX);
+            const y = Math.max(0,
+                Math.min(originY + point.clientY - startY,
+                    (window.visualViewport ? window.visualViewport.height : window.innerHeight) - 32));
+            if (documentDock) {
+                const documentX = Math.max(0, Math.min(pageLeft() + x - visualBounds().left,
+                    unzoomedDocumentWidth - menuWidth));
+                place(documentX, pageTop() + y, false);
+            } else {
+                place(x, y, true);
+            }
+        };
+        const onEnd = () => {
+            if (!dragging) return;
+            dragging = false;
+            if (moved) {
+                const next = floatingMenuSettings();
+                anchorX = parseFloat(root.style.left) - (documentDock ? pageLeft() : visualBounds().left);
+                documentY = parseFloat(root.style.top) + (documentDock ? 0 : scrollY());
+                previousScrollY = scrollY();
+                // Only a drag at page top changes the persistent top clearance.
+                if (previousScrollY === 0) anchorY = documentY;
+                next.x = anchorX;
+                next.y = anchorY;
+                floatingMenuSave(next);
+            }
+        };
+        const onStart = (event) => {
+            if (event.touches && event.touches.length !== 1) return;
+            if (zoomed() || pinchGestureArmed) return;
+            // Mouse/touch-generated mousedown should not steal keyboard focus.
+            if (event.type === 'mousedown') event.preventDefault?.();
+            const point = pointer(event);
+            dragging = true;
+            moved = false;
+            startX = point.clientX;
+            startY = point.clientY;
+            originX = parseFloat(root.style.left) - (documentDock ? pageLeft() - visualBounds().left : 0);
+            originY = parseFloat(root.style.top) - (documentDock ? pageTop() : 0);
+        };
+        toggle.addEventListener('mousedown', onStart);
+        toggle.addEventListener('touchstart', onStart);
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('touchmove', onMove);
+        document.addEventListener('mouseup', onEnd);
+        document.addEventListener('touchend', onEnd);
+        document.addEventListener('touchcancel', () => { dragging = false; moved = false; position(); });
+        toggle.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (moved) { moved = false; return; }
+            dialog.hidden = true;
+            root.setAttribute('data-floating-expanded', String(root.getAttribute('data-floating-expanded') !== 'true'));
+            floatingMenuRender(root);
+        });
+        document.addEventListener('click', (event) => {
+            if (event.composedPath && event.composedPath().includes(root)) return;
+            for (let target = event.target; target; target = target.parentNode) {
+                if (target === root) return;
+            }
+            if (root.getAttribute('data-floating-expanded') !== 'true') return;
+            floatingMenuCollapse(root);
+        }, true);
+        close.addEventListener('click', () => {
+            dialog.hidden = false;
+            floatingMenuRender(root);
+        });
+        dialog.addEventListener('click', (event) => {
+            const scope = event.target.getAttribute && event.target.getAttribute('data-floating-hide-scope');
+            if (!scope) return;
+            if (scope === 'cancel') {
+                dialog.hidden = true;
+                floatingMenuRender(root);
+                return;
+            }
+            if (scope === 'reset') {
+                const next = floatingMenuSettings();
+                delete next.x;
+                delete next.y;
+                floatingMenuSave(next);
+                anchorX = null;
+                anchorY = 70;
+                documentY = anchorY;
+                previousScrollY = scrollY();
+                // Reset just the floating position. Reloading would restart
+                // browser translation and can disturb the article's layout.
+                floatingMenuCollapse(root);
+                position();
+                return;
+            }
+            const next = floatingMenuSettings();
+            if (scope === 'domain') next.disabledDomain = true;
+            if (scope === 'path') next.disabledPaths = [...new Set([...(next.disabledPaths || []), floatingMenuFolderPath()])];
+            if (scope === 'page') next.disabledPages = [...new Set([...(next.disabledPages || []), floatingMenuPageKey()])];
+            floatingMenuSave(next);
+            window.location.reload();
+        });
+        // Translation and client-side navigation can remove an injected menu
+        // after early userscripts register their buttons. Keep those actions alive.
+        let observedHtml = document.documentElement;
+        const menuObserver = new MutationObserver((records) => {
+            const html = document.documentElement;
+            if (!html) return;
+            if (html !== observedHtml) {
+                observedHtml = html;
+                menuObserver.observe(html, { childList: true });
+            }
+            if (!style.isConnected) (document.head || html).appendChild(style);
+            if (!root.isConnected) {
+                const replacement = document.getElementById(FLOATING_MENU_ID);
+                if (replacement && replacement !== root) {
+                    Array.from(replacement.querySelectorAll('[data-floating-tool]')).forEach((button) => {
+                        const key = button.getAttribute('data-floating-tool');
+                        if (!root.querySelector(`[data-floating-tool="${key}"]`)) root.appendChild(button);
+                    });
+                    replacement.remove();
+                }
+                html.appendChild(root);
+                floatingMenuRender(root);
+            }
+            let changed = false;
+            for (const record of records) {
+                if (record.target !== root) continue;
+                for (const button of record.removedNodes) {
+                    if (button.nodeType !== 1 || !button.hasAttribute('data-floating-tool')
+                        || button.isConnected) continue;
+                    const key = button.getAttribute('data-floating-tool');
+                    if (root.querySelector(`[data-floating-tool="${key}"]`)) continue;
+                    root.appendChild(button);
+                    changed = true;
+                }
+            }
+            if (changed) floatingMenuRender(root);
+        });
+        // Observe only structural changes, not all content mutations.
+        menuObserver.observe(document, { childList: true });
+        menuObserver.observe(observedHtml, { childList: true });
+        menuObserver.observe(root, { childList: true });
+        return root;
+    }
+
+    function registerFloatingButton(key, button, available = true) {
+        if (floatingMenuDisabled()) return;
+        const root = floatingMenuRoot();
+        button.setAttribute('data-floating-tool', key);
+        button.setAttribute('data-floating-available', String(available));
+        button.addEventListener('click', () => floatingMenuCollapse(
+            button.parentNode && button.parentNode.id === FLOATING_MENU_ID ? button.parentNode : root));
+        root.appendChild(button);
+        floatingMenuRender(root);
+    }
+
+    function setFloatingButtonAvailable(button, available) {
+        if (!button.parentNode || button.parentNode.id !== FLOATING_MENU_ID) return;
+        button.setAttribute('data-floating-available', String(available));
+        floatingMenuRender(button.parentNode);
+    }
+
+    // BEGIN EDGE SCROLL CONTROLS
+    (function installEdgeScrollControls() {
+        'use strict';
+        if (window.top !== window.self || typeof window.addEventListener !== 'function') return;
+        const marker = 'tm-edge-scroll-controls-style';
+        function install() {
+            const html = document.documentElement;
+            if (!html || typeof html.setAttribute !== 'function' || !document.getElementById ||
+                document.getElementById(marker)) return;
+            const groups = [
+                ['up', '#tm-shared-floating-menu[data-floating-expanded="false"]', '#tm-reading-insights:not([data-tm-panel-open="true"])', '#tm-yt-speed-overlay:not(.tm-yt-speed-overlay--fullscreen)'],
+                ['down', '#tm-webdiag-host:not([data-open="true"]) #tm-webdiag-toggle', '#auto-open-new-articles-all-toggle', '#tm-hacker-news-comments[style*="position: fixed"]']
+            ];
+            const style = document.createElement('style');
+            style.id = marker;
+            const hidden = 'html[data-tm-edge-scroll-hidden="true"]';
+            style.textContent = groups.map(([direction, ...selectors]) => {
+                const base = selectors.join(', ');
+                const targets = selectors.map(s => hidden + ' ' + s);
+                const distance = 'var(--tm-edge-scroll-distance, 100dvh)';
+                const shift = direction === 'up' ? '0 calc(-1 * ' + distance + ')' :
+                    '0 ' + distance;
+                return base + ' { transition: translate 220ms ease, visibility 0s, color 160ms ease !important; }\n' +
+                    targets.join(', ') + ' { translate: ' + shift + ' !important; visibility: hidden !important; transition: translate 220ms ease, visibility 0s 220ms !important; pointer-events: none !important; }\n' +
+                    targets.map(s => s + ' *').join(', ') + ' { pointer-events: none !important; }';
+            }).join('\n') + '\n@media (prefers-reduced-motion: reduce) { ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [s, hidden + ' ' + s]).join(', ') +
+                ' { transition: none !important; } }' + ' ' +
+                groups.flatMap(g => g.slice(1)).flatMap(s => [
+                    'html.tm-fullscreen-game-view-active ' + s,
+                    'html:has(#tm-webdiag-host[data-open="true"]) ' + s
+                ]).join(', ') + ' { transition: none !important; }';
+            html.appendChild(style);
+            const viewport = window.visualViewport;
+            // A zoomed reader can pan vertically without moving the layout
+            // scroller. Track that motion for visibility only; docking is
+            // still handled independently in layout viewport coordinates.
+            const rootY = () => Math.max(0, window.scrollY || 0,
+                document.scrollingElement?.scrollTop || 0, viewport?.pageTop || 0);
+            const scale = () => viewport?.scale || 1;
+            let lastY = rootY(), direction = 0, travel = 0, isHidden = false;
+            let lastScale = scale(), touchingMultiple = false, activeScroller = null;
+            const nested = new WeakMap();
+            const rootTarget = t => !t || t === window || t === viewport || t === document || t === html ||
+                t === document.body || t === document.scrollingElement;
+            const mainScroller = t => t && !rootTarget(t) &&
+                t.clientHeight >= (window.innerHeight || html.clientHeight || 1) * .65 &&
+                t.scrollHeight > t.clientHeight + 8 &&
+                !t.closest?.('#tm-shared-floating-menu, #tm-webdiag-host, #tm-reading-insights');
+            const setHidden = value => {
+                if (value === isHidden) return;
+                isHidden = value;
+                if (value && document.querySelectorAll) {
+                    for (const [edge, ...selectors] of groups) {
+                        for (const el of document.querySelectorAll(selectors.join(', '))) {
+                            const rect = el.getBoundingClientRect?.();
+                            if (!rect) continue;
+                            const height = Math.max(window.innerHeight || 0, html.clientHeight || 0);
+                            const distance = Math.max(12, edge === 'up' ? rect.bottom + 12 : height - rect.top + 12);
+                            el.style?.setProperty('--tm-edge-scroll-distance', distance + 'px');
+                        }
+                    }
+                }
+                html.setAttribute('data-tm-edge-scroll-hidden', String(value));
+            };
+            const resetMotion = () => {
+                lastY = rootY();
+                lastScale = scale();
+                activeScroller = null;
+                direction = travel = 0;
+            };
+            const scroll = event => {
+                const target = event?.target;
+                let y, previous;
+                if (rootTarget(target)) { y = rootY(); previous = lastY; lastY = y; }
+                else if (mainScroller(target)) {
+                    y = Math.max(0, target.scrollTop || 0);
+                    previous = nested.get(target);
+                    nested.set(target, y);
+                    if (previous === undefined) return;
+                } else return;
+                // Ignore the pinch itself and the final scale change. A
+                // one-finger scroll must work again at the resulting zoom.
+                if (touchingMultiple || Math.abs(scale() - lastScale) > 0.001) {
+                    resetMotion();
+                    return;
+                }
+                if (y <= 1) { direction = travel = 0; setHidden(false); return; }
+                const delta = (y - previous) * scale();
+                if (!delta) return;
+                const scroller = rootTarget(target) ? document : target;
+                const sign = Math.sign(delta);
+                if (activeScroller !== scroller || direction !== sign) {
+                    activeScroller = scroller;
+                    direction = sign;
+                    travel = 0;
+                }
+                travel += Math.abs(delta);
+                // A short intentional reversal should reveal the controls
+                // without needing to scroll back to the top of the article.
+                if (travel >= (sign > 0 ? 12 : 6)) { setHidden(sign > 0); travel = 0; }
+            };
+            function seedScroller(event) {
+                for (let t = event.target; t && !rootTarget(t); t = t.parentElement) {
+                    if (mainScroller(t)) { nested.set(t, Math.max(0, t.scrollTop || 0)); break; }
+                }
+            }
+            document.addEventListener('scroll', scroll, { capture: true, passive: true });
+            window.addEventListener('scroll', scroll, { passive: true });
+            viewport?.addEventListener?.('scroll', scroll, { passive: true });
+            document.addEventListener('wheel', seedScroller, { capture: true, passive: true });
+            document.addEventListener('touchstart', event => {
+                seedScroller(event);
+                if (event.touches?.length >= 2) {
+                    touchingMultiple = true; resetMotion();
+                }
+            }, { capture: true, passive: true });
+            const endTouch = event => {
+                if (touchingMultiple && (!event.touches || event.touches.length < 2)) {
+                    touchingMultiple = false; resetMotion();
+                }
+            };
+            document.addEventListener('touchend', endTouch, { capture: true, passive: true });
+            document.addEventListener('touchcancel', endTouch, { capture: true, passive: true });
+            window.addEventListener('pageshow', () => { resetMotion(); setHidden(false); });
+        }
+        if (document.documentElement) install();
+        else document.addEventListener('DOMContentLoaded', install, { once: true });
+    })();
+    // END EDGE SCROLL CONTROLS
+    // END SHARED FLOATING MENU
+    if (floatingMenuDisabled()) return;
 
     const own = 'data-tm-image-ocr';
     const states = new Map();
-    const visible = new Set();
-    let worker, idleTimer, queue = Promise.resolve(), pending = 0, frame = 0;
-    let batching = false;
-    const style = document.createElement('style');
+    let worker, idleTimer, queue = Promise.resolve(), pending = 0, batching = false;
+    let menuAvailable=false;
+    const style=document.createElement('style');
     style.textContent = [
-        'button[' + own + ']{all:initial!important;position:fixed!important;z-index:2147483000!important;',
-        'box-sizing:border-box!important;display:block!important;padding:2px!important;width:26px!important;height:26px!important;',
-        'font:15px/22px system-ui,sans-serif!important;text-align:center!important;cursor:pointer!important;',
-        'color:#888!important;background:rgba(140,140,140,.18)!important;border-radius:5px!important;opacity:.85!important;',
-        'touch-action:manipulation!important;user-select:none!important;}',
-        'button[' + own + ']:hover,button[' + own + ']:focus-visible{opacity:1!important;}',
-        'button[' + own + '][hidden],div[' + own + '][hidden]{display:none!important;}',
-        'div[' + own + '="panel"]{display:block!important;box-sizing:border-box!important;max-width:100%!important;',
-        'margin:5px 0 10px!important;padding:6px 8px!important;border-inline-start:2px solid rgba(128,128,128,.4)!important;',
-        'font:inherit!important;line-height:1.45!important;white-space:normal!important;overflow-wrap:anywhere!important;}',
-        'div[' + own + '="row"]{display:flex!important;align-items:flex-start!important;gap:6px!important;',
-        'flex-wrap:wrap!important;margin:0 0 .4em!important;max-width:100%!important;}',
-        'span[' + own + '="text"]{display:block!important;white-space:pre-line!important;min-width:0!important;overflow-wrap:anywhere!important;}'
+        'div['+own+'="controls"]{display:flex!important;justify-content:flex-end!important;align-items:center!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:0!important;padding:0!important;clear:both!important;}',
+        'button['+own+'="button"]{appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
+        '['+own+'][hidden]{display:none!important;}',
+        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:4px 0 10px!important;padding:6px 8px!important;border-inline-start:2px solid rgba(128,128,128,.4)!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
+        'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
+        'div['+own+'="column"]{min-width:0!important;}',
+        'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
     ].join('');
     document.head.append(style);
-
-    const sourceOf = image => image.currentSrc || image.src;
-    function eligible(image, rect = image.getBoundingClientRect()) {
-        return image.isConnected && image.complete && image.naturalWidth >= 160
-            && image.naturalHeight >= 80 && rect.width >= 120 && rect.height >= 60
-            && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"],[data-tm-image-ocr]');
+    const sourceOf=image=>image.currentSrc||image.src;
+    function eligible(image) {
+        return image.isConnected && image.complete && image.naturalWidth>=160 && image.naturalHeight>=80
+            && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]');
     }
-
-    function makeButton(text, title, click) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.setAttribute(own, 'button');
-        button.setAttribute('translate', 'no');
-        button.textContent = text;
-        button.title = title;
-        button.setAttribute('aria-label', title);
-        button.hidden = true;
-        button.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            click();
-        });
-        document.body.append(button);
+    function makeButton(text,title,click) {
+        const button=document.createElement('button');
+        button.type='button';button.setAttribute('translate','no');
+        button.textContent=text;button.title=title;button.setAttribute('aria-label',title);
+        button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();click();});
         return button;
     }
-    const all = makeButton('圖譯∞', 'Recognize text in all loaded images', () => void toggleAll());
-    all.id = 'tm-image-ocr-all';
-    all.style.setProperty('width', '52px', 'important');
-
-    function stateFor(image) {
-        let state = states.get(image);
-        if (!state) {
-            state = { image, src: '', open: false, busy: false, panel: null, result: null, button: null };
-            states.set(image, state);
-        }
-        const src = sourceOf(image);
-        if (state.src !== src) {
-            state.src = src;
-            state.result = null;
-            state.open = false;
-            state.panel?.remove();
-            state.panel = null;
+    const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
+    all.id='tm-image-ocr-all';
+    registerFloatingButton('image-ocr',all,false);
+    function refreshMenu() {
+        const available=[...states.values()].some(s=>eligible(s.image) && (!s.screened || !s.controls?.hidden));
+        if(available!==menuAvailable){menuAvailable=available;setFloatingButtonAvailable(all,available);}
+        all.setAttribute('aria-pressed',String([...states.values()].some(s=>s.open)));
+    }
+    function stateFor(image){
+        let state=states.get(image);
+        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:false};states.set(image,state);}
+        const src=sourceOf(image);
+        if(state.src!==src){
+            state.src=src;state.result=null;state.open=false;state.screened=false;
+            state.panel?.remove();state.panel=null;
         }
         return state;
     }
-    function label(state, value) {
-        if (state.button) state.button.textContent = value;
+    function label(state,value){if(state.button)state.button.textContent=value;}
+    function anchor(image){
+        let node=image.closest('picture')||image;
+        node=node.closest('a')||node;
+        return node.closest('figure,p')||node;
     }
-    function position(button, x, y) {
-        button.style.setProperty('left', Math.round(x) + 'px', 'important');
-        button.style.setProperty('top', Math.round(y) + 'px', 'important');
-        button.hidden = false;
+    function likelyPhoto(image){
+        try {
+            const canvas=document.createElement('canvas');
+            canvas.width=160;canvas.height=Math.max(24,Math.min(160,Math.round(160*image.naturalHeight/image.naturalWidth)));
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            ctx.drawImage(image,0,0,canvas.width,canvas.height);
+            return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+        }catch(_){return false;}
     }
-
-    function schedule() {
-        if (!frame) frame = requestAnimationFrame(update);
-    }
-    function update() {
-        frame = 0;
-        const viewport = window.visualViewport;
-        const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
-        const right = left + (viewport?.width || document.documentElement.clientWidth);
-        const bottom = top + (viewport?.height || window.innerHeight);
-        let first = null;
-        for (const image of visible) {
-            const rect = image.getBoundingClientRect();
-            const state = stateFor(image);
-            const point = eligible(image, rect) && !document.fullscreenElement
-                ? buttonPosition(rect, { left, top, right, bottom }) : null;
-            if (!point) {
-                if (state.button) state.button.hidden = true;
-                continue;
-            }
-            if (!state.button) state.button = makeButton('譯', 'Recognize image text', () => void toggle(state));
-            label(state, state.busy ? '…' : '譯');
-            const { x, y } = point;
-            position(state.button, x, y);
-            state.button.setAttribute('aria-expanded', String(state.open));
-            if (x - 54 >= left && rect.bottom + 2 < bottom && (!first || y < first.y)) {
-                first = { x, y, below: rect.bottom + 2 };
-            }
+    function prepare(image) {
+        if(!eligible(image))return;
+        const state=stateFor(image);
+        if(!state.controls?.isConnected){
+            const controls=document.createElement('div');controls.setAttribute(own,'controls');
+            const button=makeButton('譯','Recognize image text',()=>void toggle(state));
+            button.setAttribute(own,'button');controls.append(button);
+            // A normal-flow sibling of the image/caption follows the browser's
+            // scrolling, layout and zoom automatically. No coordinates or scroll handlers.
+            anchor(image).after(controls);state.controls=controls;state.button=button;
         }
-        if (first) {
-            const x = first.x - 54;
-            const y = first.below;
-            position(all, x, y);
-        } else all.hidden = true;
+        if(!state.screened){state.controls.hidden=likelyPhoto(image);state.screened=true;}
+        refreshMenu();
     }
-
-    const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-            if (entry.isIntersecting) visible.add(entry.target);
+    const observer=new IntersectionObserver(entries=>{
+        for(const e of entries)if(e.isIntersecting){prepare(e.target);observer.unobserve(e.target);}
+    },{rootMargin:'200px'});
+    function observe(image){
+        if(states.has(image))return;
+        stateFor(image);observer.observe(image);
+        if(!menuAvailable && eligible(image))refreshMenu();
+    }
+    function remove(image){
+        const state=states.get(image);if(!state)return;
+        observer.unobserve(image);state.controls?.remove();state.panel?.remove();states.delete(image);
+        refreshMenu();
+    }
+    function imagesIn(node,callback){
+        if(node.nodeType!==1||node.closest('['+own+']'))return;
+        if(node.tagName==='IMG')callback(node);else node.querySelectorAll('img').forEach(callback);
+    }
+    for(const image of document.images)observe(image);
+    new MutationObserver(records=>{
+        for(const record of records){
+            for(const node of record.addedNodes)imagesIn(node,observe);
+            for(const node of record.removedNodes)imagesIn(node,image=>{if(!image.isConnected)remove(image);});
+        }
+    }).observe(document.body,{childList:true,subtree:true});
+    document.addEventListener('load',event=>{
+        if(event.target.tagName==='IMG'&&event.target.isConnected){const state=stateFor(event.target);
+            if(state.controls?.isConnected)prepare(event.target);else {observer.observe(event.target);refreshMenu();}}
+    },true);
+    function panelFor(state){
+        if(state.panel?.isConnected)return state.panel;
+        const panel=document.createElement('div');panel.setAttribute(own,'panel');
+        panel.setAttribute('translate','yes');panel.lang='en';panel.hidden=true;
+        state.controls.after(panel);state.panel=panel;return panel;
+    }
+    function render(state){
+        if(!state.image.isConnected||!state.result||!state.controls?.isConnected)return;
+        const panel=panelFor(state);
+        if(!panel.childNodes.length){
+            const {columns,error}=state.result;
+            if(error)panel.textContent=error;
             else {
-                visible.delete(entry.target);
-                const state = states.get(entry.target);
-                if (state?.button) state.button.hidden = true;
-            }
-        }
-        schedule();
-    });
-    function observe(image) {
-        if (states.has(image)) return false;
-        stateFor(image);
-        observer.observe(image);
-        return true;
-    }
-    function remove(image) {
-        const state = states.get(image);
-        if (!state) return false;
-        observer.unobserve(image);
-        visible.delete(image);
-        state.button?.remove();
-        state.panel?.remove();
-        states.delete(image);
-        return true;
-    }
-    function imagesIn(node, callback) {
-        if (node.nodeType !== 1 || node.hasAttribute(own)) return false;
-        if (node.tagName === 'IMG') return Boolean(callback(node));
-        let changed = false;
-        node.querySelectorAll('img').forEach(image => { if (callback(image)) changed = true; });
-        return changed;
-    }
-    for (const image of document.images) observe(image);
-    new MutationObserver(records => {
-        let changed = false;
-        for (const record of records) {
-            for (const node of record.addedNodes) {
-                if (node.nodeType !== 1 || node.closest('[' + own + ']')) continue;
-                if (imagesIn(node, observe)) changed = true;
-            }
-            for (const node of record.removedNodes) {
-                if (node.nodeType !== 1 || node.hasAttribute(own)) continue;
-                if (imagesIn(node, image => !image.isConnected && remove(image))) changed = true;
-            }
-        }
-        if (changed) schedule();
-    }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener('load', event => {
-        if (event.target.tagName === 'IMG') { observe(event.target); schedule(); }
-    }, true);
-    window.addEventListener('scroll', schedule, { passive: true, capture: true });
-    window.addEventListener('resize', schedule, { passive: true });
-    document.addEventListener('fullscreenchange', schedule);
-    window.visualViewport?.addEventListener('resize', schedule, { passive: true });
-    window.visualViewport?.addEventListener('scroll', schedule, { passive: true });
-
-    function anchor(image) {
-        // Never insert controls or OCR output inside an image link or picture.
-        let node = image.closest('picture') || image;
-        node = node.closest('a') || node;
-        return node.closest('p,figure') || node;
-    }
-    function panelFor(state) {
-        if (state.panel?.isConnected) return state.panel;
-        const panel = document.createElement('div');
-        panel.setAttribute(own, 'panel');
-        panel.setAttribute('translate', 'yes');
-        panel.lang = 'en';
-        panel.hidden = true;
-        anchor(state.image).after(panel);
-        state.panel = panel;
-        return panel;
-    }
-    function render(state) {
-        if (!state.image.isConnected || !state.result) return;
-        const panel = panelFor(state);
-        // Keep the same DOM on repeat expansion so browser-translated text survives.
-        if (!panel.childNodes.length) {
-            const { rows, width, error } = state.result;
-            if (error) panel.textContent = error;
-            else for (const items of rows) {
-                const row = document.createElement('div');
-                row.setAttribute(own, 'row');
-                for (const item of items) {
-                    const span = document.createElement('span');
-                    span.setAttribute(own, 'text');
-                    span.textContent = item.text;
-                    if (items.length > 1) span.style.flex = '1 1 ' + Math.max(24, Math.min(70, item.w / width * 100)) + '%';
-                    else if (item.x / width > .08) span.style.marginInlineStart = Math.min(35, item.x / width * 100) + '%';
-                    row.append(span);
+                const grid=document.createElement('div');grid.setAttribute(own,'columns');
+                for(const group of columns){
+                    const column=document.createElement('div');column.setAttribute(own,'column');
+                    if(group.heading){const title=document.createElement('strong');title.textContent=group.heading;column.append(title);}
+                    for(const text of group.paragraphs){
+                        const para=document.createElement('div');para.setAttribute(own,'paragraph');
+                        para.textContent=text;column.append(para);
+                    }
+                    grid.append(column);
                 }
-                panel.append(row);
+                if(columns.some(c=>c.heading||c.paragraphs.length))panel.append(grid);
+                else panel.textContent='No readable English text found.';
             }
-            if (!panel.childNodes.length) panel.textContent = 'No readable English text found.';
         }
-        panel.hidden = !state.open;
-        schedule();
+        panel.hidden=!state.open;
     }
 
     function draw(image, width, height) {
@@ -384,7 +1016,7 @@
                 const { canvas, width, height } = await pixels(state.image, src);
                 const engine = await getWorker();
                 const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
-                if (sourceOf(state.image) === src) state.result = { rows: layoutRows(data, width, height), width };
+                if (sourceOf(state.image) === src) state.result = { columns: readingColumns(data, width) };
             } catch (error) {
                 release();
                 if (sourceOf(state.image) === src) state.result = { error: 'OCR failed: ' + (error?.message || String(error)) };
@@ -395,7 +1027,7 @@
             pending--;
             label(state, '譯');
             if (!pending) idleTimer = setTimeout(release, IDLE_MS);
-            schedule();
+            refreshMenu();
         });
         return state.job;
     }
@@ -403,9 +1035,11 @@
     function setOpen(state, open) {
         stateFor(state.image);
         state.open = open;
+        state.button?.setAttribute('aria-expanded',String(open));
+        refreshMenu();
         if (!open) {
             if (state.panel) state.panel.hidden = true;
-            schedule();
+            refreshMenu();
             return Promise.resolve();
         }
         if (state.result?.error) {
@@ -422,7 +1056,7 @@
             for (const state of states.values()) if (state.open) setOpen(state, false);
             return;
         }
-        const selected = Array.from(document.images).filter(image => eligible(image)).map(stateFor);
+        const selected = Array.from(document.images).filter(eligible).map(image=>{prepare(image);return stateFor(image);}).filter(state=>state.controls&&!state.controls.hidden);
         if (!selected.length) return;
         if (selected.every(state => state.open)) {
             selected.forEach(state => setOpen(state, false));
@@ -431,8 +1065,8 @@
         batching = true;
         all.textContent = '…';
         try { await Promise.all(selected.map(state => setOpen(state, true))); }
-        finally { batching = false; all.textContent = '圖譯∞'; schedule(); }
+        finally { batching = false; all.textContent = '圖譯'; refreshMenu(); }
     }
-    GM_registerMenuCommand('圖片 OCR：辨識／收合全頁已載入圖片', () => void toggleAll());
-    schedule();
+
+    refreshMenu();
 })();

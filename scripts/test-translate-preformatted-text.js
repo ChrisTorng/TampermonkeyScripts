@@ -445,7 +445,7 @@ describe('Translate Preformatted Text', () => {
 
         const button = harness.document.querySelector('#tm-translate-all-pre');
         assert(button);
-        assert.equal(button.textContent, '譯∞');
+        assert.equal(button.textContent, '譯');
         assert.equal(button.getAttribute('data-floating-available'), 'false');
         button.click();
         assert.equal(harness.window.openCalls.length, 0);
@@ -917,7 +917,7 @@ describe('Translate Preformatted Text', () => {
         assert.equal(allButton.getAttribute('data-floating-available'), 'true');
         harness.document.querySelector('[data-floating-toggle]').click();
         assert.equal(allButton.hidden, false);
-        assert.equal(allButton.textContent, '譯∞');
+        assert.equal(allButton.textContent, '譯');
         allButton.click();
 
         assert.equal(harness.document.querySelectorAll('pre').length, 0);

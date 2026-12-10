@@ -1,40 +1,50 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { layoutRows, scaledSize, buttonPosition } = require('../src/ImageTextOCR.user.js');
-
-test('diagram labels on one horizontal row retain left-to-right order', () => {
-    const para = (text, x, y) => ({ text, bbox: { x0: x, y0: y, x1: x+40, y1: y+20 } });
-    const rows = layoutRows({ blocks: [{ paragraphs: [
-        para('Right', 130, 12), para('Left', 10, 10), para('Below', 40, 70)
-    ] }] }, 200, 100);
-    assert.deepEqual(rows.map(row => row.map(item => item.text)), [['Left','Right'], ['Below']]);
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {readingColumns,scaledSize,photoLike}=require('../src/ImageTextOCR.user.js');
+test('slide with two columns reconstructs paragraphs, not alternating rows',()=>{
+    const a=(text,x,y,w=120)=>({text,bbox:{x0:x,y0:y,x1:x+w,y1:y+14}});
+    const lines=[
+      a('Three theses about mathematics',20,10,230),a('Three bets for the future',310,10,210),
+      a('1. We have been wrong about math for',20,40,250),a('1. There is no reserved domain for',310,40,250),
+      a('2,300 years.',42,55),a('humans, except being human.',332,55,190),
+      a('2. Mathematics is core cognitive',20,85,240),a('2. It is not just the old prestige',310,85,230),
+      a('infrastructure for the human',42,100,205),a('economy — the old myths about',332,100,200),
+      a('species.',42,115,55),a('human cognition are collapsing too.',332,115,245),
+      a('3. The mathematical prestige economy',20,145,250),a('3. The market demand for meaning',310,145,240),
+      a('was dysfunctional long before AI',42,160,220),a('and understanding will go up.',332,160,205),
+      a('came to disrupt it.',42,175,145)
+    ];
+    const cols=readingColumns({blocks:[{paragraphs:[{lines}]}]},600);
+    assert.equal(cols.length,2);
+    assert.equal(cols[0].heading,'Three theses about mathematics');
+    assert.equal(cols[1].heading,'Three bets for the future');
+    assert.deepEqual(cols[0].paragraphs,['1. We have been wrong about math for 2,300 years.','2. Mathematics is core cognitive infrastructure for the human species.','3. The mathematical prestige economy was dysfunctional long before AI came to disrupt it.']);
+    assert.equal(cols[1].paragraphs[1],'2. It is not just the old prestige economy — the old myths about human cognition are collapsing too.');
+});
+test('fallback joins visual lines into sentences',()=>{
+    assert.deepEqual(readingColumns({text:'First line\nSecond line\n\nNext paragraph'},300)[0].paragraphs,['First line Second line','Next paragraph']);
+});
+test('image bounds preserve aspect ratio',()=>assert.deepEqual(scaledSize(10000,5000),[3200,1600]));
+test('flat slides are not rejected; smooth nonflat photo-like gradients may be',()=>{
+    const w=80,h=80,rgba=new Uint8ClampedArray(w*h*4);
+    rgba.fill(255);assert.equal(photoLike(rgba,w,h),false);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=Math.abs((x*7+y*3)%440-220);}
+    // The classifier is deliberately conservative, not an OCR substitute.
+    assert.equal(photoLike(rgba,w,h),true);
 });
 
-test('fallback preserves paragraphs and line breaks', () => {
-    const rows = layoutRows({text: 'First line\nSecond line\n\nNext paragraph'}, 300, 200);
-    assert.deepEqual(rows.map(row => row[0].text), ['First line\nSecond line','Next paragraph']);
-});
-
-test('bounded pixel count and aspect ratio', () => {
-    assert.deepEqual(scaledSize(640, 480), [640, 480]);
-    const [w,h] = scaledSize(10000, 5000);
-    assert.equal(w, 3200);
-    assert.equal(h, 1600);
-    assert.ok(w*h <= 8000000);
-});
-
-
-test('reported Substack slide extends eight pixels beyond the mobile viewport', () => {
-    const viewport = { left: 0, top: 0, right: 288.205, bottom: 438.979 };
-    const rect = { left: 15.999, right: 295.998, top: 262.416, bottom: 419.915 };
-    const point = buttonPosition(rect, viewport);
-    assert.ok(point);
-    assert.ok(point.x + 26 <= viewport.right);
-    assert.ok(point.y > rect.bottom && point.y < viewport.bottom);
-});
-test('image button uses gutter when available and otherwise remains below image', () => {
-    const viewport = { left: 0, top: 0, right: 400, bottom: 600 };
-    assert.deepEqual(buttonPosition({left: 10, right: 340, top: 100, bottom: 300}, viewport), {x:342,y:274});
-    assert.deepEqual(buttonPosition({left: 10, right: 405, top: 100, bottom: 300}, viewport), {x:374,y:302});
-    assert.equal(buttonPosition({left: 10, right: 405, top: 500, bottom: 700}, viewport), null);
+test('CSS controls stay with their image on scroll, with one menu action', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
+}, ()=>{
+    const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+    const {pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-ocr-browser-'));
+    try{
+        const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
+        const fixture=path.join(dir,'fixture.html');
+        fs.writeFileSync(fixture,"<!doctype html><meta charset=\"utf-8\"><style>body{margin:8px}figure{margin:0}img{display:block;width:100%;max-width:360px;height:auto}</style>\n<body><div style=\"height:180px\"></div><figure><img id=\"slide\"><figcaption>Slide 6</figcaption></figure><div style=\"height:1600px\"></div><output id=\"result\"></output><script>\n(async()=>{\nconst out=document.querySelector('#result');\ntry{\nconst slide=document.querySelector('#slide'),c=document.createElement('canvas');\nc.width=600;c.height=300;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,300);\nctx.fillStyle='black';ctx.font='30px sans-serif';ctx.fillText('Example text',30,50);\nslide.src=c.toDataURL();await slide.decode();\nwindow.IntersectionObserver=class{constructor(fn){this.fn=fn}observe(t){queueMicrotask(()=>this.fn([{target:t,isIntersecting:true}]))}unobserve(){}};\nconst sc=document.createElement('script');sc.textContent=__SOURCE__;document.body.append(sc);\nawait Promise.resolve();await Promise.resolve();\nconst controls=document.querySelector('[data-tm-image-ocr=\"controls\"]');\nconst check=(v,msg)=>{if(!v)throw Error(msg)};\ncheck(controls && controls.previousElementSibling===slide.closest('figure'),'control is not a figure sibling');\ncheck(document.querySelectorAll('#tm-image-ocr-all').length===1,'missing or duplicate menu action');\ncheck(document.querySelector('#tm-image-ocr-all').parentElement.id==='tm-shared-floating-menu','global control outside menu');\ncheck(getComputedStyle(controls).position==='static','control is not in document flow');\nconst a=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\nwindow.scrollTo(0,150);\nconst b=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\ncheck(Math.abs(a-b)<1,'control drifted relative to image');\ncheck(controls.querySelector('button').textContent==='譯','wrong label');\nout.textContent='PASS';\n}catch(e){out.textContent=e.message;}\n})();\n</script>".replace('__SOURCE__',()=>JSON.stringify(source)));
+        const result=spawnSync(process.env.CONTROL_BROWSER_BIN,['--headless=new','--disable-gpu','--no-sandbox','--no-first-run','--user-data-dir='+path.join(dir,'profile'),'--window-size=400,800','--virtual-time-budget=3000','--dump-dom',pathToFileURL(fixture).href],{encoding:'utf8',timeout:30000});
+        assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stdout.match(/<output id="result">(.*?)<\/output>/)?.[1],'PASS');
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
