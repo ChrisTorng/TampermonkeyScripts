@@ -35,6 +35,7 @@ This repository hosts various Tampermonkey user scripts. Follow these rules to k
   - Use a short reason when coverage is limited, blocked, mocked, or intentionally not direct.
 
 ## 6. Shared floating controls
+- **CSS-first positioning is mandatory.** For controls attached to an image, paragraph, code block, or other content, insert a semantic sibling or use a suitable existing containing block and CSS normal flow, flex/grid, or relative/absolute positioning. Never use JavaScript scroll/resize handlers, animation frames, or repeated geometry reads and style writes to chase an anchor during scrolling. Do not reparent original content unless necessary and verified. Prefer a small in-flow control row over a jittering overlay when outside positioning needs space. Explicitly document any exceptional viewport/drag interaction that cannot be expressed with CSS; do not add exceptions for ordinary content anchors.
 - Keep the `≡` menu, its actions, dragging, active-state feedback, and page-CSS isolation consistent across floating-control scripts. Follow [FloatingMenu.md](FloatingMenu.md).
 - Edit `src/FloatingMenu.js` as the canonical shared implementation, then run `node scripts/sync-floating-menu.js` to copy it into every participating `.user.js`. Review and test all consumers after any shared change.
 - Register each action with a stable key in `FLOATING_MENU_ORDER`; do not depend on userscript startup order. Only the menu handle stores position. A missing or unavailable action must not leave an empty menu visible.

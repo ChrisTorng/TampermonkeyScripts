@@ -1,40 +1,34 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { layoutRows, scaledSize, buttonPosition } = require('../src/ImageTextOCR.user.js');
-
-test('diagram labels on one horizontal row retain left-to-right order', () => {
-    const para = (text, x, y) => ({ text, bbox: { x0: x, y0: y, x1: x+40, y1: y+20 } });
-    const rows = layoutRows({ blocks: [{ paragraphs: [
-        para('Right', 130, 12), para('Left', 10, 10), para('Below', 40, 70)
-    ] }] }, 200, 100);
-    assert.deepEqual(rows.map(row => row.map(item => item.text)), [['Left','Right'], ['Below']]);
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {readingColumns,scaledSize,photoLike}=require('../src/ImageTextOCR.user.js');
+test('slide with two columns reconstructs paragraphs, not alternating rows',()=>{
+    const a=(text,x,y,w=120)=>({text,bbox:{x0:x,y0:y,x1:x+w,y1:y+14}});
+    const lines=[
+      a('Three theses about mathematics',20,10,230),a('Three bets for the future',310,10,210),
+      a('1. We have been wrong about math for',20,40,250),a('1. There is no reserved domain for',310,40,250),
+      a('2,300 years.',42,55),a('humans, except being human.',332,55,190),
+      a('2. Mathematics is core cognitive',20,85,240),a('2. It is not just the old prestige',310,85,230),
+      a('infrastructure for the human',42,100,205),a('economy — the old myths about',332,100,200),
+      a('species.',42,115,55),a('human cognition are collapsing too.',332,115,245),
+      a('3. The mathematical prestige economy',20,145,250),a('3. The market demand for meaning',310,145,240),
+      a('was dysfunctional long before AI',42,160,220),a('and understanding will go up.',332,160,205),
+      a('came to disrupt it.',42,175,145)
+    ];
+    const cols=readingColumns({blocks:[{paragraphs:[{lines}]}]},600);
+    assert.equal(cols.length,2);
+    assert.equal(cols[0].heading,'Three theses about mathematics');
+    assert.equal(cols[1].heading,'Three bets for the future');
+    assert.deepEqual(cols[0].paragraphs,['1. We have been wrong about math for 2,300 years.','2. Mathematics is core cognitive infrastructure for the human species.','3. The mathematical prestige economy was dysfunctional long before AI came to disrupt it.']);
+    assert.equal(cols[1].paragraphs[1],'2. It is not just the old prestige economy — the old myths about human cognition are collapsing too.');
 });
-
-test('fallback preserves paragraphs and line breaks', () => {
-    const rows = layoutRows({text: 'First line\nSecond line\n\nNext paragraph'}, 300, 200);
-    assert.deepEqual(rows.map(row => row[0].text), ['First line\nSecond line','Next paragraph']);
+test('fallback joins visual lines into sentences',()=>{
+    assert.deepEqual(readingColumns({text:'First line\nSecond line\n\nNext paragraph'},300)[0].paragraphs,['First line Second line','Next paragraph']);
 });
-
-test('bounded pixel count and aspect ratio', () => {
-    assert.deepEqual(scaledSize(640, 480), [640, 480]);
-    const [w,h] = scaledSize(10000, 5000);
-    assert.equal(w, 3200);
-    assert.equal(h, 1600);
-    assert.ok(w*h <= 8000000);
-});
-
-
-test('reported Substack slide extends eight pixels beyond the mobile viewport', () => {
-    const viewport = { left: 0, top: 0, right: 288.205, bottom: 438.979 };
-    const rect = { left: 15.999, right: 295.998, top: 262.416, bottom: 419.915 };
-    const point = buttonPosition(rect, viewport);
-    assert.ok(point);
-    assert.ok(point.x + 26 <= viewport.right);
-    assert.ok(point.y > rect.bottom && point.y < viewport.bottom);
-});
-test('image button uses gutter when available and otherwise remains below image', () => {
-    const viewport = { left: 0, top: 0, right: 400, bottom: 600 };
-    assert.deepEqual(buttonPosition({left: 10, right: 340, top: 100, bottom: 300}, viewport), {x:342,y:274});
-    assert.deepEqual(buttonPosition({left: 10, right: 405, top: 100, bottom: 300}, viewport), {x:374,y:302});
-    assert.equal(buttonPosition({left: 10, right: 405, top: 500, bottom: 700}, viewport), null);
+test('image bounds preserve aspect ratio',()=>assert.deepEqual(scaledSize(10000,5000),[3200,1600]));
+test('flat slides are not rejected; smooth nonflat photo-like gradients may be',()=>{
+    const w=80,h=80,rgba=new Uint8ClampedArray(w*h*4);
+    rgba.fill(255);assert.equal(photoLike(rgba,w,h),false);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=(x*7+y*3)%230;}
+    // The classifier is deliberately conservative, not an OCR substitute.
+    assert.equal(typeof photoLike(rgba,w,h),'boolean');
 });

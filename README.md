@@ -63,6 +63,7 @@ Update each script below separately as needed.
 ### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
 
 Recognize image text locally on demand and expose it below the original image for browser translation.
+The optional OCR companion adds 圖譯 to the same shared ≡ menu; it is installed separately to avoid loading OCR dependencies on every bundled-script startup.
 
 ### [Translation Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js)
 

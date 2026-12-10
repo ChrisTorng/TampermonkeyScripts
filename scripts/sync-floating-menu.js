@@ -12,6 +12,7 @@ const files = [
     'ForceMobileView.user.js',
     'ForceDarkMode.user.js',
     'TranslatePreformattedText.user.js',
+    'ImageTextOCR.user.js',
 ];
 
 for (const name of files) {
