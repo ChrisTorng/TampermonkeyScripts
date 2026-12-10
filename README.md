@@ -17,7 +17,7 @@ https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/Shared
 如果 URL 匯入也失敗，可從該 URL 下載完整 `.user.js` 檔，使用 Utilities 的 **Import from file**。不要使用 GitHub HTML 程式碼檢視頁或 `script_installation.php` 作為匯入來源。這是瀏覽器擴充功能的安裝操作，網頁 JavaScript 無法代替使用者核准。Tampermonkey 官方已記錄中介安裝頁異常（[Issue #2863](https://github.com/Tampermonkey/tampermonkey/issues/2863)）與 Utilities 匯入 URL 的替代方式（[Issue #2675](https://github.com/Tampermonkey/tampermonkey/issues/2675)）。
 
 
-Install **one** script to get all five floating-menu functions: archive shortcut, archive redirect, mobile readability, dark mode, and formatted-text translation. The bundled script is built from the same five standalone sources, preserving each script's matching/exclusion rules. **Disable** the five separate scripts in Tampermonkey before enabling the bundle to avoid duplicate controls and side effects; do not uninstall them, so existing script-specific settings remain available if you switch back. Shared per-site menu settings are still stored in site localStorage.
+Install **one** script to get all six floating-menu functions: archive shortcut, archive redirect, mobile readability, dark mode, formatted-text translation, and image OCR. The bundled script is built from the same six standalone sources, preserving each script's matching/exclusion rules. **Disable** the six separate scripts (including Image Text OCR) in Tampermonkey before enabling the bundle to avoid duplicate controls and side effects; do not uninstall them, so existing script-specific settings remain available if you switch back. Shared per-site menu settings are still stored in site localStorage.
 
 On each top-level page load, the bundle checks the small [official main version metadata](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js), never an unmerged PR. If a newer version exists, the ≡ handle is outlined and exposes ↥ inside its expanded menu. Tap ↥ to open the direct one-script update link in Edge. After upgrading, reload the content page; a short status label displays the installed version on first load of a new version. Tampermonkey's own automatic updates remain supported. An installer cannot silently click Tampermonkey's extension-owned Update button or close extension tabs.
 
@@ -25,11 +25,11 @@ On each top-level page load, the bundle checks the small [official main version 
 
 Collapsed edge controls slide out while scrolling down and reappear after a short scroll back toward the start, including at a settled zoom level. Expanded tools and article-anchored buttons stay available.
 
-**Already installed?** Prefer Tampermonkey Dashboard → Settings → Userscript Update → a suitable Check Interval + **Automatic installation**. All five scripts already have `@version`, `@updateURL`, and `@downloadURL` pointing to `main`; published updates should require no manual install tabs. Reload the affected page after an update.
+**Already installed?** Prefer Tampermonkey Dashboard → Settings → Userscript Update → a suitable Check Interval + **Automatic installation**. All six scripts already have `@version`, `@updateURL`, and `@downloadURL` pointing to `main`; published updates should require no manual install tabs. Reload the affected page after an update.
 
-[Manual test-build updater (open in Edge on Android)](tests/SharedFloatingMenuUpdates/index.html) — use for unmerged PR builds; on supported mobile devices the page offers an Edge deep link. Each Tampermonkey Update still needs individual confirmation, and in-app browsers may block deep links.
+[Manual test-build updater (open in Edge on Android)](tests/SharedFloatingMenuUpdates/index.html) — for the original five standalone scripts only (update standalone OCR separately); use for unmerged PR builds; on supported mobile devices the page offers an Edge deep link. Each Tampermonkey Update still needs individual confirmation, and in-app browsers may block deep links.
 
-**When the shared menu implementation changes, update all five scripts below together** to keep the menu consistent. The menu maintains a normal-sized touch target even on shrink-to-fit pages; it never scales the article. Independent feature updates (such as Fullscreen Game View or an individual block control) do not require a five-script menu update.
+**When the shared menu implementation changes, update all six scripts below together** to keep the menu consistent. The menu maintains a normal-sized touch target even on shrink-to-fit pages; it never scales the article. Independent feature updates (such as Fullscreen Game View or an individual block control) do not require a shared-menu update.
 
 ### [All Go Internet Archive User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/AllGoInternetArchive.user.js)
 
@@ -54,16 +54,16 @@ Force dark colors with a shared-menu ☽ toggle and URL-based auto-enable.
 
 Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Prose quotations with inline code translate normally; code-heavy quotations keep manual controls. The independent 譯↗ reader is also supported.
 
+### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
+
+Recognize image text locally on demand and expose it below the original image for browser translation.
+Image OCR is included in All in One. Do not enable this standalone script alongside the bundle.
+
 ---
 
 ## Independent scripts — update individually
 
 Update each script below separately as needed.
-
-### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
-
-Recognize image text locally on demand and expose it below the original image for browser translation.
-The optional OCR companion adds 圖譯 to the same shared ≡ menu; it is installed separately to avoid loading OCR dependencies on every bundled-script startup.
 
 ### [Translation Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js)
 
@@ -183,13 +183,14 @@ Click a script link, click **Install** on the Tampermonkey installation page, th
 
 ### Shared floating-menu scripts — update together when the menu changes
 
-**After a shared-menu change, update every installed script in this five-script group.** Standalone fullscreen and transient-control changes do not require a group update.
+**After a shared-menu change, update every installed script in this six-script group.** Standalone fullscreen and transient-control changes do not require a group update.
 
   - [AllGoInternetArchive.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/AllGoInternetArchive.user.js)
   - [InternetArchive.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/InternetArchive.user.js)
   - [ForceMobileView.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ForceMobileView.user.js)
   - [ForceDarkMode.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ForceDarkMode.user.js)
   - [TranslatePreformattedText.user.js](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslatePreformattedText.user.js)
+  - [ImageTextOCR.user.js](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
 
 ---
 

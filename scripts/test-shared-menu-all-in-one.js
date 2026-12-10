@@ -24,6 +24,9 @@ test('the bundle and metadata match all canonical source files', () => {
     assert.equal(bundle, renderBundle(version, files, runtime));
     assert.equal(meta, renderMeta(version));
     assert.match(meta, new RegExp('^// @version\\s+' + version.replace(/\./g, '\\.') + '$', 'm'));
+    assert(names.includes('ImageTextOCR'));
+    assert(bundle.includes('@require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js'));
+    assert(!meta.includes('@require'));
     assert(!meta.includes('@grant'), 'small metadata file contains version and source only');
     for (const name of names) {
         assert(bundle.includes('// BEGIN BUNDLED ' + name), 'missing ' + name);

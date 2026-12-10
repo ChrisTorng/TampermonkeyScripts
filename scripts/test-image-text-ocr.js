@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {readingColumns,scaledSize,photoLike}=require('../src/ImageTextOCR.user.js');
+const {readingColumns,scaledSize,photoLike,hasRecognizedText}=require('../src/ImageTextOCR.user.js');
 test('slide with two columns reconstructs paragraphs, not alternating rows',()=>{
     const a=(text,x,y,w=120)=>({text,bbox:{x0:x,y0:y,x1:x+w,y1:y+14}});
     const lines=[
@@ -25,12 +25,28 @@ test('fallback joins visual lines into sentences',()=>{
     assert.deepEqual(readingColumns({text:'First line\nSecond line\n\nNext paragraph'},300)[0].paragraphs,['First line Second line','Next paragraph']);
 });
 test('image bounds preserve aspect ratio',()=>assert.deepEqual(scaledSize(10000,5000),[3200,1600]));
-test('flat slides are not rejected; smooth nonflat photo-like gradients may be',()=>{
-    const w=80,h=80,rgba=new Uint8ClampedArray(w*h*4);
-    rgba.fill(255);assert.equal(photoLike(rgba,w,h),false);
+test('blank and gradient photos lack aligned glyphs',()=>{
+    const w=120,h=100,rgba=new Uint8ClampedArray(w*h*4);
+    rgba.fill(255);assert.equal(photoLike(rgba,w,h),true);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=Math.abs((x*7+y*3)%440-220);}
-    // The classifier is deliberately conservative, not an OCR substitute.
     assert.equal(photoLike(rgba,w,h),true);
+});
+test('repeated contrasting glyph shapes trigger text screening',()=>{
+    const w=220,h=110,rgba=new Uint8ClampedArray(w*h*4);rgba.fill(255);
+    for(const y0 of [20,50])for(let i=0;i<15;i++){
+        const x0=10+i*12;
+        for(let y=y0;y<y0+10;y++)for(let x=x0;x<x0+7;x++){
+            if(x>x0+1&&y>y0+1&&y<y0+5)continue;
+            const k=(y*w+x)*4;rgba[k]=rgba[k+1]=rgba[k+2]=0;
+        }
+    }
+    assert.equal(photoLike(rgba,w,h),false);
+});
+
+test('OCR filters low-confidence photographic noise but accepts document prose',()=>{
+    assert.equal(hasRecognizedText({text:'I I i 1',confidence:15}),false);
+    assert.equal(hasRecognizedText({text:'This is readable prose.',confidence:82}),true);
+    assert.equal(hasRecognizedText({text:'This is unreadable noise',confidence:12}),false);
 });
 
 test('CSS controls stay with their image on scroll, with one menu action', {
@@ -42,7 +58,7 @@ test('CSS controls stay with their image on scroll, with one menu action', {
     try{
         const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
         const fixture=path.join(dir,'fixture.html');
-        fs.writeFileSync(fixture,"<!doctype html><meta charset=\"utf-8\"><style>body{margin:8px}figure{margin:0}img{display:block;width:100%;max-width:360px;height:auto}</style>\n<body><div style=\"height:180px\"></div><figure><img id=\"slide\"><figcaption>Slide 6</figcaption></figure><div style=\"height:1600px\"></div><output id=\"result\"></output><script>\n(async()=>{\nconst out=document.querySelector('#result');\ntry{\nconst slide=document.querySelector('#slide'),c=document.createElement('canvas');\nc.width=600;c.height=300;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,300);\nctx.fillStyle='black';ctx.font='30px sans-serif';ctx.fillText('Example text',30,50);\nslide.src=c.toDataURL();await slide.decode();\nwindow.IntersectionObserver=class{constructor(fn){this.fn=fn}observe(t){queueMicrotask(()=>this.fn([{target:t,isIntersecting:true}]))}unobserve(){}};\nconst sc=document.createElement('script');sc.textContent=__SOURCE__;document.body.append(sc);\nawait Promise.resolve();await Promise.resolve();\nconst controls=document.querySelector('[data-tm-image-ocr=\"controls\"]');\nconst check=(v,msg)=>{if(!v)throw Error(msg)};\ncheck(controls && controls.previousElementSibling===slide.closest('figure'),'control is not a figure sibling');\ncheck(document.querySelectorAll('#tm-image-ocr-all').length===1,'missing or duplicate menu action');\ncheck(document.querySelector('#tm-image-ocr-all').parentElement.id==='tm-shared-floating-menu','global control outside menu');\ncheck(getComputedStyle(controls).position==='static','control is not in document flow');\nconst a=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\nwindow.scrollTo(0,150);\nconst b=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\ncheck(Math.abs(a-b)<1,'control drifted relative to image');\ncheck(controls.querySelector('button').textContent==='譯','wrong label');\nout.textContent='PASS';\n}catch(e){out.textContent=e.message;}\n})();\n</script>".replace('__SOURCE__',()=>JSON.stringify(source)));
+        fs.writeFileSync(fixture,"<!doctype html><meta charset=\"utf-8\"><style>body{margin:8px}figure{margin:0}img{display:block;width:100%;max-width:360px;height:auto}</style>\n<body><div style=\"height:180px\"></div><figure><img id=\"slide\"><figcaption>Slide 6</figcaption></figure><div style=\"height:1600px\"></div><output id=\"result\"></output><script>\n(async()=>{\nconst out=document.querySelector('#result');\ntry{\nconst slide=document.querySelector('#slide'),c=document.createElement('canvas');\nc.width=600;c.height=300;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,300);\nctx.fillStyle='black';ctx.font='30px sans-serif';ctx.fillText('Example text',30,50);\nslide.src=c.toDataURL();await slide.decode();\nwindow.IntersectionObserver=class{constructor(fn){this.fn=fn}observe(t){queueMicrotask(()=>this.fn([{target:t,isIntersecting:true}]))}unobserve(){}};\nconst sc=document.createElement('script');sc.textContent=__SOURCE__;document.body.append(sc);\nawait Promise.resolve();await Promise.resolve();\nconst controls=document.querySelector('[data-tm-image-ocr=\"controls\"]');\nconst check=(v,msg)=>{if(!v)throw Error(msg)};\ncheck(controls && controls.previousElementSibling===slide.closest('figure'),'control is not a figure sibling');\ncheck(document.querySelectorAll('#tm-image-ocr-all').length===1,'missing or duplicate menu action');\ncheck(document.querySelector('#tm-image-ocr-all').parentElement.id==='tm-shared-floating-menu','global control outside menu');\ncheck(getComputedStyle(controls).position==='static','control is not in document flow');\nconst a=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\nwindow.scrollTo(0,150);\nconst b=controls.getBoundingClientRect().top-slide.getBoundingClientRect().bottom;\ncheck(Math.abs(a-b)<1,'control drifted relative to image');\ncheck(controls.querySelector('button').textContent==='譯','wrong label');\n\n// Stub only OCR recognition; exercise the real image, DOM, menu and scroll code.\nlet recognized=0;\nwindow.Tesseract={createWorker:async()=>({\n  setParameters:async()=>{},terminate:async()=>{},\n  recognize:async canvas=>{recognized++;return {data:canvas.width===620?{text:'I I i',confidence:10}:{text:'This is a complete translated paragraph.',confidence:95}}}\n})};\nconst wait=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(r=>setTimeout(r,10));}throw Error('timed out waiting for OCR state');};\nconst all=document.querySelector('#tm-image-ocr-all');\nconst panelFor=img=>img.closest('figure').nextElementSibling?.nextElementSibling;\nall.click();\nawait wait(()=>panelFor(slide)?.getAttribute('data-tm-image-ocr')==='panel');\nconst panel=panelFor(slide);\ncheck(!panel.hidden,'existing image did not open');\nconst cs=getComputedStyle(panel);\ncheck(['Top','Right','Bottom','Left'].every(side=>parseFloat(cs['border'+side+'Width'])>0),'result lacks complete outline');\ncheck(all.getAttribute('aria-pressed')==='true','full-page mode is not active');\nfunction addImage(width,height){\n const figure=document.createElement('figure'),img=document.createElement('img');\n img.loading='lazy';figure.append(img);document.body.append(figure);\n const c=document.createElement('canvas');c.width=width;c.height=height;\n const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,width,height);\n img.src=c.toDataURL();return img;\n}\nconst late=addImage(300,620);\nawait late.decode();\nawait wait(()=>panelFor(late)?.getAttribute('data-tm-image-ocr')==='panel');\ncheck(!panelFor(late).hidden,'late-loaded image was not opened in full-page mode');\nconst photo=addImage(620,300);\nawait photo.decode();\nawait wait(()=>recognized>=3);\nawait wait(()=>photo.closest('figure').nextElementSibling?.hidden===true);\ncheck(photo.closest('figure').nextElementSibling?.nextElementSibling?.getAttribute('data-tm-image-ocr')!=='panel','photo gained an OCR panel');\nall.click();\ncheck(panel.hidden&&panelFor(late).hidden,'full-page collapse did not close all results');\ncontrols.querySelector('button').click();\ncheck(!panel.hidden&&panelFor(late).hidden,'individual toggle opened another image');\ncontrols.querySelector('button').click();\ncheck(panel.hidden,'individual toggle failed to collapse complete panel');\ncheck(recognized===3,'cached OCR results were recomputed');\n\nout.textContent='PASS';\n}catch(e){out.textContent=e.message;}\n})();\n</script>".replace('__SOURCE__',()=>JSON.stringify(source)));
         const result=spawnSync(process.env.CONTROL_BROWSER_BIN,['--headless=new','--disable-gpu','--no-sandbox','--no-first-run','--user-data-dir='+path.join(dir,'profile'),'--window-size=400,800','--virtual-time-budget=3000','--dump-dom',pathToFileURL(fixture).href],{encoding:'utf8',timeout:30000});
         assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
         assert.equal(result.stdout.match(/<output id="result">(.*?)<\/output>/)?.[1],'PASS');
