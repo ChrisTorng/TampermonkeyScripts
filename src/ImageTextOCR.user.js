@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.0.6
+// @version      2026-12-11_1.0.7
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -13,7 +13,10 @@
 // @noframes
 // @run-at       document-body
 // @grant        GM_xmlhttpRequest
-// @connect      *
+// @connect      self
+// @connect      storage.googleapis.com
+// @connect      substackcdn.com
+// @connect      substack-post-media.s3.amazonaws.com
 // @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js
 // ==/UserScript==
 
@@ -917,29 +920,21 @@
         ctx.drawImage(image,0,0,canvas.width,canvas.height);
         return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
     }
-    async function classify(image,src){
+    function classify(image){
         if(captionSuggestsText(image))return false;
+        // Passive screening is strictly local. A tainted canvas means
+        // unknown, not permission to fetch an image through Tampermonkey.
         try{return inspectPixels(image,image.naturalWidth,image.naturalHeight);}
-        catch(_){
-            // Read the original image only when it is near the viewport, one
-            // request at a time, without credentials. Do not send it to an OCR service.
-            let bitmap;
-            try{
-                const blob=await requestImage(src);
-                bitmap=await createImageBitmap(blob);
-                return inspectPixels(bitmap,bitmap.width,bitmap.height);
-            }catch(_){return null;}
-            finally{bitmap?.close();}
-        }
+        catch(_){return null;}
     }
     function screen(state){
         if(state.screening||state.screened!==null||state.result||state.open||!state.near)return;
         const src=state.src;
         if(captionSuggestsText(state.image)){state.screened=false;state.controls.hidden=false;return;}
         state.screening=true;
-        screenQueue=screenQueue.then(async()=>{
+        screenQueue=screenQueue.then(()=>{
             if(!state.image.isConnected||state.src!==src||state.open||!state.near)return;
-            const photo=await classify(state.image,src);
+            const photo=classify(state.image);
             if(state.src!==src||!state.image.isConnected||state.result||state.open)return;
             state.screened=photo===true;
             state.controls.hidden=photo===true;
@@ -1051,9 +1046,10 @@
         return { canvas, width: w, height: h };
     }
 
+    // Only the explicitly requested OCR queue may call this function.
     function requestImage(src) {
         const url = new URL(src, location.href);
-        if (!/^https?:$/.test(url.protocol)) throw new Error('Unsupported image URL');
+        if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Unsupported image URL');
         return new Promise((resolve, reject) => {
             const request = GM_xmlhttpRequest({
             method: 'GET', url: url.href, anonymous: true, responseType: 'blob', timeout: 20000,
@@ -1125,6 +1121,7 @@
             if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
             try {
                 const { canvas, width, height } = await pixels(state.image, src);
+                if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
                 const engine = await getWorker();
                 const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
                 if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };

@@ -1,3 +1,8 @@
+## No passive cross-origin OCR requests — 2026-12-11
+
+- [All in One 2026-12-11_1.0.37](src/SharedMenuAllInOne.user.js) or [Image Text OCR 2026-12-11_1.0.7](src/ImageTextOCR.user.js) (standalone only): passive screening never downloads images; unknown pixels retain the manual action. Cross-origin image GET requests require explicit OCR activation. Replace wildcard connect with specific known domains.
+- Reload [Google Blog](https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/) and scroll without invoking OCR: no OCR permission prompt should appear. Explicit OCR on other origins may still require a domain confirmation.
+
 ## Single-install image OCR and persistent page-wide mode — 2026-12-11
 
 - [All in One 2026-12-10_1.0.36](src/SharedMenuAllInOne.user.js): includes Image Text OCR. Disable the old separately installed Image Text OCR to avoid duplicate controls. The worker starts on demand.

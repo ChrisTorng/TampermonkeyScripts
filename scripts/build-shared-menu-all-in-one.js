@@ -59,7 +59,10 @@ function header(version) {
         '// @grant        window.focus',
         '// @grant        GM_xmlhttpRequest',
         '// @connect      raw.githubusercontent.com',
-        '// @connect      *',
+        '// @connect      self',
+        '// @connect      storage.googleapis.com',
+        '// @connect      substackcdn.com',
+        '// @connect      substack-post-media.s3.amazonaws.com',
         '// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js',
         '// ==/UserScript==',
         ''
