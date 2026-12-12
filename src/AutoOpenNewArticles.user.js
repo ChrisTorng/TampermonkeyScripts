@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Auto Open New Articles
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-23_1.9.6
+// @version      2026-12-13_1.9.7
 // @description  Open newly published articles from Taipei Astronomical Museum, The Neuron Daily and Wiwi Blog.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -19,6 +19,19 @@
 // @grant        GM_setValue
 // @grant        GM_openInTab
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Auto Open New Articles","version":"2026-12-13_1.9.7","namespace":"http://tampermonkey.net/","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';

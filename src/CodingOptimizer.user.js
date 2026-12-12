@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Coding Diff Optimizer
 // @namespace    http://tampermonkey.net/
-// @version      2025-12-27_1.0.7
+// @version      2026-12-13_1.0.8
 // @description  Stretch Git diffs edge-to-edge and slim line numbers on ChatGPT Codex tasks and GitHub.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -12,6 +12,19 @@
 // @match        https://github.com/*
 // @grant        none
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Coding Diff Optimizer","version":"2026-12-13_1.0.8","namespace":"http://tampermonkey.net/","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
