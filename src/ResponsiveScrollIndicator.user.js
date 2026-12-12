@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Responsive Scroll Position Indicator
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-13_1.4.7
+// @version      2026-12-13_1.4.8
 // @description  Keep solid-gray scroll markers only for long, truly visible page and nested content.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -23,7 +23,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Responsive Scroll Position Indicator","version":"2026-12-13_1.4.7","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"Responsive Scroll Position Indicator","version":"2026-12-13_1.4.8","namespace":"http://tampermonkey.net/","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -266,8 +266,21 @@
         return false;
     }
 
+    // MathJax owns its rendered glyph tree, which cannot contain page scrollports.
+    function isRenderedMath(element) {
+        return Boolean(element?.closest?.('mjx-container'));
+    }
+
+    function scrollportWalker(root) {
+        return document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+            acceptNode(element) {
+                return isRenderedMath(element) ? 2 /* FILTER_REJECT */ : 1 /* FILTER_ACCEPT */;
+            }
+        });
+    }
+
     function queueScanRoot(element) {
-        if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
+        if (!element || element.nodeType !== Node.ELEMENT_NODE || isRenderedMath(element)) return;
         if (element === document.documentElement || element === document.body) {
             // A root class change can affect selectors anywhere on the page.
             // Scan the first root-class change immediately (app-mode toggles
@@ -288,6 +301,7 @@
         if (element === document.body || element === document.documentElement) {
             return false;
         }
+        if (isRenderedMath(element)) return false;
         if (element.dataset.tmScrollIndicator || element.tagName === 'IMG') {
             // Replaced images never own scrollable text or child content.
             return false;
@@ -320,7 +334,7 @@
 
         const found = new Set();
         // HN is a static document of tables, not nested app scrollports.
-        const walker = isStaticHn ? null : document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+        const walker = isStaticHn ? null : scrollportWalker(document.body);
         const preBlocks = isStaticHn ? Array.from(document.querySelectorAll('pre')) : [];
         let preIndex = 0;
         let currentNode = walker ? walker.currentNode : preBlocks[preIndex++];
@@ -361,7 +375,7 @@
                 if (rootSet.has(parent)) { covered = true; break; }
             }
             if (covered) continue;
-            const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+            const walker = scrollportWalker(root);
             let element = walker.currentNode;
             while (element) {
                 const existing = elementIndicators.get(element);
@@ -803,7 +817,7 @@
             let changed = false;
             for (const record of records) {
                 const target = record.target;
-                if (target?.closest?.('[data-tm-scroll-indicator]')) continue;
+                if (target?.closest?.('[data-tm-scroll-indicator]') || isRenderedMath(target)) continue;
                 changed = true;
                 if (record.type === 'attributes') {
                     queueScanRoot(target);

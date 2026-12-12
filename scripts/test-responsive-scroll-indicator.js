@@ -637,3 +637,34 @@ test('HN text-only discussions do not scan ordinary translated elements for nest
     h.flushAnimationFrames();
     assert.equal(h.document.querySelectorAll('[data-tm-scroll-indicator]').length, 1);
 });
+
+
+test('MathJax glyph trees never require scrollport computed-style reads', () => {
+    let glyphReads = 0, math, panel;
+    const h = executeResponsiveScrollIndicator('https://www.daniellowengrub.com/blog/2026/11/29/vnp', current => {
+        const original = current.context.getComputedStyle;
+        current.context.getComputedStyle = element => {
+            if (element.closest?.('mjx-container')) glyphReads++;
+            return original(element);
+        };
+        math = current.document.createElement('mjx-container');
+        for (let i = 0; i < 1000; i++) {
+            math.appendChild(current.document.createElement('mjx-c'));
+        }
+        current.appendToBody(math);
+        panel = createScrollablePanel(current, {
+            top: 120, left: 860, right: 1180, bottom: 420, width: 320, height: 300
+        });
+    });
+    assert.equal(glyphReads, 0, 'Initial scan ignores MathJax glyphs.');
+    const newGlyph = h.document.createElement('mjx-mi');
+    math.appendChild(newGlyph);
+    h.triggerMutation([newGlyph], { target: math });
+    h.triggerMutation([], { target: newGlyph, type: 'attributes', attributeName: 'style' });
+    h.flushAnimationFrames();
+    assert.equal(glyphReads, 0, 'Live rendering and translation mutations ignore MathJax glyphs.');
+    const root = h.document.getElementById('tm-scroll-indicator-root');
+    assert(root, 'Root indicator remains present.');
+    assert.equal(h.document.querySelectorAll('[data-tm-scroll-indicator]').length, 2,
+        'Ordinary nested scrollport remains tracked.');
+});
