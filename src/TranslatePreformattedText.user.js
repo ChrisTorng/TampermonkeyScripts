@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.5.66
+// @version      2026-12-13_1.5.67
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -34,7 +34,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.66","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1146,9 +1146,10 @@
                 if (++times >= 12) clearInterval(timer);
             }, 1000);
             new MutationObserver((mutations) => {
-                if (mutations.some((mutation) => Array.from(mutation.addedNodes || [])
-                    .some((node) => node.nodeType === 1
-                        && (node.tagName === 'IFRAME' || node.querySelector?.('iframe'))))) {
+                if (mutations.some((mutation) => !isRenderedMathNode(mutation.target)
+                    && Array.from(mutation.addedNodes || [])
+                        .some((node) => node.nodeType === 1 && !isRenderedMathNode(node)
+                            && (node.tagName === 'IFRAME' || node.querySelector?.('iframe'))))) {
                     probe();
                 }
             }).observe(document.documentElement, { childList: true, subtree: true });
