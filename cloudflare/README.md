@@ -6,7 +6,7 @@
 - Tampermonkey script: `src/TranslationDiagnostics.user.js`
 - No public report read/list endpoint. Reports are accessible only via the authorized Cloudflare management API.
 - Reports expire after one day; pending pairing requests after one hour.
-- Structure-only mode is the default. Public-page text requires explicit opt-in. Inputs, scripts, hydration data and secrets are excluded.
+- Explicit full reports default to public text and viewport reconstruction; uncheck public text for structure-only mode or uncheck reconstruction separately. Inputs, scripts, hydration data and secrets are excluded. The optional installed-script inventory contains only names, namespaces, versions, enabled states and import time from a user-selected Tampermonkey JSON export; never the backup itself.
 - DOM capture is capped at four million characters, total upload at five MiB. Reports indicate truncation.
 
 ## One-time pairing
