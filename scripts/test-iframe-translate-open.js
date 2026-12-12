@@ -80,6 +80,32 @@ describe('generic iframe translation reader', () => {
         assert.equal(h.document.querySelectorAll('.tm-iframe-translate-open').length, 1);
     });
 
+    test('graphics-only ready message can open a local Canvas snapshot without prose or automatic replay', async () => {
+        let frame;
+        const messages = [];
+        const { h, opened, store } = boot('https://example.org/story', h => {
+            frame = embed(h, 'embed.example.org');
+            frame.contentWindow.postMessage = message => messages.push(message);
+        });
+        frameMessage(h, frame, { type: 'ready', textLength: 0, canvasOnly: true });
+        const button = h.document.querySelector('.tm-iframe-translate-open');
+        assert(button);
+        button.click();
+        await settle();
+        const request = messages.find(m => m.type === 'capture');
+        assert(request?.id);
+        frameMessage(h, frame, { type: 'captured', id: request.id,
+            html: '<div><img data-tm-reader-canvas="true" src="data:image/png;base64,AAAA"></div>',
+            metrics: { textLength: 0, canvasOnly: true, graphics: 1, controls: 0, height: 500 } });
+        await settle();
+        assert.equal(opened.length, 1);
+        const record = store.get('tm-embedded-reader:' + request.id);
+        assert.equal(record.canvasOnly, true);
+        assert.equal(record.live.canvasOnly, true);
+        assert.equal(record.live.textLength, 0);
+        assert(!record.replay);
+    });
+
     test('separate embeds receive separate buttons; fake/nonmatching windows cannot add one', () => {
         let one, two, unsafe;
         const { h } = boot('https://example.org/post', (h) => {
@@ -272,6 +298,22 @@ describe('generic iframe translation reader', () => {
         }, store, seed);
         return { ...result, anchor, address, target, title, url, readerUrl, liveHost, modeStatus, modeToggle };
     }
+
+    test('Canvas reader starts with the snapshot and only loads the live frame on request', async () => {
+        const id = 'canvas-viewer-12345';
+        const store = new Map([['tm-embedded-reader:' + id, {
+            html: '<img data-tm-reader-canvas="true" src="data:image/png;base64,AAAA">',
+            createdAt: Date.now(), canvasOnly: true,
+            live: { url: 'https://embed.example.org/slide', textLength: 0, canvasOnly: true, graphics: 1, height: 500 }
+        }]]);
+        const reader = makeReader(id, store);
+        await settle();
+        assert.equal(reader.liveHost.querySelector('iframe'), null);
+        assert.equal(reader.target.hidden, false);
+        assert.equal(reader.modeToggle.hidden, false);
+        reader.modeToggle.click();
+        assert(reader.liveHost.querySelector('iframe'));
+    });
 
     async function settle() {
         for (let i = 0; i < 9; i++) await Promise.resolve();
@@ -532,4 +574,23 @@ describe('generic iframe translation reader', () => {
         assert.equal(h.document.querySelector('#tm-translate-all-pre'), null);
         assert.equal(h.document.querySelector('.tm-iframe-translate-open'), null);
     });
+});
+
+test('direct Artifact summary requires a real bookmark click and does not open a tab', () => {
+    let frame;
+    const requests = [];
+    const {h,opened} = boot('https://claude.ai/artifact/example', h => {
+        frame=embed(h,'embed.example.org');
+        frame.contentWindow.postMessage=message=>requests.push(message);
+        h.context.CustomEvent=class { constructor(type, options) { this.type=type; this.detail=options.detail; } };
+    });
+    frameMessage(h,frame,{type:'ready',textLength:0,canvasOnly:true});
+    const request={type:'tm-embedded-reader:summary-request',detail:{id:'request-12345'}};
+    h.window.dispatchEvent(request);
+    assert.equal(requests.filter(message=>message.type==='capture').length,0);
+    h.document.dispatchEvent({type:'click',isTrusted:true,target:{closest:()=>true}});
+    h.window.dispatchEvent(request);
+    assert.equal(requests.filter(message=>message.type==='capture').length,1);
+    assert.equal(requests.find(message=>message.type==='capture').canvasOnly,true);
+    assert.equal(opened.length,0);
 });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.0.7
+// @version      2026-12-12_1.0.9
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -195,6 +195,8 @@
     // The bundle starts early; OCR UI waits for the body. The standalone and
     // bundled entry points share a DOM guard to prevent double initialization.
     function init() {
+    const readerCanvasPage = location.origin === 'https://christorng.idv.tw' &&
+        location.pathname === '/TampermonkeyScripts/IframeViewer.html';
     if (!document.body || !window.IntersectionObserver || document.getElementById('tm-image-ocr-style')) return;
     // BEGIN SHARED FLOATING MENU
     // Shared floating menu source. Run `node scripts/sync-floating-menu.js` after editing.
@@ -851,7 +853,7 @@
     })();
     // END EDGE SCROLL CONTROLS
     // END SHARED FLOATING MENU
-    if (floatingMenuDisabled()) return;
+    if (!readerCanvasPage && floatingMenuDisabled()) return;
 
     const own = 'data-tm-image-ocr';
     const states = new Map();
@@ -872,7 +874,9 @@
     document.head.append(style);
     const sourceOf=image=>image.currentSrc||image.src;
     function candidate(image) {
-        return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]')
+        return (!readerCanvasPage || (image.getAttribute('data-tm-reader-canvas') === 'true' &&
+            /^data:image\//i.test(sourceOf(image)))) &&
+            image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]')
             && (!image.complete || (image.naturalWidth>=160 && image.naturalHeight>=80));
     }
     function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80&&image.width>=100&&image.height>=50; }
@@ -885,8 +889,9 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    registerFloatingButton('image-ocr',all,false);
+    if (!readerCanvasPage) registerFloatingButton('image-ocr',all,false);
     function refreshMenu() {
+        if (readerCanvasPage) return;
         const available=[...states.values()].some(s=>candidate(s.image));
         if(available!==menuAvailable){menuAvailable=available;setFloatingButtonAvailable(all,available);}
         all.setAttribute('aria-pressed',String(allOpen));
@@ -908,6 +913,7 @@
         return node.closest('figure,p')||node;
     }
     function captionSuggestsText(image) {
+        if (readerCanvasPage && image.getAttribute('data-tm-reader-canvas') === 'true') return true;
         const caption=image.closest('figure')?.querySelector('figcaption')?.textContent||'';
         return /\b(slide|screenshot|diagram|table|document|transcript|presentation)\b|投影片|幻燈片|螢幕截圖|表格|文件截圖/i.test(caption);
     }
@@ -1110,6 +1116,59 @@
         if (old) Promise.resolve(old.terminate()).catch(() => {});
     }
 
+    // The bookmark button may explicitly request OCR on the public Artifact
+    // itself. Reuse this script's existing worker, never upload pixels.
+    if (location.origin === 'https://claude.ai' && /^\/artifact\/[A-Za-z0-9_-]+\/?$/.test(location.pathname)) {
+        let trustedClick = 0, directBusy = false;
+        document.addEventListener('click', event => {
+            if (event.isTrusted && event.target?.closest?.('#tm-blog-bookmarks-capture-article'))
+                trustedClick = Date.now();
+        }, true);
+        window.addEventListener('tm-embedded-reader:summary-ocr', event => {
+            const id = event.detail?.id, images = event.detail?.images;
+            if (directBusy || !trustedClick || Date.now() - trustedClick > 10000 ||
+                typeof id !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(id) ||
+                !Array.isArray(images) || !images.length || images.length > 2 ||
+                images.some(src => typeof src !== 'string' || src.length > 600000 ||
+                    !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(src))) return;
+            trustedClick = 0;
+            directBusy = true;
+            pending++;
+            clearTimeout(idleTimer);
+            const report = detail => window.dispatchEvent(new CustomEvent('tm-embedded-reader:summary-result',
+                { detail: { id, ...detail } }));
+            queue = queue.then(async () => {
+                try {
+                    const engine = await getWorker();
+                    const parts = [];
+                    for (const src of images) {
+                        const image = await timeout(new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = () => resolve(img);
+                            img.onerror = () => reject(new Error('Invalid canvas snapshot'));
+                            img.src = src;
+                        }), 10000);
+                        const { canvas, width } = draw(image, image.naturalWidth, image.naturalHeight);
+                        const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
+                        if (hasRecognizedText(data)) {
+                            const text = readingColumns(data, width).flatMap(col => [col.heading, ...col.paragraphs])
+                                .filter(Boolean).join('\n').trim();
+                            if (text && !parts.includes(text)) parts.push(text);
+                        }
+                    }
+                    report({ text: parts.join('\n\n').slice(0, 89000) });
+                } catch (error) {
+                    release();
+                    report({ error: 'ocr-failed' });
+                }
+            }).catch(console.warn).finally(() => {
+                directBusy = false;
+                pending--;
+                if (!pending) idleTimer = setTimeout(release, IDLE_MS);
+                refreshMenu();
+            });
+        });
+    }
     function enqueue(state) {
         if (state.busy) return state.job;
         const src = state.src;
