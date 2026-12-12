@@ -1,3 +1,8 @@
+## Avoid scanning MathJax glyph mutations — 2026-12-12
+
+- [All in One 2026-12-12_1.0.38](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-12_1.5.65](src/TranslatePreformattedText.user.js) (standalone only): skip renderer-owned MathJax mutation records; do not rewrite formulas or change native translation.
+- Reload [VP vs VNP](https://www.daniellowengrub.com/blog/2026/11/29/vnp): check responsiveness and reporting during translation. Native Edge formula rendering is still unverified.
+
 ## No passive cross-origin OCR requests — 2026-12-11
 
 - [All in One 2026-12-11_1.0.37](src/SharedMenuAllInOne.user.js) or [Image Text OCR 2026-12-11_1.0.7](src/ImageTextOCR.user.js) (standalone only): passive screening never downloads images; unknown pixels retain the manual action. Cross-origin image GET requests require explicit OCR activation. Replace wildcard connect with specific known domains.

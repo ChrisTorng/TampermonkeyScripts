@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.5.64
+// @version      2026-12-12_1.5.65
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -3243,9 +3243,19 @@
         return;
     }
 
+    // MathJax owns its rendered formula subtree. Native translation and
+    // typesetting may create thousands of glyph/wrapper mutations there.
+    // None needs preformatted-text enhancement; avoid rescanning its
+    // surrounding quotation and running page-wide checks for these records.
+    function isRenderedMathNode(node) {
+        const element = node?.nodeType === 1 ? node : node?.parentElement;
+        return Boolean(element?.closest?.('mjx-container'));
+    }
+
     new MutationObserver((mutations) => {
         let addedContent = false;
         mutations.forEach((mutation) => {
+            if (isRenderedMathNode(mutation.target)) return;
             if (restoreInlineCode(mutation.target)) return;
             if (mutation.type === 'attributes') {
                 preserveWikipediaCollapsedTranslation();
@@ -3257,6 +3267,7 @@
                 return;
             }
             mutation.addedNodes.forEach((node) => {
+                if (isRenderedMathNode(node)) return;
                 restoreInlineCode(node);
                 if (node.nodeType !== Node.ELEMENT_NODE) return;
                 // Per-subtree code/quote controls remain synchronous, but
