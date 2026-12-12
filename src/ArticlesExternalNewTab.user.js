@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Articles External Links New Tab
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-10_2.1.8
+// @version      2026-12-13_2.1.9
 // @description  Open supported article links in background tabs with a ↗︎ indicator on Hacker News, The Neuron Daily, Taipei Astronomical Museum News, Wiwi Blog, and Paul Bourke.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -19,6 +19,19 @@
 // @match        https://www.paulbourke.net/*
 // @grant        GM_openInTab
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Articles External Links New Tab","version":"2026-12-13_2.1.9","namespace":"http://tampermonkey.net/","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';

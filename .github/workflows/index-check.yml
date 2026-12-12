@@ -65,8 +65,8 @@ jobs:
         env:
           CONTROL_BROWSER_BIN: google-chrome
         run: node --test scripts/test-image-text-ocr.js
-      - name: Test opt-in native translation diagnostics
-        run: node --test scripts/test-translation-diagnostics.js
+      - name: Test Web Diagnostics and all userscript version registrations
+        run: node --test scripts/test-web-diagnostics.js scripts/test-userscript-registry.js
       - name: Test generic iframe translation reader and dragging
         run: node --test scripts/test-iframe-translate-open.js
       - name: Test full-document iframe replay in Chromium

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-11_2.1.35
+// @version      2026-12-13_2.1.36
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -73,6 +73,19 @@
 // @grant        GM_openInTab
 // @run-at       document-start
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.36","namespace":"http://tampermonkey.net/","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';

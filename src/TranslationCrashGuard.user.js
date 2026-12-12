@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translation Crash Guard
 // @namespace    http://tampermonkey.net/
-// @version      2026-08-26_1.0.0
+// @version      2026-12-13_1.0.1
 // @description  Prevent machine-translation DOM rewrites from crashing dynamic web applications.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -13,6 +13,19 @@
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Translation Crash Guard","version":"2026-12-13_1.0.1","namespace":"http://tampermonkey.net/","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function() {
     'use strict';

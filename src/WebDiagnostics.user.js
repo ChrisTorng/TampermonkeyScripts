@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Translation Diagnostics
+// @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-10_1.2.25
-// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with paired Cloudflare reporting, one-tap success confirmation, deferred issue reporting and local TXT export.
+// @version      2026-12-13_1.2.27
+// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
 // @run-at       document-start
@@ -13,16 +13,29 @@
 // @grant        GM_registerMenuCommand
 // @require      https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js
 // @connect      tm-web-diagnostics.christorng.workers.dev
-// @updateURL    https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js
-// @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js
+// @updateURL    https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js
+// @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Web Diagnostics","version":"2026-12-13_1.2.27","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-10_1.2.25';
+    const VERSION = '2026-12-13_1.2.27';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -90,6 +103,7 @@
         }
         return {
             readyState: document.readyState,
+            runningUserscripts: collectRunningScripts(),
             inlineScripts: scripts.filter(node => !node.getAttribute('src')).length,
             inlineScriptCharacters: scripts.filter(node => !node.getAttribute('src'))
                 .reduce((n, node) => n + (node.textContent || '').length, 0),
@@ -632,13 +646,13 @@
             }
             report.stylesheets.truncated = true;
         }
-        if (size() > REPORT_BUDGET && report.screenshot?.dataUrl) {
-            delete report.screenshot.dataUrl;
-            report.screenshot.status = 'report-size-limit';
-        }
         if (size() > REPORT_BUDGET && report.renderedLayout) {
             report.renderedLayout.elements = [];
             report.renderedLayout.truncated = true;
+        }
+        if (size() > REPORT_BUDGET && report.screenshot?.dataUrl) {
+            delete report.screenshot.dataUrl;
+            report.screenshot.status = 'report-size-limit';
         }
     }
 
@@ -671,6 +685,81 @@
         if (event.type === 'pointerdown') measureReportInteraction('before-pointerdown');
         event.preventDefault();
     }
+    // The extension dashboard is privileged. A JSON backup is the only
+    // full-list source used here; retain metadata only, never backup contents.
+    const INVENTORY_KEY = 'tm-webdiag-script-inventory-v1';
+    const INVENTORY_MAX_BYTES = 30 * 1024 * 1024;
+    function metadataField(value, key) {
+        if (typeof value !== 'string') return null;
+        const result = value.match(new RegExp('^\\s*//\\s*@' + key + '\\s+([^\\r\\n]+)', 'm'));
+        return result ? result[1].trim().slice(0, 200) : null;
+    }
+    function parseScriptInventory(raw) {
+        const backup = JSON.parse(raw);
+        if (!Array.isArray(backup?.scripts) || backup.scripts.length > 500)
+            throw new Error('Invalid Tampermonkey JSON backup or more than 500 scripts');
+        const scripts = backup.scripts.map(entry => {
+            if (!entry || typeof entry !== 'object' || typeof entry.source !== 'string')
+                throw new Error('Missing script source in backup');
+            let prefix = entry.source.slice(0, 65536);
+            if (!prefix.includes('==UserScript==')) {
+                const encoded = prefix.replace(/\s/g, '');
+                const bytes = atob(encoded.slice(0, encoded.length - encoded.length % 4));
+                prefix = new TextDecoder().decode(Uint8Array.from(bytes, c => c.charCodeAt(0)));
+            }
+            const header = prefix.match(/\/\/\s*==UserScript==[\s\S]*?\/\/\s*==\/UserScript==/)?.[0];
+            if (!header) throw new Error('Missing userscript metadata header');
+            const name = metadataField(header, 'name') ||
+                (typeof entry.name === 'string' ? entry.name.slice(0, 200) : null);
+            if (!name) throw new Error('Missing script name');
+            return { name, namespace: metadataField(header, 'namespace'),
+                version: metadataField(header, 'version'),
+                enabled: typeof entry.enabled === 'boolean' ? entry.enabled : null };
+        });
+        return { source: 'tampermonkey-json-export', importedAt: new Date().toISOString(), scripts };
+    }
+    // A synchronous request across userscript sandboxes. String-only event
+    // details avoid cross-compartment object access. The page can spoof
+    // responses, so this is diagnostic evidence, not an authentication API.
+    function collectRunningScripts() {
+        const scripts = [];
+        const request = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID() : 'diag-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+        const responseType = 'tm-webdiag:versions:response:v1';
+        const receive = event => {
+            if (scripts.length >= 200 || typeof event.detail !== 'string' || event.detail.length > 1500) return;
+            try {
+                const data = JSON.parse(event.detail);
+                if (data.request !== request || typeof data.name !== 'string' || !data.name ||
+                    data.name.length > 200 || typeof data.namespace !== 'string' || data.namespace.length > 300 ||
+                    typeof data.version !== 'string' || !/^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(data.version) ||
+                    !(data.bundledIn === null || (typeof data.bundledIn === 'string' &&
+                        /^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(data.bundledIn)))) return;
+                scripts.push({ name: data.name, namespace: data.namespace, version: data.version,
+                    bundledIn: data.bundledIn });
+            } catch (_) { /* Ignore malformed page events. */ }
+        };
+        if (typeof CustomEvent !== 'function') return { status: 'unavailable', scripts };
+        try {
+            document.addEventListener(responseType, receive);
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:request:v1', { detail: request }));
+            return { status: 'observed-current-document', scripts, truncated: scripts.length >= 200 };
+        } catch (_) { return { status: 'collection-error', scripts }; }
+        finally { document.removeEventListener(responseType, receive); }
+    }
+    function scriptInventory() {
+        const saved = GM_getValue(INVENTORY_KEY, null);
+        const info = typeof GM_info === 'object' && GM_info ? GM_info : {};
+        return {
+            manager: typeof info.scriptHandler === 'string' ? info.scriptHandler : null,
+            managerVersion: typeof info.version === 'string' ? info.version : null,
+            runningDiagnostic: { name: 'Web Diagnostics', version: VERSION, enabled: true },
+            running: collectRunningScripts(),
+            status: saved && Array.isArray(saved.scripts) ? 'imported-snapshot-not-live' : 'not-imported',
+            snapshot: saved && Array.isArray(saved.scripts) ? saved : null
+        };
+    }
+
     function buildReport(includeText) {
         try { if (longTaskObserver) collectLongTasks(longTaskObserver.takeRecords()); } catch (_) {}
         measureReportInteraction('build-report');
@@ -697,6 +786,7 @@
                 dpr: window.devicePixelRatio || 1,
                 visualScale: window.visualViewport?.scale || 1 },
             userAgent: navigator.userAgent,
+            userscriptInventory: scriptInventory(),
             mode: includeText ? 'public-text' : 'structure',
             snapshots: snapshots.slice(),
             longTasks: longTasks.slice(),
@@ -918,7 +1008,51 @@
         include.type = 'checkbox';
         include.checked = true;
         label.appendChild(include);
-        label.appendChild(document.createTextNode(' 包含公開頁面文字、CSS 及畫面重繪'));
+        label.appendChild(document.createTextNode(' 包含公開頁面文字、CSS'));
+        const screenshotLabel = document.createElement('label');
+        const screenshot = document.createElement('input');
+        screenshot.id = 'tm-webdiag-include-screenshot';
+        screenshot.type = 'checkbox';
+        screenshot.checked = true;
+        screenshotLabel.appendChild(screenshot);
+        screenshotLabel.appendChild(document.createTextNode(' 附上畫面重繪（預設；需包含公開文字）'));
+        const inventoryButton = document.createElement('button');
+        inventoryButton.type = 'button';
+        inventoryButton.id = 'tm-webdiag-import-inventory';
+        const clearInventory = document.createElement('button');
+        clearInventory.type = 'button';
+        clearInventory.textContent = '清除腳本清單';
+        const inventoryStatus = document.createElement('p');
+        const refreshInventory = () => {
+            const saved = scriptInventory().snapshot;
+            inventoryButton.textContent = saved ? '更新 TM 安裝清單' : '匯入 TM 安裝清單（選填）';
+            inventoryStatus.textContent = saved ? `${saved.scripts.length} 個腳本；匯入 ${saved.importedAt}（非即時）` : '自有腳本版本會自動回報；完整安裝清單可另匯入 TM JSON（選填）。';
+            clearInventory.hidden = !saved;
+        };
+        refreshInventory();
+        inventoryButton.addEventListener('click', event => {
+            if (event.isTrusted !== true) return;
+            // Keep the backup picker detached from the host page's DOM.
+            const picker = document.createElement('input');
+            picker.type = 'file';
+            picker.accept = '.json,.txt,application/json';
+            picker.addEventListener('change', async () => {
+                try {
+                    const file = picker.files?.[0];
+                    if (!file) return;
+                    if (file.size > INVENTORY_MAX_BYTES) throw new Error('JSON exceeds 30 MiB');
+                    GM_setValue(INVENTORY_KEY, parseScriptInventory(await file.text()));
+                    refreshInventory();
+                    setStatus('已在本機保存腳本名稱、版本及啟用狀態；下次回報一併送出。');
+                } catch (_) { setStatus('無法讀取 TM JSON 匯出檔；原有清單未變更。'); }
+            }, { once: true });
+            picker.click();
+        });
+        clearInventory.addEventListener('click', event => {
+            if (event.isTrusted !== true) return;
+            GM_deleteValue(INVENTORY_KEY);
+            refreshInventory();
+        });
         const imageLabel = document.createElement('label');
         imageLabel.textContent = '選附原生截圖（選填，請先確認無敏感資訊）';
         const imageFile = document.createElement('input');
@@ -967,7 +1101,7 @@
         }
         window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [next, monitor, label, imageLabel, exportButton, exportLink]) body.appendChild(element);
+        for (const element of [next, monitor, label, screenshotLabel, imageLabel, inventoryButton, clearInventory, inventoryStatus, exportButton, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
@@ -1042,7 +1176,9 @@
             toggle.setAttribute('aria-expanded', String(open));
             host.dataset.open = String(open);
             result.dataset.visible = 'false';
-            if (open) { toggle.textContent = '回報'; fitDiagnosticViewport(); }
+            if (open) { const observed = collectRunningScripts(); refreshInventory();
+                inventoryStatus.textContent = '本頁已觀察 ' + observed.scripts.length + ' 支腳本／模組；' + inventoryStatus.textContent;
+                toggle.textContent = '回報'; fitDiagnosticViewport(); }
             else toggle.textContent = latestResult.startsWith('已送出') ? '已送出' : '回報';
         };
         openReportPanel = () => { setPanelOpen(true); void refreshPairing(); };
@@ -1078,7 +1214,7 @@
                 submit.disabled = next.disabled = exportButton.disabled = defer.disabled = success.disabled = false;
                 return;
             }
-            GM_setValue(AUTO_KEY, { mode: 'once', armedAt: Date.now(), includeText: include.checked });
+            GM_setValue(AUTO_KEY, { mode: 'once', armedAt: Date.now(), includeText: include.checked, includeScreenshot: screenshot.checked });
             setStatus('正在重新整理，頁面穩定後將自動送出一次。');
             window.location.reload();
         });
@@ -1086,7 +1222,7 @@
             const report = buildReport(include.checked);
             setStatus('正在處理畫面與內嵌頁面…');
             let screenshotTask;
-            try { screenshotTask = captureScreenshot(report, include.checked, imageFile.files?.[0]); }
+            try { screenshotTask = captureScreenshot(report, include.checked && screenshot.checked, imageFile.files?.[0]); }
             catch (_) { report.screenshot = { status: 'capture-error' }; }
             try {
                 const frameTask = collectFrameReports(include.checked);
@@ -1213,7 +1349,7 @@
                 const issuePage = successPage();
                 const report = buildReport(arm?.includeText === true);
                 let screenshotTask;
-                try { screenshotTask = captureScreenshot(report, arm?.includeText === true); }
+                try { screenshotTask = captureScreenshot(report, arm?.includeText === true && arm?.includeScreenshot !== false); }
                 catch (_) { report.screenshot = { status: 'capture-error' }; }
                 try {
                     const frameTask = collectFrameReports(arm?.includeText === true);
@@ -1230,7 +1366,8 @@
                 const response = await post('/api/report', { deviceId, secret, report });
                 rememberIssueReceipt(issuePage.key, response.reportId);
                 showResult('已送出重新整理後的報告 ' + response.reportId
-                    + (timeout ? '（頁面尚未確認穩定）' : '') + '（' + (response.retentionDays || 1) + ' 天後自動刪除）');
+                    + (timeout ? '（頁面尚未確認穩定）' : '') + '（' + (response.retentionDays || 1) + ' 天後自動刪除）'
+                    + (report.screenshot?.status === 'captured' ? '；附畫面' : '；畫面：' + report.screenshot?.status));
             } catch (e) {
                 showResult('自動回報失敗：' + e.message + '；未自動重試，可手動送出。');
             }
