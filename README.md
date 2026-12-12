@@ -57,7 +57,7 @@ Translate formatted prose without losing layout, unblock readable articles with 
 ### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
 
 Recognize image text locally on demand and expose it below the original image for browser translation.
-Image OCR is included in All in One. Do not enable this standalone script alongside the bundle.
+Image OCR is included in All in One. Do not enable this standalone script alongside the bundle. Canvas-only embedded reader snapshots also support explicit image OCR.
 
 ---
 

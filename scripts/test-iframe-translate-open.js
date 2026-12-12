@@ -80,6 +80,32 @@ describe('generic iframe translation reader', () => {
         assert.equal(h.document.querySelectorAll('.tm-iframe-translate-open').length, 1);
     });
 
+    test('graphics-only ready message can open a local Canvas snapshot without prose or automatic replay', async () => {
+        let frame;
+        const messages = [];
+        const { h, opened, store } = boot('https://example.org/story', h => {
+            frame = embed(h, 'embed.example.org');
+            frame.contentWindow.postMessage = message => messages.push(message);
+        });
+        frameMessage(h, frame, { type: 'ready', textLength: 0, canvasOnly: true });
+        const button = h.document.querySelector('.tm-iframe-translate-open');
+        assert(button);
+        button.click();
+        await settle();
+        const request = messages.find(m => m.type === 'capture');
+        assert(request?.id);
+        frameMessage(h, frame, { type: 'captured', id: request.id,
+            html: '<div><img data-tm-reader-canvas="true" src="data:image/png;base64,AAAA"></div>',
+            metrics: { textLength: 0, canvasOnly: true, graphics: 1, controls: 0, height: 500 } });
+        await settle();
+        assert.equal(opened.length, 1);
+        const record = store.get('tm-embedded-reader:' + request.id);
+        assert.equal(record.canvasOnly, true);
+        assert.equal(record.live.canvasOnly, true);
+        assert.equal(record.live.textLength, 0);
+        assert(!record.replay);
+    });
+
     test('separate embeds receive separate buttons; fake/nonmatching windows cannot add one', () => {
         let one, two, unsafe;
         const { h } = boot('https://example.org/post', (h) => {

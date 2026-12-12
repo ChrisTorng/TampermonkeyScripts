@@ -1,3 +1,8 @@
+## Canvas-only embedded reader — 2026-12-12
+
+- [All in One 2026-12-12_1.0.38](src/SharedMenuAllInOne.user.js) or [TranslatePreformattedText 2026-12-12_1.5.65](src/TranslatePreformattedText.user.js) and [Image Text OCR 2026-12-12_1.0.8](src/ImageTextOCR.user.js): allow a local Canvas snapshot without fake prose; the standalone reader can OCR it on demand. Interactive reloading is optional and may reset the slide.
+- Reload [The Last Boring Slide](https://claude.ai/artifact/Cy2d8Vn63CnzCtonA1LSah), open 譯↗, then use the image's 譯 button. A snapshot is not the full presentation. Android Edge verification is required.
+
 ## No passive cross-origin OCR requests — 2026-12-11
 
 - [All in One 2026-12-11_1.0.37](src/SharedMenuAllInOne.user.js) or [Image Text OCR 2026-12-11_1.0.7](src/ImageTextOCR.user.js) (standalone only): passive screening never downloads images; unknown pixels retain the manual action. Cross-origin image GET requests require explicit OCR activation. Replace wildcard connect with specific known domains.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-11_1.5.64
+// @version      2026-12-12_1.5.65
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -678,6 +678,7 @@
             }
             uri = bitmap.toDataURL('image/png');
         }
+        if (kind === 'canvas' && !readerIsImageData(uri)) uri = bitmapFallback(source);
         if (!readerIsImageData(uri)) return null;
         const image = document.createElement('img');
         image.setAttribute('src', uri);
@@ -690,11 +691,39 @@
         return image;
     }
 
+    function bitmapFallback(source) {
+        const bitmap = document.createElement('canvas');
+        const ratio = Math.min(1, 1200 / Math.max(source.width, source.height));
+        bitmap.width = Math.max(1, Math.round(source.width * ratio));
+        bitmap.height = Math.max(1, Math.round(source.height * ratio));
+        const context = bitmap.getContext('2d', { alpha: false });
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, bitmap.width, bitmap.height);
+        context.drawImage(source, 0, 0, bitmap.width, bitmap.height);
+        return bitmap.toDataURL('image/jpeg', .82);
+    }
+
+    // A graphics-only embed is not an article. Offer a bounded, local snapshot
+    // without counting script source or injected controls as readable prose.
+    function readerCanvasCandidates() {
+        if (!document.body) return [];
+        return Array.from(document.body.querySelectorAll('canvas')).map(canvas => {
+            const rect = canvas.getBoundingClientRect();
+            const style = getComputedStyle(canvas);
+            return { canvas, area: rect.width * rect.height, visible:
+                rect.width >= 160 && rect.height >= 80 &&
+                canvas.width > 0 && canvas.height > 0 &&
+                style.display !== 'none' && style.visibility !== 'hidden' };
+        }).filter(item => item.visible).sort((a, b) => b.area - a.area)
+            .slice(0, 2).map(item => item.canvas);
+    }
+
     function readerFrameMetrics() {
         const body = document.body;
         if (!body) return { textLength: 0, graphics: 0, meaningfulGraphics: 0, controls: 0, height: 0 };
         return {
             textLength: readerText().length,
+            canvasOnly: readerText().length < 100 && readerCanvasCandidates().length > 0,
             graphics: body.querySelectorAll('svg,canvas,video').length,
             meaningfulGraphics: readerMeaningfulGraphics(body),
             controls: body.querySelectorAll('button,input,select,textarea,[role="button"],[role="slider"]').length,
@@ -716,6 +745,8 @@
             const name = attr.name.toLowerCase();
             if (!['href', 'src', 'alt', 'title', 'colspan', 'rowspan'].includes(name)
                 && !(allowStyle && name === 'data-tm-reader-target' && readerValidTarget(attr.value))
+                && !(allowStyle && name === 'data-tm-reader-canvas' &&
+                    element.tagName === 'IMG' && attr.value === 'true')
                 && !(allowStyle && name === 'style')) {
                 element.removeAttribute(attr.name);
                 continue;
@@ -738,13 +769,30 @@
     }
 
     function readerText() {
-        return (document.body && (document.body.innerText || document.body.textContent) || '').trim();
+        const body = document.body;
+        return (body ? (typeof body.innerText === 'string' ? body.innerText : body.textContent || '') : '').trim();
     }
 
     function readerCapture(targetNodes = Array.from(document.querySelectorAll(readerReturnSelector))) {
         const text = readerText();
-        if (text.length < 100 || !document.body) throw new Error('No readable article content');
+        if (!document.body) throw new Error('No readable article content');
         if (document.body.querySelector('input[type="password"]')) throw new Error('Login form excluded');
+        if (text.length < 100) {
+            const wrapper = document.createElement('div');
+            wrapper.setAttribute('lang', document.documentElement.lang || 'en');
+            for (const canvas of readerCanvasCandidates()) {
+                let image = null;
+                try { image = readerGraphicSnapshot(canvas, getComputedStyle(canvas)); } catch (_) {}
+                if (!image) continue;
+                image.setAttribute('data-tm-reader-canvas', 'true');
+                const position = readerTargetIndex(targetNodes, canvas);
+                if (position !== null) image.setAttribute('data-tm-reader-target', position);
+                wrapper.appendChild(image);
+            }
+            if (!wrapper.childNodes.length) throw new Error('No readable text or exportable canvas');
+            return { html: wrapper.outerHTML, title: document.title.slice(0, 160),
+                metrics: { ...readerFrameMetrics(), canvasOnly: true } };
+        }
         const sourceNodes = [document.body, ...document.body.querySelectorAll('*')];
         if (sourceNodes.length > 3000) throw new Error('Article exceeds element limit');
         const copy = document.body.cloneNode(true);
@@ -815,9 +863,10 @@
         function announce() {
             if (!document.body || document.body.querySelector('input[type="password"]')) return;
             const text = readerText();
-            if (text.length >= 100) {
+            const canvasOnly = text.length < 100 && readerCanvasCandidates().length > 0;
+            if (text.length >= 100 || canvasOnly) {
                 window.parent.postMessage({
-                    channel: readerBridgeChannel, type: 'ready', textLength: text.length
+                    channel: readerBridgeChannel, type: 'ready', textLength: text.length, canvasOnly
                 }, '*');
             }
         }
@@ -853,7 +902,7 @@
                 if (request?.state === 'request' && request.parentOrigin === event.origin &&
                     request.frameOrigin === location.origin && Date.now() <= request.expires &&
                     request.expires - Date.now() <= 30000 &&
-                    (result.metrics.graphics || result.metrics.controls)) {
+                    !result.metrics.canvasOnly && (result.metrics.graphics || result.metrics.controls)) {
                     let replay = null, manifest = null;
                     try {
                         replay = await readerCaptureReplay(trace);
@@ -1023,8 +1072,11 @@
             if (!frame) return;
             const data = event.data;
             if (!data || data.channel !== readerBridgeChannel) return;
-            if (data.type === 'ready' && Number(data.textLength) >= 100) {
-                addButton(frame);
+            if (data.type === 'ready' && (Number(data.textLength) >= 100 || data.canvasOnly === true)) {
+                if (event.origin !== new URL(frame.getAttribute('src'), document.baseURI || location.href).origin) return;
+                const entry = addButton(frame);
+                if (data.canvasOnly === true && entry && !entry.pending)
+                    entry.button.title = '另開目前 Canvas 畫面；圖譯需 OCR，並非完整正文';
                 const address = readerFrameAddress(frame.getAttribute('src'));
                 if (typeof GM_getTab === 'function') {
                     GM_getTab(tab => {
@@ -1055,6 +1107,7 @@
                 info.pending = null;
                 info.button.disabled = false;
                 info.button.textContent = '重試↗';
+                info.button.title = '擷取失敗：' + String(data.message || 'No readable content').slice(0, 150);
                 return;
             }
             if (data.type !== 'captured' || typeof data.html !== 'string'
@@ -1066,14 +1119,16 @@
                 const liveUrl = readerLiveUrl(rawFrameUrl.href);
                 const metrics = data.metrics || {};
                 const count = n => Number.isInteger(n) && n >= 0 && n <= 1000000 ? n : 0;
+                const canvasOnly = metrics.canvasOnly === true && count(metrics.graphics) > 0;
                 const live = liveUrl && event.origin === liveUrl.origin &&
-                    count(metrics.textLength) >= 100 &&
+                    (count(metrics.textLength) >= 100 || canvasOnly) &&
                     (count(metrics.graphics) || count(metrics.controls)) ? {
                         url: liveUrl.href, textLength: count(metrics.textLength),
+                        ...(canvasOnly ? { canvasOnly: true } : {}),
                         graphics: count(metrics.graphics),
                         ...(Number.isInteger(metrics.meaningfulGraphics) && metrics.meaningfulGraphics >= 0 ?
                             { meaningfulGraphics: count(metrics.meaningfulGraphics) } : {}),
-                        controls: count(metrics.controls),
+                        controls: canvasOnly ? 0 : count(metrics.controls),
                         height: count(metrics.height)
                     } : null;
                 let replay = null, manifest = null;
@@ -1101,7 +1156,8 @@
                     await Promise.resolve(GM_deleteValue(replayKey));
                 } catch (_) { trace.handoff = 'storage-read-failed'; }
                 const record = { html: data.html, createdAt: Date.now(), ...(live ? { live } : {}),
-                    replayTrace: trace, ...(manifest ? { replayManifest: manifest } : {}) };
+                    replayTrace: trace, ...(canvasOnly ? { canvasOnly: true } : {}),
+                    ...(manifest ? { replayManifest: manifest } : {}) };
                 try {
                     await Promise.resolve(GM_setValue(readerBridgeKey + id,
                         replay ? { ...record, replay } : record));
@@ -1188,7 +1244,7 @@
     function readerStartLive(target, record, id) {
         const info = record.live;
         const url = info && readerLiveUrl(info.url);
-        if (!url || !Number.isFinite(info.textLength) || info.textLength < 100) return;
+        if (!url || !Number.isFinite(info.textLength) || (!info.canvasOnly && info.textLength < 100)) return;
         const host = document.getElementById('iframe-viewer-live');
         const status = document.getElementById('iframe-viewer-mode');
         const toggle = document.getElementById('iframe-viewer-mode-toggle');
@@ -1207,7 +1263,8 @@
             target.hidden = show;
             toggle.textContent = show ? '翻譯閱讀' : '互動模式';
             status.textContent = show ? (replaying ? '本機互動重播（' +
-                (record.replay.method === 'response' ? '原始 HTML' : 'DOM') + '）' : '原始互動內容') : '靜態翻譯閱讀';
+                (record.replay.method === 'response' ? '原始 HTML' : 'DOM') + '）' : '原始互動內容') :
+                (info.canvasOnly ? '目前畫面快照；可用圖譯，非完整正文' : '靜態翻譯閱讀');
         }
         function stop(message) {
             const tryReplay = !replaying && readerValidReplay(record.replay);
@@ -1254,12 +1311,13 @@
                     replayErrors: safeErrors });
             } else if (event.origin !== url.origin || data?.channel !== readerBridgeChannel ||
                 data.type !== 'live-ready' || data.id !== id) return;
-            const textOK = Number.isFinite(data.textLength) &&
-                data.textLength >= Math.max(100, info.textLength * .25);
+            const textOK = info.canvasOnly ? Number(data.graphics) > 0 :
+                Number.isFinite(data.textLength) && data.textLength >= Math.max(100, info.textLength * .25);
             const graphicsOK = readerGraphicsReady(info, data);
             const controlsOK = !info.controls || (Number.isFinite(data.controls) && data.controls >= 1);
             if (!ready && (!textOK || !graphicsOK || !controlsOK)) return;
-            if (ready && !replaying && (!Number.isFinite(data.textLength) || data.textLength < 100)) return;
+            if (ready && !replaying && !info.canvasOnly &&
+                (!Number.isFinite(data.textLength) || data.textLength < 100)) return;
             lastAck = Date.now();
             if (Number.isFinite(data.height) && data.height > 0) {
                 frame.style.height = Math.min(100000, Math.max(320, Math.ceil(data.height))) + 'px';
@@ -1338,7 +1396,13 @@
             if (ready) mode(!visible);
             else if (stopped) start();
         });
-        start();
+        if (info.canvasOnly) {
+            // Preserve the captured slide first. Loading an interactive copy
+            // is an explicit action because it can reset to the first slide.
+            stopped = true;
+            mode(false);
+            toggle.hidden = false;
+        } else start();
     }
 
     function startStandaloneReader() {
