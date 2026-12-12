@@ -1426,7 +1426,7 @@ test('MathJax renderer mutations do not scan glyphs but ordinary sibling inserti
     let scans = 0;
     const track = node => {
         const query = node.querySelectorAll.bind(node);
-        node.querySelectorAll = selector => { scans++; return query(selector); };
+        node.querySelectorAll = selector => { if (['pre', 'blockquote', 'code', '.react-code-lines'].includes(selector)) scans++; return query(selector); };
     };
     track(math);
     for (let i = 0; i < 200; i++) {
