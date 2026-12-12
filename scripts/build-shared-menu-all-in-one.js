@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const registry = require('./userscript-registry');
 
 const root = path.join(__dirname, '..');
 const names = [
@@ -76,6 +77,7 @@ function renderMeta(version) {
 function renderBundle(version, files, updateRuntime) {
     const out = [
         header(version),
+        registry.render(header(version)),
         '',
         '(function () {',
         "    'use strict';",
@@ -100,7 +102,9 @@ function renderBundle(version, files, updateRuntime) {
         '    const __tmOriginalGMInfo = typeof GM_info === "undefined" ? null : GM_info;'
     ];
     for (const name of names) {
-        const source = files[name];
+        const original = files[name];
+        assert(original, 'Missing ' + name);
+        const source = registry.inject(original, version);
         assert(source, 'Missing ' + name);
         const marker = '// ==/UserScript==';
         const index = source.indexOf(marker);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-12_1.0.38
+// @version      2026-12-13_1.0.39
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -31,6 +31,18 @@
 // @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js
 // ==/UserScript==
 
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.39","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
@@ -58,6 +70,19 @@
         try {
         const GM_info = __tmOriginalGMInfo ? Object.assign({}, __tmOriginalGMInfo, { script: Object.assign({}, __tmOriginalGMInfo.script, { matches: ["*://*/*"], excludes: ["*://christorng.idv.tw/*","*://*.christorng.idv.tw/*","*://hackernews.betacat.io/*","*://*.hackernews.betacat.io/*","*://theneurondaily.com/*","*://*.theneurondaily.com/*","*://tam.gov.taipei/*","*://*.tam.gov.taipei/*","*://wiwi.*/*","*://*.wiwi.*/*","*://*.kagi.com/*","*://kagi.com/*","*://chatgpt.com/*","*://*.chatgpt.com/*","*://christorng.github.io/*","*://github.com/*","*://*.github.com/*","*://discord.com/*","*://*.discord.com/*","*://ebird.org/*","*://*.ebird.org/*","*://newsminimalist.com/*","*://*.newsminimalist.com/*","*://*ycombinator.com/*","*://huggingface.co/*","*://*.huggingface.co/*","*://youtube.com/*","*://*.youtube.com/*","*://x.com/*","*://*.x.com/*","*://nitter.net/*","*://*.nitter.net/*","*://bing.com/*","*://*.bing.com/*","*://wikipedia.org/*","*://*.wikipedia.org/*","*://reddit.com/*","*://*.reddit.com/*","*://arxiv.org/*","*://*.arxiv.org/*","*://cht.com.tw/*","*://*.cht.com.tw/*","*://*.vercel.app/*","*://vercel.app/*","*://openai.com/*","*://*.openai.com/*","*://anthropic.com/*","*://*.anthropic.com/*","*://claude.ai/*","*://*.claude.ai/*","*://google.com/*","*://*.google.com/*","*://facebook.com/*","*://*.facebook.com/*","*://*.cwa.gov.tw/*","*://cwa.gov.tw/*","*://chrisrtxubuntu:*/*","*://microsoft.com/*","*://*.microsoft.com/*","*://instagram.com/*","*://*.instagram.com/*"] }) }) : undefined;
 
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+// END TM SCRIPT VERSION REGISTRY
 
 (function() {
     'use strict';
@@ -930,6 +955,19 @@
         const GM_info = __tmOriginalGMInfo ? Object.assign({}, __tmOriginalGMInfo, { script: Object.assign({}, __tmOriginalGMInfo.script, { matches: ["https://web.archive.org/*","https://fortune.com/*","https://nautil.us/*","https://www.australiangeographic.com.au/*","https://www.bbc.com/*","https://www.cnbc.com/*","https://www.lrb.co.uk/*","https://www.scientificamerican.com/*","https://www.rawstory.com/*","https://www.scmp.com/*","https://www.smh.com.au/*","https://www.thetimes.com/*","https://www.theverge.com/*","https://www.washingtonpost.com/*"], excludes: ["*://christorng.idv.tw/*","*://*.christorng.idv.tw/*"] }) }) : undefined;
 
 
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+// END TM SCRIPT VERSION REGISTRY
+
 (function () {
     'use strict';
 
@@ -1670,6 +1708,19 @@
         try {
         const GM_info = __tmOriginalGMInfo ? Object.assign({}, __tmOriginalGMInfo, { script: Object.assign({}, __tmOriginalGMInfo.script, { matches: ["https://news.ycombinator.com/item?*","https://archive.is/*","https://paulbourke.net/*","https://www.paulbourke.net/*","*://*/*"], excludes: ["*://*.christorng.idv.tw/*","*://hackernews.betacat.io/*","*://*.hackernews.betacat.io/*","*://theneurondaily.com/*","*://*.theneurondaily.com/*","*://tam.gov.taipei/*","*://*.tam.gov.taipei/*","*://wiwi.*/*","*://*.wiwi.*/*","*://*.kagi.com/*","*://kagi.com/*","*://chatgpt.com/*","*://*.chatgpt.com/*","*://github.com/*","*://*.github.com/*","*://discord.com/*","*://*.discord.com/*","*://ebird.org/*","*://*.ebird.org/*","*://newsminimalist.com/*","*://*.newsminimalist.com/*","*://huggingface.co/*","*://*.huggingface.co/*","*://youtube.com/*","*://*.youtube.com/*","*://x.com/*","*://*.x.com/*","*://nitter.net/*","*://*.nitter.net/*","*://bing.com/*","*://*.bing.com/*","*://wikipedia.org/*","*://*.wikipedia.org/*","*://reddit.com/*","*://*.reddit.com/*","*://arxiv.org/*","*://*.arxiv.org/*","*://cht.com.tw/*","*://*.cht.com.tw/*","*://openai.com/*","*://*.openai.com/*","*://anthropic.com/*","*://*.anthropic.com/*","*://claude.ai/*","*://*.claude.ai/*","*://google.com/*","*://*.google.com/*","*://facebook.com/*","*://*.facebook.com/*","*://*.cwa.gov.tw/*","*://cwa.gov.tw/*","*://chrisrtxubuntu:*/*","*://microsoft.com/*","*://*.microsoft.com/*","*://instagram.com/*","*://*.instagram.com/*"] }) }) : undefined;
 
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.36","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
@@ -3499,6 +3550,19 @@
         const GM_info = __tmOriginalGMInfo ? Object.assign({}, __tmOriginalGMInfo, { script: Object.assign({}, __tmOriginalGMInfo.script, { matches: ["https://www.lesswrong.com/*","*://*/*"], excludes: ["*://christorng.idv.tw/*","*://*.christorng.idv.tw/*","*://hackernews.betacat.io/*","*://*.hackernews.betacat.io/*","*://theneurondaily.com/*","*://*.theneurondaily.com/*","*://tam.gov.taipei/*","*://*.tam.gov.taipei/*","*://wiwi.*/*","*://*.wiwi.*/*","*://*.kagi.com/*","*://kagi.com/*","*://chatgpt.com/*","*://*.chatgpt.com/*","*://christorng.github.io/*","*://github.com/*","*://*.github.com/*","*://discord.com/*","*://*.discord.com/*","*://ebird.org/*","*://*.ebird.org/*","*://newsminimalist.com/*","*://*.newsminimalist.com/*","*://*ycombinator.com/*","*://huggingface.co/*","*://*.huggingface.co/*","*://youtube.com/*","*://*.youtube.com/*","*://x.com/*","*://*.x.com/*","*://nitter.net/*","*://*.nitter.net/*","*://bing.com/*","*://*.bing.com/*","*://wikipedia.org/*","*://*.wikipedia.org/*","*://reddit.com/*","*://*.reddit.com/*","*://arxiv.org/*","*://*.arxiv.org/*","*://cht.com.tw/*","*://*.cht.com.tw/*","*://*.vercel.app/*","*://vercel.app/*","*://openai.com/*","*://*.openai.com/*","*://anthropic.com/*","*://*.anthropic.com/*","*://claude.ai/*","*://*.claude.ai/*","*://google.com/*","*://*.google.com/*","*://facebook.com/*","*://*.facebook.com/*","*://*.cwa.gov.tw/*","*://cwa.gov.tw/*","*://chrisrtxubuntu:*/*","*://microsoft.com/*","*://*.microsoft.com/*","*://instagram.com/*","*://*.instagram.com/*"] }) }) : undefined;
 
 
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+// END TM SCRIPT VERSION REGISTRY
+
 (function () {
     'use strict';
 
@@ -4353,6 +4417,19 @@
         try {
         const GM_info = __tmOriginalGMInfo ? Object.assign({}, __tmOriginalGMInfo, { script: Object.assign({}, __tmOriginalGMInfo.script, { matches: ["*://*/*"], excludes: ["*://*.christorng.idv.tw/*"] }) }) : undefined;
 
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.66","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.39"});
+// END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
@@ -7631,6 +7708,19 @@
         const GM_info = __tmOriginalGMInfo ? Object.assign({}, __tmOriginalGMInfo, { script: Object.assign({}, __tmOriginalGMInfo.script, { matches: ["http://*/*","https://*/*"], excludes: ["*://*.christorng.idv.tw/*"] }) }) : undefined;
 
 
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.8","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.39"});
+// END TM SCRIPT VERSION REGISTRY
+
 (function () {
     'use strict';
 
@@ -8804,7 +8894,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-12_1.0.38";
+        const installedVersion = "2026-12-13_1.0.39";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
