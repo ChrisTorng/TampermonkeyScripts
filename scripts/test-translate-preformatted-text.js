@@ -1411,3 +1411,36 @@ test('HN static discussions do not rescan late native translation wrappers', () 
     h.triggerMutation([node]);
     assert.equal(code.parentNode, node);
 });
+
+
+test('MathJax renderer mutations do not scan glyphs but ordinary sibling insertions still work', () => {
+    let quote;
+    const h = execute(current => {
+        quote = current.document.createElement('blockquote');
+        current.appendToBody(quote);
+    }, 'https://www.daniellowengrub.com/blog/2026/11/29/vnp');
+    const math = h.document.createElement('mjx-container');
+    math.className = 'MathJax';
+    quote.appendChild(math);
+    const glyphs = [];
+    let scans = 0;
+    const track = node => {
+        const query = node.querySelectorAll.bind(node);
+        node.querySelectorAll = selector => { scans++; return query(selector); };
+    };
+    track(math);
+    for (let i = 0; i < 200; i++) {
+        const glyph = h.document.createElement('mjx-mi');
+        math.appendChild(glyph);
+        track(glyph);
+        glyphs.push(glyph);
+    }
+    h.triggerMutation([math], { target: quote });
+    h.triggerMutation(glyphs, { target: math });
+    assert.equal(scans, 0, 'Neither formula roots nor internal glyphs should be scanned');
+    const code = h.document.createElement('code');
+    code.textContent = 'ordinary inline code';
+    quote.appendChild(code);
+    h.triggerMutation([math, code], { target: quote });
+    assert.notEqual(code.parentNode, quote, 'Ordinary code in the same batch remains eligible');
+});

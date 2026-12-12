@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-11_1.0.37
+// @version      2026-12-12_1.0.38
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -7573,9 +7573,19 @@
         return;
     }
 
+    // MathJax owns its rendered formula subtree. Native translation and
+    // typesetting may create thousands of glyph/wrapper mutations there.
+    // None needs preformatted-text enhancement; avoid rescanning its
+    // surrounding quotation and running page-wide checks for these records.
+    function isRenderedMathNode(node) {
+        const element = node?.nodeType === 1 ? node : node?.parentElement;
+        return Boolean(element?.closest?.('mjx-container'));
+    }
+
     new MutationObserver((mutations) => {
         let addedContent = false;
         mutations.forEach((mutation) => {
+            if (isRenderedMathNode(mutation.target)) return;
             if (restoreInlineCode(mutation.target)) return;
             if (mutation.type === 'attributes') {
                 preserveWikipediaCollapsedTranslation();
@@ -7587,6 +7597,7 @@
                 return;
             }
             mutation.addedNodes.forEach((node) => {
+                if (isRenderedMathNode(node)) return;
                 restoreInlineCode(node);
                 if (node.nodeType !== Node.ELEMENT_NODE) return;
                 // Per-subtree code/quote controls remain synchronous, but
@@ -8793,7 +8804,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-11_1.0.37";
+        const installedVersion = "2026-12-12_1.0.38";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
