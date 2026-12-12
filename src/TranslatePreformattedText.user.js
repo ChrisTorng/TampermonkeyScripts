@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-12_1.5.66
+// @version      2026-12-12_1.5.67
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -949,6 +949,48 @@
         if (window !== window.top) return;
         const known = new WeakMap();
         let sequence = 0;
+        const directArtifact = location.origin === 'https://claude.ai' &&
+            /^\/artifact\/[A-Za-z0-9_-]+\/?$/.test(location.pathname);
+        let trustedSummaryClick = 0;
+        const reportSummary = (id, error) => window.dispatchEvent(new CustomEvent(
+            'tm-embedded-reader:summary-result', { detail: { id, error } }));
+        if (directArtifact) {
+            document.addEventListener('click', event => {
+                if (event.isTrusted && event.target?.closest?.('#tm-blog-bookmarks-capture-article'))
+                    trustedSummaryClick = Date.now();
+            }, true);
+            window.addEventListener('tm-embedded-reader:summary-request', event => {
+                const request = event.detail?.id;
+                if (typeof request !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(request) ||
+                    !trustedSummaryClick || Date.now() - trustedSummaryClick > 1000) return;
+                trustedSummaryClick = 0;
+                const frame = Array.from(document.querySelectorAll('iframe[src]'))
+                    .find(item => eligible(item) && known.get(item)?.canvasOnly && !known.get(item)?.pending);
+                if (!frame) {
+                    reportSummary(request, 'no-canvas-frame');
+                    probe();
+                    return;
+                }
+                const info = known.get(frame);
+                const id = Date.now().toString(36) + '-s' + (++sequence).toString(36) +
+                    '-' + Math.random().toString(36).slice(2, 9);
+                const origin = new URL(frame.getAttribute('src'), document.baseURI || location.href).origin;
+                info.pending = id;
+                info.summaryRequest = request;
+                info.button.disabled = true;
+                info.button.textContent = '擷取中';
+                frame.contentWindow.postMessage({ channel: readerBridgeChannel,
+                    type: 'capture', id, canvasOnly: true }, origin);
+                setTimeout(() => {
+                    if (info.pending !== id) return;
+                    info.pending = null;
+                    info.summaryRequest = null;
+                    info.button.disabled = false;
+                    info.button.textContent = '譯↗';
+                    reportSummary(request, 'capture-timeout');
+                }, 6000);
+            });
+        }
         function eligible(frame) {
             if (!frame || !frame.isConnected || !frame.contentWindow) return false;
             const raw = frame.getAttribute('src');
@@ -1075,6 +1117,7 @@
             if (data.type === 'ready' && (Number(data.textLength) >= 100 || data.canvasOnly === true)) {
                 if (event.origin !== new URL(frame.getAttribute('src'), document.baseURI || location.href).origin) return;
                 const entry = addButton(frame);
+                if (entry) entry.canvasOnly = data.canvasOnly === true;
                 if (data.canvasOnly === true && entry && !entry.pending)
                     entry.button.title = '另開目前 Canvas 畫面；圖譯需 OCR，並非完整正文';
                 const address = readerFrameAddress(frame.getAttribute('src'));
@@ -1102,6 +1145,30 @@
             }
             const info = known.get(frame);
             if (!info || !info.pending || info.pending !== data.id) return;
+            if (info.summaryRequest) {
+                if (event.origin !== new URL(frame.getAttribute('src'), document.baseURI || location.href).origin ||
+                    !['captured', 'failed'].includes(data.type)) return;
+                const request = info.summaryRequest;
+                info.pending = null;
+                info.summaryRequest = null;
+                info.button.disabled = false;
+                info.button.textContent = '譯↗';
+                if (data.type === 'failed' || !data.metrics?.canvasOnly ||
+                    typeof data.html !== 'string' || data.html.length > 1800000) {
+                    reportSummary(request, 'capture-failed');
+                    return;
+                }
+                const template = document.createElement('template');
+                template.innerHTML = data.html;
+                const images = Array.from(template.content.querySelectorAll('img[data-tm-reader-canvas="true"]'))
+                    .map(image => image.getAttribute('src') || '')
+                    .filter(src => readerIsImageData(src) && /^data:image\/(?:png|jpeg|webp);base64,/i.test(src))
+                    .slice(0, 2);
+                if (!images.length) { reportSummary(request, 'no-image'); return; }
+                window.dispatchEvent(new CustomEvent('tm-embedded-reader:summary-ocr',
+                    { detail: { id: request, images } }));
+                return;
+            }
             if (data.type === 'failed') {
                 try { GM_deleteValue(readerReplayKey + data.id); } catch (_) {}
                 info.pending = null;

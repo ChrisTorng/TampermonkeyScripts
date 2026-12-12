@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-12_1.0.8
+// @version      2026-12-12_1.0.9
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -1116,6 +1116,59 @@
         if (old) Promise.resolve(old.terminate()).catch(() => {});
     }
 
+    // The bookmark button may explicitly request OCR on the public Artifact
+    // itself. Reuse this script's existing worker, never upload pixels.
+    if (location.origin === 'https://claude.ai' && /^\/artifact\/[A-Za-z0-9_-]+\/?$/.test(location.pathname)) {
+        let trustedClick = 0, directBusy = false;
+        document.addEventListener('click', event => {
+            if (event.isTrusted && event.target?.closest?.('#tm-blog-bookmarks-capture-article'))
+                trustedClick = Date.now();
+        }, true);
+        window.addEventListener('tm-embedded-reader:summary-ocr', event => {
+            const id = event.detail?.id, images = event.detail?.images;
+            if (directBusy || !trustedClick || Date.now() - trustedClick > 10000 ||
+                typeof id !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(id) ||
+                !Array.isArray(images) || !images.length || images.length > 2 ||
+                images.some(src => typeof src !== 'string' || src.length > 600000 ||
+                    !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(src))) return;
+            trustedClick = 0;
+            directBusy = true;
+            pending++;
+            clearTimeout(idleTimer);
+            const report = detail => window.dispatchEvent(new CustomEvent('tm-embedded-reader:summary-result',
+                { detail: { id, ...detail } }));
+            queue = queue.then(async () => {
+                try {
+                    const engine = await getWorker();
+                    const parts = [];
+                    for (const src of images) {
+                        const image = await timeout(new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = () => resolve(img);
+                            img.onerror = () => reject(new Error('Invalid canvas snapshot'));
+                            img.src = src;
+                        }), 10000);
+                        const { canvas, width } = draw(image, image.naturalWidth, image.naturalHeight);
+                        const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
+                        if (hasRecognizedText(data)) {
+                            const text = readingColumns(data, width).flatMap(col => [col.heading, ...col.paragraphs])
+                                .filter(Boolean).join('\n').trim();
+                            if (text && !parts.includes(text)) parts.push(text);
+                        }
+                    }
+                    report({ text: parts.join('\n\n').slice(0, 89000) });
+                } catch (error) {
+                    release();
+                    report({ error: 'ocr-failed' });
+                }
+            }).catch(console.warn).finally(() => {
+                directBusy = false;
+                pending--;
+                if (!pending) idleTimer = setTimeout(release, IDLE_MS);
+                refreshMenu();
+            });
+        });
+    }
     function enqueue(state) {
         if (state.busy) return state.job;
         const src = state.src;

@@ -575,3 +575,22 @@ describe('generic iframe translation reader', () => {
         assert.equal(h.document.querySelector('.tm-iframe-translate-open'), null);
     });
 });
+
+test('direct Artifact summary requires a real bookmark click and does not open a tab', () => {
+    let frame;
+    const requests = [];
+    const {h,opened} = boot('https://claude.ai/artifact/example', h => {
+        frame=embed(h,'embed.example.org');
+        frame.contentWindow.postMessage=message=>requests.push(message);
+        h.context.CustomEvent=class { constructor(type, options) { this.type=type; this.detail=options.detail; } };
+    });
+    frameMessage(h,frame,{type:'ready',textLength:0,canvasOnly:true});
+    const request={type:'tm-embedded-reader:summary-request',detail:{id:'request-12345'}};
+    h.window.dispatchEvent(request);
+    assert.equal(requests.filter(message=>message.type==='capture').length,0);
+    h.document.dispatchEvent({type:'click',isTrusted:true,target:{closest:()=>true}});
+    h.window.dispatchEvent(request);
+    assert.equal(requests.filter(message=>message.type==='capture').length,1);
+    assert.equal(requests.find(message=>message.type==='capture').canvasOnly,true);
+    assert.equal(opened.length,0);
+});

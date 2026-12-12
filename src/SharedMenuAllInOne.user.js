@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-12_1.0.39
+// @version      2026-12-12_1.0.40
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -5279,6 +5279,48 @@
         if (window !== window.top) return;
         const known = new WeakMap();
         let sequence = 0;
+        const directArtifact = location.origin === 'https://claude.ai' &&
+            /^\/artifact\/[A-Za-z0-9_-]+\/?$/.test(location.pathname);
+        let trustedSummaryClick = 0;
+        const reportSummary = (id, error) => window.dispatchEvent(new CustomEvent(
+            'tm-embedded-reader:summary-result', { detail: { id, error } }));
+        if (directArtifact) {
+            document.addEventListener('click', event => {
+                if (event.isTrusted && event.target?.closest?.('#tm-blog-bookmarks-capture-article'))
+                    trustedSummaryClick = Date.now();
+            }, true);
+            window.addEventListener('tm-embedded-reader:summary-request', event => {
+                const request = event.detail?.id;
+                if (typeof request !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(request) ||
+                    !trustedSummaryClick || Date.now() - trustedSummaryClick > 1000) return;
+                trustedSummaryClick = 0;
+                const frame = Array.from(document.querySelectorAll('iframe[src]'))
+                    .find(item => eligible(item) && known.get(item)?.canvasOnly && !known.get(item)?.pending);
+                if (!frame) {
+                    reportSummary(request, 'no-canvas-frame');
+                    probe();
+                    return;
+                }
+                const info = known.get(frame);
+                const id = Date.now().toString(36) + '-s' + (++sequence).toString(36) +
+                    '-' + Math.random().toString(36).slice(2, 9);
+                const origin = new URL(frame.getAttribute('src'), document.baseURI || location.href).origin;
+                info.pending = id;
+                info.summaryRequest = request;
+                info.button.disabled = true;
+                info.button.textContent = '擷取中';
+                frame.contentWindow.postMessage({ channel: readerBridgeChannel,
+                    type: 'capture', id, canvasOnly: true }, origin);
+                setTimeout(() => {
+                    if (info.pending !== id) return;
+                    info.pending = null;
+                    info.summaryRequest = null;
+                    info.button.disabled = false;
+                    info.button.textContent = '譯↗';
+                    reportSummary(request, 'capture-timeout');
+                }, 6000);
+            });
+        }
         function eligible(frame) {
             if (!frame || !frame.isConnected || !frame.contentWindow) return false;
             const raw = frame.getAttribute('src');
@@ -5405,6 +5447,7 @@
             if (data.type === 'ready' && (Number(data.textLength) >= 100 || data.canvasOnly === true)) {
                 if (event.origin !== new URL(frame.getAttribute('src'), document.baseURI || location.href).origin) return;
                 const entry = addButton(frame);
+                if (entry) entry.canvasOnly = data.canvasOnly === true;
                 if (data.canvasOnly === true && entry && !entry.pending)
                     entry.button.title = '另開目前 Canvas 畫面；圖譯需 OCR，並非完整正文';
                 const address = readerFrameAddress(frame.getAttribute('src'));
@@ -5432,6 +5475,30 @@
             }
             const info = known.get(frame);
             if (!info || !info.pending || info.pending !== data.id) return;
+            if (info.summaryRequest) {
+                if (event.origin !== new URL(frame.getAttribute('src'), document.baseURI || location.href).origin ||
+                    !['captured', 'failed'].includes(data.type)) return;
+                const request = info.summaryRequest;
+                info.pending = null;
+                info.summaryRequest = null;
+                info.button.disabled = false;
+                info.button.textContent = '譯↗';
+                if (data.type === 'failed' || !data.metrics?.canvasOnly ||
+                    typeof data.html !== 'string' || data.html.length > 1800000) {
+                    reportSummary(request, 'capture-failed');
+                    return;
+                }
+                const template = document.createElement('template');
+                template.innerHTML = data.html;
+                const images = Array.from(template.content.querySelectorAll('img[data-tm-reader-canvas="true"]'))
+                    .map(image => image.getAttribute('src') || '')
+                    .filter(src => readerIsImageData(src) && /^data:image\/(?:png|jpeg|webp);base64,/i.test(src))
+                    .slice(0, 2);
+                if (!images.length) { reportSummary(request, 'no-image'); return; }
+                window.dispatchEvent(new CustomEvent('tm-embedded-reader:summary-ocr',
+                    { detail: { id: request, images } }));
+                return;
+            }
             if (data.type === 'failed') {
                 try { GM_deleteValue(readerReplayKey + data.id); } catch (_) {}
                 info.pending = null;
@@ -8838,6 +8905,59 @@
         if (old) Promise.resolve(old.terminate()).catch(() => {});
     }
 
+    // The bookmark button may explicitly request OCR on the public Artifact
+    // itself. Reuse this script's existing worker, never upload pixels.
+    if (location.origin === 'https://claude.ai' && /^\/artifact\/[A-Za-z0-9_-]+\/?$/.test(location.pathname)) {
+        let trustedClick = 0, directBusy = false;
+        document.addEventListener('click', event => {
+            if (event.isTrusted && event.target?.closest?.('#tm-blog-bookmarks-capture-article'))
+                trustedClick = Date.now();
+        }, true);
+        window.addEventListener('tm-embedded-reader:summary-ocr', event => {
+            const id = event.detail?.id, images = event.detail?.images;
+            if (directBusy || !trustedClick || Date.now() - trustedClick > 10000 ||
+                typeof id !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(id) ||
+                !Array.isArray(images) || !images.length || images.length > 2 ||
+                images.some(src => typeof src !== 'string' || src.length > 600000 ||
+                    !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(src))) return;
+            trustedClick = 0;
+            directBusy = true;
+            pending++;
+            clearTimeout(idleTimer);
+            const report = detail => window.dispatchEvent(new CustomEvent('tm-embedded-reader:summary-result',
+                { detail: { id, ...detail } }));
+            queue = queue.then(async () => {
+                try {
+                    const engine = await getWorker();
+                    const parts = [];
+                    for (const src of images) {
+                        const image = await timeout(new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = () => resolve(img);
+                            img.onerror = () => reject(new Error('Invalid canvas snapshot'));
+                            img.src = src;
+                        }), 10000);
+                        const { canvas, width } = draw(image, image.naturalWidth, image.naturalHeight);
+                        const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
+                        if (hasRecognizedText(data)) {
+                            const text = readingColumns(data, width).flatMap(col => [col.heading, ...col.paragraphs])
+                                .filter(Boolean).join('\n').trim();
+                            if (text && !parts.includes(text)) parts.push(text);
+                        }
+                    }
+                    report({ text: parts.join('\n\n').slice(0, 89000) });
+                } catch (error) {
+                    release();
+                    report({ error: 'ocr-failed' });
+                }
+            }).catch(console.warn).finally(() => {
+                directBusy = false;
+                pending--;
+                if (!pending) idleTimer = setTimeout(release, IDLE_MS);
+                refreshMenu();
+            });
+        });
+    }
     function enqueue(state) {
         if (state.busy) return state.job;
         const src = state.src;
@@ -8921,7 +9041,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-12_1.0.39";
+        const installedVersion = "2026-12-12_1.0.40";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
