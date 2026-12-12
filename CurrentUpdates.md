@@ -1,3 +1,8 @@
+## Skip MathJax glyphs in scrollport discovery — 2026-12-13
+
+- [Responsive Scroll Position Indicator 2026-12-13_1.4.8](src/ResponsiveScrollIndicator.user.js): prune rendered MathJax subtrees from full and incremental scrollport discovery, and ignore their internal mutations. Preserve page and ordinary nested scroll markers.
+- Reload [VP vs VNP](https://www.daniellowengrub.com/blog/2026/11/29/vnp). Check page scrolling, translation responsiveness and report access; native translation correctness is not changed.
+
 ## Cross-site recent script versions — 2026-12-13
 
 - [Web Diagnostics 2026-12-13_1.2.28](src/WebDiagnostics.user.js): remember observed script versions for 30 days locally (200 records maximum), no visited URLs, network calls or new timers. Plain semantic versions from external repos are accepted. Reload [Example Domain](https://example.org/) after visiting a site-specific script page and submit a report; recent observations remain distinct from current execution.
