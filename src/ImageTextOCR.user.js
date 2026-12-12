@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.8
+// @version      2026-12-13_1.0.9
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -30,7 +30,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.8","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -995,12 +995,13 @@
         refreshMenu();
     }
     function imagesIn(node,callback){
-        if(node.nodeType!==1||node.closest('['+own+']'))return;
+        if(node.nodeType!==1||node.closest('['+own+']')||node.closest('mjx-container'))return;
         if(node.tagName==='IMG')callback(node);else node.querySelectorAll('img').forEach(callback);
     }
     for(const image of document.images)observe(image);
     new MutationObserver(records=>{
         for(const record of records){
+            if(record.target?.closest?.('mjx-container'))continue;
             for(const node of record.addedNodes)imagesIn(node,observe);
             for(const node of record.removedNodes)imagesIn(node,image=>{if(!image.isConnected)remove(image);});
         }

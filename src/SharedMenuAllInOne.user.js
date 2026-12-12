@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.39
+// @version      2026-12-13_1.0.40
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -41,7 +41,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.39","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.40","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -81,7 +81,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -864,7 +864,7 @@
     }
 
     function processAddedNode(node) {
-        if (!node || node.nodeType !== Node.ELEMENT_NODE) {
+        if (!node || node.nodeType !== Node.ELEMENT_NODE || node.closest?.('mjx-container')) {
             return;
         }
 
@@ -887,6 +887,8 @@
         const observer = new MutationObserver((mutationsList) => {
             for (let i = 0; i < mutationsList.length; i += 1) {
                 const mutation = mutationsList[i];
+                // MathJax renderer mutations do not add outbound article links.
+                if (mutation.target?.closest?.('mjx-container')) continue;
                 if (mutation.type === 'childList') {
                     const addedNodes = mutation.addedNodes;
                     for (let j = 0; j < addedNodes.length; j += 1) {
@@ -965,7 +967,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1719,7 +1721,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.36","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.36","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3560,7 +3562,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.39"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4428,7 +4430,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.66","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.39"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.40"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -5540,9 +5542,10 @@
                 if (++times >= 12) clearInterval(timer);
             }, 1000);
             new MutationObserver((mutations) => {
-                if (mutations.some((mutation) => Array.from(mutation.addedNodes || [])
-                    .some((node) => node.nodeType === 1
-                        && (node.tagName === 'IFRAME' || node.querySelector?.('iframe'))))) {
+                if (mutations.some((mutation) => !isRenderedMathNode(mutation.target)
+                    && Array.from(mutation.addedNodes || [])
+                        .some((node) => node.nodeType === 1 && !isRenderedMathNode(node)
+                            && (node.tagName === 'IFRAME' || node.querySelector?.('iframe'))))) {
                     probe();
                 }
             }).observe(document.documentElement, { childList: true, subtree: true });
@@ -7718,7 +7721,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.8","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.39"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.40"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8683,12 +8686,13 @@
         refreshMenu();
     }
     function imagesIn(node,callback){
-        if(node.nodeType!==1||node.closest('['+own+']'))return;
+        if(node.nodeType!==1||node.closest('['+own+']')||node.closest('mjx-container'))return;
         if(node.tagName==='IMG')callback(node);else node.querySelectorAll('img').forEach(callback);
     }
     for(const image of document.images)observe(image);
     new MutationObserver(records=>{
         for(const record of records){
+            if(record.target?.closest?.('mjx-container'))continue;
             for(const node of record.addedNodes)imagesIn(node,observe);
             for(const node of record.removedNodes)imagesIn(node,image=>{if(!image.isConnected)remove(image);});
         }
@@ -8894,7 +8898,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.39";
+        const installedVersion = "2026-12-13_1.0.40";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

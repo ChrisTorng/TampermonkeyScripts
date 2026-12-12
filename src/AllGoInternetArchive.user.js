@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         All Go InternetArchive Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-13_1.3.27
+// @version      2026-12-13_1.3.28
 // @description  Add a quick Internet Archive action in the shared floating menu and mark Archive Today links.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -83,7 +83,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.27","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -866,7 +866,7 @@
     }
 
     function processAddedNode(node) {
-        if (!node || node.nodeType !== Node.ELEMENT_NODE) {
+        if (!node || node.nodeType !== Node.ELEMENT_NODE || node.closest?.('mjx-container')) {
             return;
         }
 
@@ -889,6 +889,8 @@
         const observer = new MutationObserver((mutationsList) => {
             for (let i = 0; i < mutationsList.length; i += 1) {
                 const mutation = mutationsList[i];
+                // MathJax renderer mutations do not add outbound article links.
+                if (mutation.target?.closest?.('mjx-container')) continue;
                 if (mutation.type === 'childList') {
                     const addedNodes = mutation.addedNodes;
                     for (let j = 0; j < addedNodes.length; j += 1) {

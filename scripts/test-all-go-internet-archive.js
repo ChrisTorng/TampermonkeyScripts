@@ -102,3 +102,27 @@ describe('AllGoInternetArchive on captured pages', () => {
         );
     });
 });
+
+
+test('MathJax glyph mutations do not trigger archive-link scans but ordinary links still work', () => {
+    const h = executeAllGo('https://www.daniellowengrub.com/blog/2026/11/29/vnp');
+    const math = h.document.createElement('mjx-container');
+    h.appendToBody(math);
+    let scans = 0;
+    const nodes = [];
+    for (let i = 0; i < 1000; i++) {
+        const glyph = h.document.createElement('mjx-c');
+        const query = glyph.querySelectorAll.bind(glyph);
+        glyph.querySelectorAll = selector => { if (selector === 'a[href]') scans++; return query(selector); };
+        math.appendChild(glyph);
+        nodes.push(glyph);
+    }
+    h.triggerMutation(nodes, { target: math });
+    h.triggerMutation(nodes, { target: h.document.body });
+    assert.equal(scans, 0);
+    const link = h.document.createElement('a');
+    link.setAttribute('href', 'https://www.newyorker.com/news/example');
+    h.appendToBody(link);
+    h.triggerMutation([link]);
+    assert(link.querySelector('.agi-archive-today-icon'));
+});

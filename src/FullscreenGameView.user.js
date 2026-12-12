@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fullscreen Game View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-13_1.3.7
+// @version      2026-12-13_1.3.8
 // @description  Show visible fullscreen controls on embedded videos, rotate landscape media, and preserve Nitter poster and Back behavior.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -23,7 +23,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Fullscreen Game View","version":"2026-12-13_1.3.7","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"Fullscreen Game View","version":"2026-12-13_1.3.8","namespace":"http://tampermonkey.net/","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -980,7 +980,11 @@ body:has(#task-detail-root) {
             mountButtons();
         });
     }
+    function isRenderedMath(node) {
+        return Boolean(node?.closest?.('mjx-container'));
+    }
     function isMediaNode(node) {
+        if (isRenderedMath(node)) return false;
         return Boolean(['iframe', 'video', 'canvas', 'img', '[role="application"]',
             '#playground', '.game-page-inner'].some(
             (selector) => node?.matches?.(selector)) ||
@@ -988,6 +992,8 @@ body:has(#task-detail-root) {
     }
     new MutationObserver((changes) => {
         const relevant = changes.some((change) => {
+            // Renderer-owned glyph changes cannot introduce a media target.
+            if (isRenderedMath(change.target)) return false;
             if (change.type === 'childList') {
                 return Array.from(change.addedNodes || []).some(isMediaNode) ||
                     Array.from(change.removedNodes || []).some(isMediaNode);

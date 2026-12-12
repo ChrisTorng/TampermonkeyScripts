@@ -1,3 +1,8 @@
+## Avoid redundant formula media and link discovery — 2026-12-13
+
+- [Fullscreen Game View 2026-12-13_1.3.8](src/FullscreenGameView.user.js) and [All in One 2026-12-13_1.0.40](src/SharedMenuAllInOne.user.js): skip MathJax-renderer mutations in media, archive-link, OCR-image and iframe discovery; keep ordinary dynamic content detection. Standalone alternatives: [AllGoInternetArchive 2026-12-13_1.3.28](src/AllGoInternetArchive.user.js), [ImageTextOCR 2026-12-13_1.0.9](src/ImageTextOCR.user.js), [TranslatePreformattedText 2026-12-13_1.5.67](src/TranslatePreformattedText.user.js).
+- Reload [VP vs VNP](https://www.daniellowengrub.com/blog/2026/11/29/vnp) and [a dynamic game](https://arcprize.org/tasks/ls20). Native Edge MathJax corruption and translation stalls may persist; verify responsiveness and fullscreen controls separately.
+
 ## Skip MathJax glyphs in scrollport discovery — 2026-12-13
 
 - [Responsive Scroll Position Indicator 2026-12-13_1.4.8](src/ResponsiveScrollIndicator.user.js): prune rendered MathJax subtrees from full and incremental scrollport discovery, and ignore their internal mutations. Preserve page and ordinary nested scroll markers.

@@ -1093,3 +1093,33 @@ describe('Fullscreen photos, orientation, and actual Back history', () => {
         assert.equal(goneBack, 0);
     });
 });
+
+
+test('MathJax glyph mutations do not trigger media discovery but late video still mounts', () => {
+    const h = createHarness({ url: 'https://www.daniellowengrub.com/blog/2026/11/29/vnp' });
+    h.context.globalThis = h.context;
+    vm.runInNewContext(scriptContents, h.context, { filename: scriptPath });
+    const math = h.document.createElement('mjx-container');
+    h.appendToBody(math);
+    let mediaQueries = 0;
+    const nodes = [];
+    for (let i = 0; i < 1000; i++) {
+        const glyph = h.document.createElement('mjx-c');
+        const query = glyph.querySelector.bind(glyph);
+        glyph.querySelector = selector => { mediaQueries++; return query(selector); };
+        math.appendChild(glyph);
+        nodes.push(glyph);
+    }
+    h.triggerMutation(nodes, { target: math });
+    h.triggerMutation(nodes, { target: h.document.body });
+    h.flushAnimationFrames();
+    assert.equal(mediaQueries, 0);
+    const wrapper = h.document.createElement('div');
+    const video = h.document.createElement('video');
+    video._rect = {left:0, top:100, width:360, height:230, right:360, bottom:330};
+    wrapper.appendChild(video);
+    h.appendToBody(wrapper);
+    h.triggerMutation([wrapper]);
+    h.flushAnimationFrames();
+    assert(h.document.getElementById('tm-fullscreen-game-view-button'));
+});
