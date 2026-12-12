@@ -42,6 +42,15 @@ function menuTools(harness) {
     return harness.document.querySelectorAll('[data-floating-tool]');
 }
 
+function styledMenuOrder(harness) {
+    const keys = new Set(menuTools(harness).map(button => button.getAttribute('data-floating-tool')));
+    const style = harness.document.querySelector('[data-floating-order]');
+    return Array.from(style.textContent.matchAll(/\[data-floating-tool="([^"]+)"\] \{ order: (\d+)/g))
+        .sort((a, b) => Number(a[2]) - Number(b[2]))
+        .map(match => match[1])
+        .filter(key => keys.has(key));
+}
+
 describe('shared floating menu', () => {
 
     test('one collapsed menu owns the four controls in a stable order', () => {
@@ -65,7 +74,7 @@ describe('shared floating menu', () => {
         assert(!css.includes('display: flex !important; align-items: center !important; justify-content: center !important; font-size: 0'));
         assert.equal(toggle.getAttribute('aria-expanded'), 'false');
         assert.equal(close.hidden, true);
-        assert.deepEqual(menuTools(harness).map((button) => button.getAttribute('data-floating-tool')), ['archive', 'mobile', 'dark', 'translate']);
+        assert.deepEqual(styledMenuOrder(harness), ['archive', 'mobile', 'dark', 'translate']);
         assert(menuTools(harness).every((button) => button.hidden));
         toggle.click();
         assert.equal(toggle.getAttribute('aria-expanded'), 'true');
@@ -83,8 +92,7 @@ describe('shared floating menu', () => {
         const harness = run(['mobile', 'dark', 'archive'], { url: page });
         const menu = harness.document.getElementById('tm-shared-floating-menu');
         const style = harness.document.getElementById('tm-shared-floating-menu-style');
-        assert.deepEqual(menuTools(harness).map((button) => button.getAttribute('data-floating-tool')),
-            ['archive', 'mobile', 'dark']);
+        assert.deepEqual(styledMenuOrder(harness), ['archive', 'mobile', 'dark']);
 
         menu.parentNode.removeChild(menu);
         style.parentNode.removeChild(style);
@@ -102,6 +110,26 @@ describe('shared floating menu', () => {
         dark.click();
         assert.equal(dark.getAttribute('aria-pressed'), 'true');
         assert.equal(menu.getAttribute('data-floating-expanded'), 'false');
+    });
+
+    test('an older translation observer can move OCR without triggering a second DOM reorder', () => {
+        const harness = run(['translate', 'dark', 'mobile', 'archive'], { pre: true });
+        const menu = harness.document.getElementById('tm-shared-floating-menu');
+        const ocr = harness.document.createElement('button');
+        ocr.setAttribute('data-floating-tool', 'image-ocr');
+        ocr.setAttribute('data-floating-available', 'true');
+        // The four-action sorter treated OCR as unknown and moved it ahead of its known buttons.
+        menu.insertBefore(ocr, menuTools(harness)[0]);
+        const legacyOrder = menuTools(harness);
+        harness.triggerMutation([ocr], { target: menu });
+        assert.deepEqual(menuTools(harness), legacyOrder);
+        assert.deepEqual(styledMenuOrder(harness), ['archive', 'mobile', 'dark', 'translate', 'image-ocr']);
+        assert.equal(menu.querySelectorAll('[data-floating-order]').length, 1);
+        const style = menu.querySelector('[data-floating-order]');
+        menu.removeChild(style);
+        harness.triggerMutation([], { target: menu, removedNodes: [style] });
+        assert.equal(menu.querySelectorAll('[data-floating-order]').length, 1);
+        assert.deepEqual(menuTools(harness), legacyOrder);
     });
 
     test('unavailable translation control and empty menu stay hidden', () => {

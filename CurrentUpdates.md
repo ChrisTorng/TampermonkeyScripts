@@ -1,3 +1,9 @@
+## Shared menu no longer freezes pages — 2026-12-12
+
+- [All in One 2026-12-12_1.0.38](src/SharedMenuAllInOne.user.js) keeps menu order without moving buttons, even if an older standalone translation script is still active.
+- Standalone installs should update these together: [AllGoInternetArchive 2026-12-12_1.3.27](src/AllGoInternetArchive.user.js), [InternetArchive 2026-12-12_1.5.26](src/InternetArchive.user.js), [ForceMobileView 2026-12-12_2.1.36](src/ForceMobileView.user.js), [ForceDarkMode 2026-12-12_2.0.27](src/ForceDarkMode.user.js), [TranslatePreformattedText 2026-12-12_1.5.65](src/TranslatePreformattedText.user.js), and [Image Text OCR 2026-12-12_1.0.8](src/ImageTextOCR.user.js).
+- Reload [GitHub](https://github.com/) and [Microsoft](https://www.microsoft.com/zh-tw); both should display normally and the floating menu should respond.
+
 ## No passive cross-origin OCR requests — 2026-12-11
 
 - [All in One 2026-12-11_1.0.37](src/SharedMenuAllInOne.user.js) or [Image Text OCR 2026-12-11_1.0.7](src/ImageTextOCR.user.js) (standalone only): passive screening never downloads images; unknown pixels retain the manual action. Cross-origin image GET requests require explicit OCR activation. Replace wildcard connect with specific known domains.

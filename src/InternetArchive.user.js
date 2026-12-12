@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         InternetArchive Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-11_1.5.25
+// @version      2026-12-12_1.5.26
 // @description  Send most paywall articles to Internet Archive for archiving, hide fixed titles, and offer an Archive Today fallback.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -119,17 +119,23 @@
     }
 
     function floatingMenuRender(root) {
+        // Older installed copies also watch the menu. Moving its buttons can
+        // make two versions repeatedly undo each other's ordering.
+        if (!root.querySelector('[data-floating-order]')) {
+            const style = document.createElement('style');
+            style.setAttribute('data-floating-order', 'true');
+            const selector = '#' + FLOATING_MENU_ID;
+            style.textContent = [
+                selector + ' { reading-flow: flex-visual !important; }',
+                ...FLOATING_MENU_ORDER.map((key, index) =>
+                    selector + ' > [data-floating-tool="' + key + '"] { order: ' + (index + 1) + ' !important; }'),
+            ].join('\n');
+            root.appendChild(style);
+        }
         const toggle = root.querySelector('[data-floating-toggle]');
         const close = root.querySelector('[data-floating-close]');
         const dialog = root.querySelector('[data-floating-dialog]');
-        const currentButtons = Array.from(root.querySelectorAll('[data-floating-tool]'));
-        const buttons = [...currentButtons].sort((a, b) => FLOATING_MENU_ORDER.indexOf(a.getAttribute('data-floating-tool')) - FLOATING_MENU_ORDER.indexOf(b.getAttribute('data-floating-tool')));
-        if (buttons.some((button, index) => button !== currentButtons[index])) {
-            buttons.forEach((button) => {
-                root.removeChild(button);
-                root.appendChild(button);
-            });
-        }
+        const buttons = Array.from(root.querySelectorAll('[data-floating-tool]'));
         const available = buttons.some((button) => button.getAttribute('data-floating-available') === 'true');
         root.hidden = !available;
         const expanded = root.getAttribute('data-floating-expanded') === 'true';
@@ -525,8 +531,12 @@
             for (const record of records) {
                 if (record.target !== root) continue;
                 for (const button of record.removedNodes) {
-                    if (button.nodeType !== 1 || !button.hasAttribute('data-floating-tool')
-                        || button.isConnected) continue;
+                    if (button.nodeType !== 1 || button.isConnected) continue;
+                    if (button.hasAttribute('data-floating-order')) {
+                        changed = true;
+                        continue;
+                    }
+                    if (!button.hasAttribute('data-floating-tool')) continue;
                     const key = button.getAttribute('data-floating-tool');
                     if (root.querySelector(`[data-floating-tool="${key}"]`)) continue;
                     root.appendChild(button);
