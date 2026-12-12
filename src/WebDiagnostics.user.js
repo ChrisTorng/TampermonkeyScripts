@@ -723,7 +723,8 @@
     // responses, so this is diagnostic evidence, not an authentication API.
     function collectRunningScripts() {
         const scripts = [];
-        const request = generatedId();
+        const request = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID() : 'diag-' + Date.now() + '-' + Math.random().toString(36).slice(2);
         const responseType = 'tm-webdiag:versions:response:v1';
         const receive = event => {
             if (scripts.length >= 200 || typeof event.detail !== 'string' || event.detail.length > 1500) return;

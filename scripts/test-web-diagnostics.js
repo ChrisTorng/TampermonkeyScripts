@@ -812,3 +812,27 @@ test('full reports include imported inventory timestamp and default screenshot c
     assert.equal(report.screenshot.status, 'not-opted-in');
     assert.equal(renders, 0);
 });
+
+
+test('running versions are collected through shared document events and preserve standalone/bundle duplicates', async () => {
+    const { render } = require('./userscript-registry');
+    const { h, calls } = run('https://example.org/', h => {
+        h.context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options.detail; } };
+    });
+    const header = '// ==UserScript==\n// @name Example Script\n// @namespace example\n// @version 2026-12-13_1.0.1\n// ==/UserScript==';
+    vm.runInNewContext(render(header), h.context);
+    vm.runInNewContext(render(header, '2026-12-13_1.0.39'), h.context);
+    h.document.getElementById('tm-webdiag-toggle').click();
+    await Promise.resolve();
+    h.document.getElementById('tm-webdiag-submit').click();
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    const report = calls.find(c => c.url.endsWith('/api/report')).data.report;
+    const observed = report.userscriptInventory.running;
+    assert.equal(observed.status, 'observed-current-document');
+    const examples = observed.scripts.filter(item => item.name === 'Example Script');
+    assert.equal(examples.length, 2);
+    assert.equal(examples[0].version, '2026-12-13_1.0.1');
+    assert.equal(examples[0].bundledIn, null);
+    assert.equal(examples[1].bundledIn, '2026-12-13_1.0.39');
+    assert(observed.scripts.some(item => item.name === 'Web Diagnostics'));
+});
