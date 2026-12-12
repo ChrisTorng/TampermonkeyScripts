@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-12_1.0.38
+// @version      2026-12-12_1.0.39
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -5103,11 +5103,11 @@
         return (body ? (typeof body.innerText === 'string' ? body.innerText : body.textContent || '') : '').trim();
     }
 
-    function readerCapture(targetNodes = Array.from(document.querySelectorAll(readerReturnSelector))) {
+    function readerCapture(targetNodes = Array.from(document.querySelectorAll(readerReturnSelector)), forceCanvas = false) {
         const text = readerText();
         if (!document.body) throw new Error('No readable article content');
         if (document.body.querySelector('input[type="password"]')) throw new Error('Login form excluded');
-        if (text.length < 100) {
+        if (forceCanvas || text.length < 100) {
             const wrapper = document.createElement('div');
             wrapper.setAttribute('lang', document.documentElement.lang || 'en');
             for (const canvas of readerCanvasCandidates()) {
@@ -5222,13 +5222,13 @@
             if (data.type !== 'capture' || !/^[a-z0-9-]{8,80}$/i.test(data.id || '')) return;
             try {
                 const targets = Array.from(document.querySelectorAll(readerReturnSelector));
-                const result = readerCapture(targets);
+                const result = readerCapture(targets, data.canvasOnly === true);
                 capturedTargets.set(data.id, targets);
                 if (capturedTargets.size > 16) capturedTargets.delete(capturedTargets.keys().next().value);
                 const key = readerReplayKey + data.id;
                 const trace = { version: readerReplayVersion, capture: 'no-authorization' };
                 // Keep source bytes in private GM storage; only status crosses postMessage.
-                const request = await readerWaitValue(key, v => v?.state === 'request');
+                const request = result.metrics.canvasOnly ? null : await readerWaitValue(key, v => v?.state === 'request');
                 if (request?.state === 'request' && request.parentOrigin === event.origin &&
                     request.frameOrigin === location.origin && Date.now() <= request.expires &&
                     request.expires - Date.now() <= 30000 &&
@@ -5579,6 +5579,8 @@
         const status = document.getElementById('iframe-viewer-mode');
         const toggle = document.getElementById('iframe-viewer-mode-toggle');
         if (!host || !status || !toggle) return;
+        const capture = document.getElementById('iframe-viewer-capture');
+        let pendingCanvas = '', canvasTimer;
         let frame, probeTimer, deadline, ready = false, visible = false;
         let lastAck = 0, stopped = false, replaying = false, replayToken = '', generation = 0;
         const diagnostic = document.getElementById('iframe-viewer-replay-diagnostic');
@@ -5592,12 +5594,16 @@
             host.classList.toggle('is-active', show);
             target.hidden = show;
             toggle.textContent = show ? '翻譯閱讀' : '互動模式';
+            if (capture) capture.hidden = !(show && ready && info.canvasOnly && !replaying);
             status.textContent = show ? (replaying ? '本機互動重播（' +
                 (record.replay.method === 'response' ? '原始 HTML' : 'DOM') + '）' : '原始互動內容') :
                 (info.canvasOnly ? '目前畫面快照；可用圖譯，非完整正文' : '靜態翻譯閱讀');
         }
         function stop(message) {
             const tryReplay = !replaying && readerValidReplay(record.replay);
+            clearTimeout(canvasTimer);
+            pendingCanvas = '';
+            if (capture) capture.disabled = false;
             stopped = true;
             ++generation;
             clearInterval(probeTimer);
@@ -5624,6 +5630,46 @@
         function onMessage(event) {
             const data = event.data;
             if (event.source !== frame?.contentWindow) return;
+            if (info.canvasOnly && !replaying && pendingCanvas && event.origin === url.origin &&
+                data?.channel === readerBridgeChannel && data.id === pendingCanvas &&
+                ['captured', 'failed'].includes(data.type)) {
+                pendingCanvas = '';
+                clearTimeout(canvasTimer);
+                if (capture) capture.disabled = false;
+                if (data.type === 'failed' || !data.metrics?.canvasOnly ||
+                    typeof data.html !== 'string' || data.html.length > 1800000) {
+                    status.textContent = '目前畫面擷取失敗';
+                    return;
+                }
+                const template = document.createElement('template');
+                template.innerHTML = data.html;
+                const existing = Array.from(target.querySelectorAll('img[data-tm-reader-canvas="true"]'));
+                let added = 0;
+                for (const item of template.content.querySelectorAll('img[data-tm-reader-canvas="true"]')) {
+                    const src = item.getAttribute('src') || '';
+                    if (existing.length >= 6 || !readerIsImageData(src) ||
+                        !/^data:image\/(?:png|jpeg|webp);base64,/i.test(src) ||
+                        existing.some(image => image.getAttribute('src') === src)) continue;
+                    const image = document.createElement('img');
+                    image.setAttribute('src', src);
+                    image.setAttribute('data-tm-reader-canvas', 'true');
+                    image.setAttribute('alt', 'Canvas snapshot');
+                    image.style.cssText = 'display:block;width:100%;max-width:100%;height:auto;margin:0 auto';
+                    target.appendChild(image);
+                    record.html += image.outerHTML;
+                    existing.push(image);
+                    added++;
+                }
+                if (!added) {
+                    status.textContent = existing.length >= 6 ? '已達六張快照上限' : '沒有新的畫面';
+                    return;
+                }
+                try { sessionStorage.setItem('tm-iframe-viewer:' + id, JSON.stringify(record)); }
+                catch (_) { /* Current tab still retains the captures. */ }
+                mode(false);
+                status.textContent = '已加入目前畫面；可逐張圖譯';
+                return;
+            }
             if (replaying) {
                 if (event.origin !== 'null' || data?.channel !== readerReplayChannel ||
                     data.token !== replayToken) return;
@@ -5722,6 +5768,18 @@
                 if (run === generation && !ready) stop('未能確認互動內容載入，顯示靜態快照');
             }, readerValidReplay(record.replay) ? 5000 : 15000);
         }
+        if (capture && info.canvasOnly) capture.addEventListener('click', () => {
+            if (!ready || !visible || replaying || pendingCanvas || !frame?.contentWindow) return;
+            pendingCanvas = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+            capture.disabled = true;
+            status.textContent = '正在擷取目前畫面…';
+            frame.contentWindow.postMessage({ channel: readerBridgeChannel, type: 'capture', id: pendingCanvas, canvasOnly: true }, url.origin);
+            canvasTimer = setTimeout(() => {
+                pendingCanvas = '';
+                capture.disabled = false;
+                status.textContent = '擷取逾時，可再試一次';
+            }, 6000);
+        });
         toggle.addEventListener('click', () => {
             if (ready) mode(!visible);
             else if (stopped) start();
@@ -8863,7 +8921,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-12_1.0.38";
+        const installedVersion = "2026-12-12_1.0.39";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

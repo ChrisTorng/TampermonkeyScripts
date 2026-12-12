@@ -299,6 +299,22 @@ describe('generic iframe translation reader', () => {
         return { ...result, anchor, address, target, title, url, readerUrl, liveHost, modeStatus, modeToggle };
     }
 
+    test('Canvas reader starts with the snapshot and only loads the live frame on request', async () => {
+        const id = 'canvas-viewer-12345';
+        const store = new Map([['tm-embedded-reader:' + id, {
+            html: '<img data-tm-reader-canvas="true" src="data:image/png;base64,AAAA">',
+            createdAt: Date.now(), canvasOnly: true,
+            live: { url: 'https://embed.example.org/slide', textLength: 0, canvasOnly: true, graphics: 1, height: 500 }
+        }]]);
+        const reader = makeReader(id, store);
+        await settle();
+        assert.equal(reader.liveHost.querySelector('iframe'), null);
+        assert.equal(reader.target.hidden, false);
+        assert.equal(reader.modeToggle.hidden, false);
+        reader.modeToggle.click();
+        assert(reader.liveHost.querySelector('iframe'));
+    });
+
     async function settle() {
         for (let i = 0; i < 9; i++) await Promise.resolve();
     }
