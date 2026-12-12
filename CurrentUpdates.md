@@ -1,3 +1,10 @@
+## Web Diagnostics and all script version registration — 2026-12-13
+
+- [WebDiagnostics 2026-12-13_1.2.27](src/WebDiagnostics.user.js) · [SharedMenuAllInOne 2026-12-13_1.0.39](src/SharedMenuAllInOne.user.js): disable/remove the old Translation Diagnostics script, install Web Diagnostics, and pair again if necessary. Full reports include current-document and captured-frame script versions, standalone/bundle provenance, optional imported inventory, and default viewport reconstruction. No passive uploads.
+- Six standalone alternatives (keep disabled when using All in One): [AllGoInternetArchive 2026-12-13_1.3.27](src/AllGoInternetArchive.user.js) · [InternetArchive 2026-12-13_1.5.26](src/InternetArchive.user.js) · [ForceMobileView 2026-12-13_2.1.36](src/ForceMobileView.user.js) · [ForceDarkMode 2026-12-13_2.0.27](src/ForceDarkMode.user.js) · [TranslatePreformattedText 2026-12-13_1.5.66](src/TranslatePreformattedText.user.js) · [ImageTextOCR 2026-12-13_1.0.8](src/ImageTextOCR.user.js).
+- Independent scripts: [ArchiveToday 2026-12-13_1.2.12](src/ArchiveToday.user.js) · [ArticlesExternalNewTab 2026-12-13_2.1.9](src/ArticlesExternalNewTab.user.js) · [AutoOpenNewArticles 2026-12-13_1.9.7](src/AutoOpenNewArticles.user.js) · [BetterDiscord 2026-12-13_1.0.12](src/BetterDiscord.user.js) · [CodingOptimizer 2026-12-13_1.0.8](src/CodingOptimizer.user.js) · [FixFloating 2026-12-13_1.0.4](src/FixFloating.user.js) · [FullscreenGameView 2026-12-13_1.3.7](src/FullscreenGameView.user.js) · [GoogleTranslate 2026-12-13_1.0.7](src/GoogleTranslate.user.js) · [HackerNewsComments 2026-12-13_1.5.6](src/HackerNewsComments.user.js) · [HideBanner 2026-12-13_1.5.7](src/HideBanner.user.js) · [Medium 2026-12-13_3.2.3](src/Medium.user.js) · [NativeKeyboardViewport 2026-12-13_1.0.1](src/NativeKeyboardViewport.user.js) · [RedditHideAppPopup 2026-12-13_1.0.1](src/RedditHideAppPopup.user.js) · [RedirectUrls 2026-12-13_1.6.4](src/RedirectUrls.user.js) · [ResponsiveScrollIndicator 2026-12-13_1.4.7](src/ResponsiveScrollIndicator.user.js) · [TheNeuronDaily 2026-12-13_1.0.2](src/TheNeuronDaily.user.js) · [TranslationCrashGuard 2026-12-13_1.0.1](src/TranslationCrashGuard.user.js) · [YouTubeTools 2026-12-13_1.8.8](src/YouTubeTools.user.js).
+- Update enabled scripts and reload [Example Domain](https://example.org/) or [Hacker News](https://news.ycombinator.com/). Open the report panel and check the observed count; submit a full report. Only registered scripts that entered execution on that document are visible.
+
 ## Avoid scanning MathJax glyph mutations — 2026-12-12
 
 - [All in One 2026-12-12_1.0.38](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-12_1.5.65](src/TranslatePreformattedText.user.js) (standalone only): skip renderer-owned MathJax mutation records; do not rewrite formulas or change native translation.
@@ -32,25 +39,25 @@
 
 ## Defer a persistent web issue — 2026-12-10
 
-- [TranslationDiagnostics 2026-12-10_1.2.25](src/TranslationDiagnostics.user.js): 暫時放棄 uses the full diagnostic capture and marks the issue unresolved and deferred.
+- [Web Diagnostics 2026-12-10_1.2.25](src/WebDiagnostics.user.js): 暫時放棄 uses the full diagnostic capture and marks the issue unresolved and deferred.
 - Reload [a Hacker News thread](https://news.ycombinator.com/item?id=50805617); the footer offers 立即送出, 暫時放棄 and 回報成功.
 
 ## One-tap web verification — 2026-12-10
 
-- [TranslationDiagnostics 2026-12-10_1.2.24](src/TranslationDiagnostics.user.js): the lower-right 回報成功 sends a metadata-only confirmation; reload reporting moves above the footer.
+- [Web Diagnostics 2026-12-10_1.2.24](src/WebDiagnostics.user.js): the lower-right 回報成功 sends a metadata-only confirmation; reload reporting moves above the footer.
 - Reload [a Hacker News thread](https://news.ycombinator.com/item?id=50805617); open the report panel to check both footer actions. Only send success after verifying the relevant fix.
 
 ## Hacker News native translation stalls — 2026-12-10
 
 - [All in One 2026-12-10_1.0.33](src/SharedMenuAllInOne.user.js) or [ForceMobileView 2026-12-10_2.1.34](src/ForceMobileView.user.js) + [TranslatePreformattedText 2026-12-10_1.5.63](src/TranslatePreformattedText.user.js): minimal HN-specific CSS and no continuous translation subtree scans.
 - [ResponsiveScrollIndicator 2026-12-10_1.4.6](src/ResponsiveScrollIndicator.user.js), [FullscreenGameView 2026-12-10_1.3.6](src/FullscreenGameView.user.js), [ArticlesExternalNewTab 2026-12-10_2.1.8](src/ArticlesExternalNewTab.user.js): limit HN scroll scanning to PRE blocks, skip media observer, and use generated link arrows.
-- [TranslationDiagnostics 2026-12-10_1.2.22](src/TranslationDiagnostics.user.js): Tampermonkey menu command 網頁回報：顯示／恢復 opens the report panel without submitting.
+- [Web Diagnostics 2026-12-10_1.2.22](src/WebDiagnostics.user.js): Tampermonkey menu command 網頁回報：顯示／恢復 opens the report panel without submitting.
 - Disable the retired Math Translation Guard (not in main). Reload [260-comment thread](https://news.ycombinator.com/item?id=50805617) and [901-comment thread](https://news.ycombinator.com/item?id=50797973); actual Edge translation timing requires device verification.
 
 ## Large Hacker News discussions — 2026-12-10
 
 - [ForceMobileView 2026-12-10_2.1.32](src/ForceMobileView.user.js) or [SharedMenuAllInOne 2026-12-10_1.0.31](src/SharedMenuAllInOne.user.js): HN discussion font sizing uses CSS instead of per-element layout reads and mutations.
-- [TranslationDiagnostics 2026-12-10_1.2.21](src/TranslationDiagnostics.user.js): correct version metadata and record bounded anonymous long-task timings for explicitly submitted reports.
+- [Web Diagnostics 2026-12-10_1.2.21](src/WebDiagnostics.user.js): correct version metadata and record bounded anonymous long-task timings for explicitly submitted reports.
 - Reload [the 901-comment HN thread](https://news.ycombinator.com/item?id=50797973); verify readability, responsive report controls and native translation. Native Edge translation remains device-dependent.
 
 ## Viewport-aligned root scroll marker — 2026-12-10
@@ -84,7 +91,7 @@
 
 - [SharedMenuAllInOne 2026-12-02_1.0.23](src/SharedMenuAllInOne.user.js), or update the five standalone menu scripts together.
 - [AllGoInternetArchive 2026-12-02_1.3.24](src/AllGoInternetArchive.user.js) · [InternetArchive 2026-12-02_1.5.24](src/InternetArchive.user.js) · [ForceMobileView 2026-12-02_2.1.28](src/ForceMobileView.user.js) · [ForceDarkMode 2026-12-02_2.0.25](src/ForceDarkMode.user.js) · [TranslatePreformattedText 2026-12-02_1.5.60](src/TranslatePreformattedText.user.js)
-- Update installed standalone edge controls as well: [TranslationDiagnostics 2026-12-02_1.2.20](src/TranslationDiagnostics.user.js) · [HackerNewsComments 2026-12-02_1.5.5](src/HackerNewsComments.user.js) · [YouTubeTools 2026-12-02_1.8.7](src/YouTubeTools.user.js).
+- Update installed standalone edge controls as well: [Web Diagnostics 2026-12-02_1.2.20](src/WebDiagnostics.user.js) · [HackerNewsComments 2026-12-02_1.5.5](src/HackerNewsComments.user.js) · [YouTubeTools 2026-12-02_1.8.7](src/YouTubeTools.user.js).
 - Reload [Wikipedia](https://en.wikipedia.org/wiki/Parque_Arqueol%C3%B3gico_do_Solst%C3%ADcio). Collapsed Minerva sections retain their text layout for translation while staying visually collapsed. Native Edge translation output requires device verification.
 - On [Hacker News](https://news.ycombinator.com/item?id=50663595), scroll down to hide closed controls and slightly back toward the start to reveal them, including after pinch zoom.
 
@@ -101,7 +108,7 @@
 - [ForceDarkMode 2026-12-01_2.0.24](src/ForceDarkMode.user.js)
 - [TranslatePreformattedText 2026-12-01_1.5.57](src/TranslatePreformattedText.user.js)
 - [SharedMenuAllInOne 2026-12-01_1.0.20](src/SharedMenuAllInOne.user.js)
-- [TranslationDiagnostics 2026-12-01_1.2.19](src/TranslationDiagnostics.user.js)
+- [Web Diagnostics 2026-12-01_1.2.19](src/WebDiagnostics.user.js)
 - [HackerNewsComments 2026-12-01_1.5.4](src/HackerNewsComments.user.js)
 - [YouTubeTools 2026-12-01_1.8.6](src/YouTubeTools.user.js)
 - Exclude all BetaCats per-article bookmark stars from global scroll hiding, without changing their original docking logic. Other edge controls continue to hide and reveal. Update the bundle OR five standalone scripts, and the standalone edge-control scripts together.
@@ -115,7 +122,7 @@
 - [ForceDarkMode 2026-12-01_2.0.23](src/ForceDarkMode.user.js)
 - [TranslatePreformattedText 2026-12-01_1.5.56](src/TranslatePreformattedText.user.js)
 - [SharedMenuAllInOne 2026-12-01_1.0.19](src/SharedMenuAllInOne.user.js)
-- [TranslationDiagnostics 2026-12-01_1.2.18](src/TranslationDiagnostics.user.js)
+- [Web Diagnostics 2026-12-01_1.2.18](src/WebDiagnostics.user.js)
 - [HackerNewsComments 2026-12-01_1.5.3](src/HackerNewsComments.user.js)
 - [YouTubeTools 2026-12-01_1.8.5](src/YouTubeTools.user.js)
 - Scroll down to slide closed edge controls away; scroll up to reveal them. Keep expanded panels, inline article controls, fullscreen playback, and pinch anchoring independent. Update the bundle OR the five standalone menu scripts together.
@@ -123,7 +130,7 @@
 
 ## Layout-viewport report docking — 2026-12-01
 
-- [Translation Diagnostics 2026-12-01_1.2.16](src/TranslationDiagnostics.user.js): keep the report button and panel at the original layout viewport's lower-left edge during pinch zoom; do not chase the visual viewport or freeze document coordinates.
+- [Web Diagnostics 2026-12-01_1.2.16](src/WebDiagnostics.user.js): keep the report button and panel at the original layout viewport's lower-left edge during pinch zoom; do not chase the visual viewport or freeze document coordinates.
 - Test [micjm article](https://micjm.com/blog/lowering-perplexity-without-scaling/): reload, pinch zoom, pan and scroll the document; the button may leave the visible area but must not remain attached to article text. Android Edge verification required.
 
 ## Quirks-mode translation controls — 2026-11-29
@@ -133,12 +140,12 @@
 
 ## Local diagnostic TXT export — 2026-11-29
 
-- [Translation Diagnostics 2026-11-29_1.2.15](src/TranslationDiagnostics.user.js): capture the same sanitized report locally, then tap the TXT save link; no pairing or upload required. Upload failures also offer the captured report as a file.
+- [Web Diagnostics 2026-11-29_1.2.15](src/WebDiagnostics.user.js): capture the same sanitized report locally, then tap the TXT save link; no pairing or upload required. Upload failures also offer the captured report as a file.
 - Test [Hacker News discussion](https://news.ycombinator.com/item?id=50663595): reload, open the report panel, tap the local export and save the TXT file; attach it to ChatGPT. Native Android Edge download location still requires device verification.
 
 ## Keep report target and separate desktop columns — 2026-11-28
 
-- [Translation Diagnostics 2026-11-28_1.2.13](src/TranslationDiagnostics.user.js): submit at the same lower-left touch target within the panel; suppress Hacker News overlay while open.
+- [Web Diagnostics 2026-11-28_1.2.13](src/WebDiagnostics.user.js): submit at the same lower-left touch target within the panel; suppress Hacker News overlay while open.
 - [All in One 2026-11-28_1.0.16](src/SharedMenuAllInOne.user.js), or [Force Mobile View 2026-11-28_2.1.24](src/ForceMobileView.user.js): side-by-side viewport-width columns, horizontally scrollable, reset absolute sidebar positioning; avoid generic font/spacing overrides for the captured theme.
 - Test [Scott Aaronson blog](https://scottaaronson.blog/?p=10379): reload; scroll horizontally between article and sidebar; tap the report target twice without moving your finger.
 
@@ -150,7 +157,7 @@
 
 ## Rendered web diagnostics — 2026-11-28
 
-- [Install Translation Diagnostics 2026-11-28_1.2.12](src/TranslationDiagnostics.user.js).
+- [Install Web Diagnostics 2026-11-28_1.2.12](src/WebDiagnostics.user.js).
 - Public-text reports include readable CSSOM rules, computed element styles and visible viewport reconstruction, or an optionally attached native screenshot. Submit inside the panel, show capture/upload stages, skip expensive reconstruction on very large documents, and retain reports for one day. DOM reconstruction is not native screen capture; inaccessible styles and missing images are reported or may be absent.
 - **Test:** [Scott Aaronson blog](https://scottaaronson.blog/?p=10379) — reload after updating, report the current page before and after toggling mobile/dark mode.
 
@@ -193,12 +200,12 @@
 
 ## Document-anchored report controls during pinch zoom — 2026-11-27
 
-- [Install Translation Diagnostics 2026-11-27_1.2.9](src/TranslationDiagnostics.user.js) — preserve report control and panel document coordinates and their original CSS scale during pinch zoom; restore normal docking at the original page scale.
+- [Install Web Diagnostics 2026-11-27_1.2.9](src/WebDiagnostics.user.js) — preserve report control and panel document coordinates and their original CSS scale during pinch zoom; restore normal docking at the original page scale.
 - **Test:** [micjm](https://micjm.com/blog/lowering-perplexity-without-scaling/) — zoom around the report button to see it grow, then pan it naturally out of view. Android Edge device verification required.
 
 ## Report controls during pinch zoom — 2026-11-27
 
-- [Install Translation Diagnostics 2026-11-27_1.2.8](src/TranslationDiagnostics.user.js) — hide report button and panel during manual zoom; restore at the original scale without changing page layout or report state.
+- [Install Web Diagnostics 2026-11-27_1.2.8](src/WebDiagnostics.user.js) — hide report button and panel during manual zoom; restore at the original scale without changing page layout or report state.
 - **Test:** [micjm](https://micjm.com/) — reload, pinch zoom and pan; the report button should disappear until returning to the original scale. Android Edge device verification required.
 
 ## Independent iframe interactive replay — 2026-11-26
@@ -214,7 +221,7 @@
 
 ## Cross-origin iframe diagnostics — 2026-11-26
 
-- [Install Translation Diagnostics 2026-11-26_1.2.7](src/TranslationDiagnostics.user.js) — explicit reports include accessible direct child iframe DOM, SVG geometry and computed paint, script/style inventory and capture status. Frame responses stay in short-lived private GM storage; no iframe UI or unsolicited uploads. Script bodies, inputs and URL queries remain excluded.
+- [Install Web Diagnostics 2026-11-26_1.2.7](src/WebDiagnostics.user.js) — explicit reports include accessible direct child iframe DOM, SVG geometry and computed paint, script/style inventory and capture status. Frame responses stay in short-lived private GM storage; no iframe UI or unsolicited uploads. Script bodies, inputs and URL queries remain excluded.
 - **Test:** [Claude Artifact](https://claude.ai/artifact/CtQyX8qfYAF822bgHJHHE3) — after reloading, a report should contain a frame capture or an explicit no-response reason. The production reader is unchanged.
 
 ## Live iframe reader and graphic snapshots — 2026-11-26
@@ -225,7 +232,7 @@
 
 ## Compact diagnostic reporting and mobile iframe reader — 2026-11-26
 
-- [Install Translation Diagnostics 2026-11-26_1.2.5](src/TranslationDiagnostics.user.js) — tap Report twice at the same location to submit; public text is checked by default, success closes the panel, failures stay visible.
+- [Install Web Diagnostics 2026-11-26_1.2.5](src/WebDiagnostics.user.js) — tap Report twice at the same location to submit; public text is checked by default, success closes the panel, failures stay visible.
 - [Test Claude Artifact](https://claude.ai/artifact/CtQyX8qfYAF822bgHJHHE3) — open the standalone reader and reload it; mobile flex/grid snapshots use normal document flow. Android Edge verification required.
 
 ## Mastodon early language detection — 2026-11-24
@@ -236,7 +243,7 @@
 ## Mastodon language and report panel — 2026-11-24
 
 - [Install Shared Floating Menu — All in One 2026-11-24_1.0.5](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-11-24_1.5.41](src/TranslatePreformattedText.user.js) (not both) — repair a localized Mastodon document language when the primary English post loads.
-- [Install Translation Diagnostics 2026-11-24_1.2.4](src/TranslationDiagnostics.user.js) — fit the panel inside the visual viewport, hide the overlapping shared menu while open, keep actions compact, and show the report ID only in the panel.
+- [Install Web Diagnostics 2026-11-24_1.2.4](src/WebDiagnostics.user.js) — fit the panel inside the visual viewport, hide the overlapping shared menu while open, keep actions compact, and show the report ID only in the panel.
 - **Test:** [GrapheneOS post](https://grapheneos.social/@GrapheneOS/117645038299496084) — reload and check native translation; open the report panel and verify the header, buttons and result remain visible. Android Edge verification required.
 
 ## BetaCats 專用功能移交至 blog-bookmarks — 2026-11-23
@@ -277,7 +284,7 @@ Updated: 2026-11-21
 ## Large gallery performance and one-click diagnostics — 2026-11-21
 
 - [Install Translate Preformatted Text — 2026-11-21_1.5.34](src/TranslatePreformattedText.user.js) — batch global article scans once per DOM mutation delivery; preserve per-code controls and auto-translation.
-- [Install Translation Diagnostics — 2026-11-21_1.2.1](src/TranslationDiagnostics.user.js) — larger panel, hide pairing controls once paired, pinned bottom actions/status, explicit one-click refresh then single automatic structure report after page stabilizes (40-second cap).
+- [Install Web Diagnostics — 2026-11-21_1.2.1](src/WebDiagnostics.user.js) — larger panel, hide pairing controls once paired, pinned bottom actions/status, explicit one-click refresh then single automatic structure report after page stabilizes (40-second cap).
 - [Install Responsive Scroll Position Indicator — 2026-11-21_1.4.3](src/ResponsiveScrollIndicator.user.js) — keep very long-page gray scrollbar thumb at least 24 CSS pixels tall.
 - **Tests:** [VisualBasic.World gallery](https://visualbasic.world/) — verify that images and cards load promptly and the gray edge marker is visible; [Perplexity Decider](https://www.perplexity.ai/hub/blog/perplexity-decider) — English article translation unaffected; [Example.org](https://example.org/) — diagnostics panel close, pairing, and manual/auto controls.
 
@@ -294,7 +301,7 @@ Updated: 2026-11-21
 
 ## Universal web diagnostics — 2026-11-18
 
-- [Install Translation Diagnostics 2026-11-18_1.1.1](src/TranslationDiagnostics.user.js) — the report panel starts hidden, opens above its compact button, and has an always-accessible top-row close button. It is capped to 60% of the viewport height. Update and reload.
+- [Install Web Diagnostics 2026-11-18_1.1.1](src/WebDiagnostics.user.js) — the report panel starts hidden, opens above its compact button, and has an always-accessible top-row close button. It is capped to 60% of the viewport height. Update and reload.
 - The **Next page refresh** action only arms Console recording: it does **not** reload or upload anything. Refresh manually, then submit when ready.
 - **Tests:** [TechSpot](https://www.techspot.com/news/114558-nvidia-deliberately-kept-gpu-prices-high-through-circular.html) — no obstructing panel on entry, open/close works; [Perplexity Decider](https://www.perplexity.ai/hub/blog/perplexity-decider) — report stays accessible after navigation; [Example](https://example.org/) — no auto-upload.
 - Pairing uses a one-time 10-character code; after approval, user-initiated reports go to private Cloudflare KV for seven days.

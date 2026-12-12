@@ -65,9 +65,9 @@ Image OCR is included in All in One. Do not enable this standalone script alongs
 
 Update each script below separately as needed.
 
-### [Translation Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslationDiagnostics.user.js)
+### [Web Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js)
 
-Universal opt-in web diagnostics with sanitized DOM, CSS, rendered geometry, viewport reconstruction or an attached screenshot, translation diagnostics and console/error logs; private paired Cloudflare reporting with one-day retention, one-tap success confirmation, deferred issue reporting and local TXT export.
+Universal opt-in web diagnostics with automatic running-script and bundled-module versions, optional imported installed-script inventory, default viewport reconstruction, sanitized DOM/CSS, and private paired Cloudflare reporting (one-day retention). Replaces Translation Diagnostics; disable the old script before installing the new one, and pair again if required.
 
 
 

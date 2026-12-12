@@ -3,10 +3,10 @@
 - Cloudflare Worker: `tm-web-diagnostics` (`https://tm-web-diagnostics.christorng.workers.dev`)
 - Private KV binding: `REPORTS`, namespace title `tm-web-diagnostics-private`
 - Source: `cloudflare/web-diagnostics-worker.js`
-- Tampermonkey script: `src/TranslationDiagnostics.user.js`
+- Tampermonkey script: `src/WebDiagnostics.user.js`
 - No public report read/list endpoint. Reports are accessible only via the authorized Cloudflare management API.
 - Reports expire after one day; pending pairing requests after one hour.
-- Structure-only mode is the default. Public-page text requires explicit opt-in. Inputs, scripts, hydration data and secrets are excluded.
+- Explicit full reports default to public text and viewport reconstruction. Both can be disabled. Inputs, scripts, hydration data and secrets are excluded. `userscriptInventory.running` lists observed current-document registrations, with standalone and bundled-module provenance; captured child frames may contain their own inventory. Optional JSON import stores metadata and import date only. Entries are diagnostic evidence, not a privileged installed-script enumeration.
 - DOM capture is capped at four million characters, total upload at five MiB. Reports indicate truncation.
 
 ## One-time pairing
