@@ -1,3 +1,9 @@
+## Web Diagnostics and installed script inventory — 2026-12-12
+
+- [Web Diagnostics 2026-12-12_1.2.26](src/TranslationDiagnostics.user.js): renamed from Translation Diagnostics; retain the existing filename/update URL. If installation shows a new script, edit the old script's `@name` to `Web Diagnostics` in the dashboard first to preserve its settings. Avoid enabling both.
+- Export all scripts as JSON from Tampermonkey Dashboard → Utilities (omit storage/settings/resources), then import via the report panel. Only name, namespace, version and enabled state are retained; the snapshot is included in each full report with its import time. Re-export after script updates. Viewport reconstruction defaults on, can be disabled, and remains best-effort.
+- Reload [Example Domain](https://example.org/) and verify the report panel, import count and default screenshot checkbox.
+
 ## No passive cross-origin OCR requests — 2026-12-11
 
 - [All in One 2026-12-11_1.0.37](src/SharedMenuAllInOne.user.js) or [Image Text OCR 2026-12-11_1.0.7](src/ImageTextOCR.user.js) (standalone only): passive screening never downloads images; unknown pixels retain the manual action. Cross-origin image GET requests require explicit OCR activation. Replace wildcard connect with specific known domains.

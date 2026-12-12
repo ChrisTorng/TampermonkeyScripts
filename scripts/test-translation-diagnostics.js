@@ -605,7 +605,7 @@ test('report includes bounded anonymous long-task timing and the actual script v
     await Promise.resolve();
     await Promise.resolve();
     const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
-    assert.equal(report.diagnosticVersion, '2026-12-10_1.2.25');
+    assert.equal(report.diagnosticVersion, '2026-12-12_1.2.26');
     assert.equal(report.longTaskSupported, true);
     assert.equal(report.longTasks.length, 32);
     assert.equal(report.longTasks[0].startMs, 800);
@@ -683,7 +683,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
         put: async (...args) => saved.push(args),
     };
     const base = { deviceId, secret, page: 'https://news.ycombinator.com/item?private=gone#gone',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.25',
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-12_1.2.26',
         document: 'should not be stored', screenshot: 'should not be stored' };
     const submit = data => handler.fetch(new Request('https://worker.example/api/success', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
@@ -700,7 +700,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
     assert.equal(options.metadata.outcome, 'verified');
     const item = JSON.parse(serialized);
     assert.deepEqual(item.report, { outcome: 'verified', url: 'https://news.ycombinator.com/item',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-10_1.2.25' });
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-12_1.2.26' });
     assert.doesNotMatch(serialized, /private=|gone|should not be stored|abababab/);
     await submit({ ...base, page: 'https://example.org/item?id=123' });
     assert.equal(JSON.parse(saved[1][1]).report.publicThreadId, null);
@@ -765,4 +765,50 @@ test('paired worker keeps full deferred diagnostics, sets private index metadata
     assert.equal(storedReport.url, 'https://news.ycombinator.com/item');
     assert.equal((await (await post({ ...report, outcome: 'verified' })).json()).outcome, 'issue');
     assert.equal(stored[1][2].metadata.outcome, 'issue');
+});
+
+
+test('inventory parser extracts only metadata from full Tampermonkey JSON export', () => {
+    const source = '// ==UserScript==\n// @name Script A\n// @namespace local\n// @version 2.3.4\n// ==/UserScript==\nconst privateCode = "hidden";';
+    const start = script.indexOf('    function metadataField');
+    const end = script.indexOf('    function scriptInventory');
+    const parse = vm.runInNewContext(script.slice(start, end) + '\nparseScriptInventory', {
+        atob, TextDecoder, Uint8Array
+    });
+    const result = parse(JSON.stringify({ scripts: [
+        { source: Buffer.from(source).toString('base64'), enabled: false, storage: { token: 'secret' } },
+        { source: source.replace('Script A', 'Script B'), enabled: true }
+    ], settings: { secret: 'secret' } }));
+    assert.equal(result.scripts.length, 2);
+    assert.equal(result.scripts[0].name, 'Script A');
+    assert.equal(result.scripts[0].version, '2.3.4');
+    assert.equal(result.scripts[0].enabled, false);
+    assert.equal(result.scripts[1].enabled, true);
+    assert(!JSON.stringify(result).includes('secret'));
+    assert(!JSON.stringify(result).includes('privateCode'));
+    assert.throws(() => parse('{"scripts":[{}]}'));
+});
+
+test('full reports include imported inventory timestamp and default screenshot can be disabled', async () => {
+    const snapshot = { source: 'tampermonkey-json-export', importedAt: '2026-12-12T00:00:00Z',
+        scripts: [{ name: 'Script A', namespace: 'local', version: '2.3.4', enabled: false }] };
+    let renders = 0;
+    const { h, calls } = run('https://example.org/', h => {
+        h.context.GM_info = { scriptHandler: 'Tampermonkey', version: '5.5.1' };
+        h.context.html2canvas = () => { renders++; throw new Error('unexpected render'); };
+    }, new Map([['tm-webdiag-script-inventory-v1', snapshot]]));
+    const screenshot = h.document.getElementById('tm-webdiag-include-screenshot');
+    assert.equal(screenshot.checked, true);
+    screenshot.checked = false;
+    h.document.getElementById('tm-webdiag-toggle').click();
+    await Promise.resolve();
+    h.document.getElementById('tm-webdiag-submit').click();
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    const report = calls.find(c => c.url.endsWith('/api/report')).data.report;
+    assert.equal(report.userscriptInventory.status, 'imported-snapshot-not-live');
+    assert.deepEqual(report.userscriptInventory.snapshot, snapshot);
+    assert.equal(report.userscriptInventory.managerVersion, '5.5.1');
+    assert.equal(report.userscriptInventory.runningDiagnostic.version, '2026-12-12_1.2.26');
+    assert.equal(report.screenshot.status, 'not-opted-in');
+    assert.equal(renders, 0);
 });
