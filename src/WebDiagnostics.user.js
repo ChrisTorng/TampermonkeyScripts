@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.2.27
+// @version      2026-12-13_1.2.28
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -27,7 +27,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Web Diagnostics","version":"2026-12-13_1.2.27","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-13_1.2.28","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -35,7 +35,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-13_1.2.27';
+    const VERSION = '2026-12-13_1.2.28';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -732,7 +732,7 @@
                 const data = JSON.parse(event.detail);
                 if (data.request !== request || typeof data.name !== 'string' || !data.name ||
                     data.name.length > 200 || typeof data.namespace !== 'string' || data.namespace.length > 300 ||
-                    typeof data.version !== 'string' || !/^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(data.version) ||
+                    typeof data.version !== 'string' || !/^(?:\d{4}-\d{2}-\d{2}_)?\d+(?:\.\d+){1,3}$/.test(data.version) ||
                     !(data.bundledIn === null || (typeof data.bundledIn === 'string' &&
                         /^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(data.bundledIn)))) return;
                 scripts.push({ name: data.name, namespace: data.namespace, version: data.version,
@@ -747,14 +747,54 @@
         } catch (_) { return { status: 'collection-error', scripts }; }
         finally { document.removeEventListener(responseType, receive); }
     }
+    // Keep only script metadata, never visited URLs or page contents.
+    // One observation at the existing after-8s callback, and on explicit reports.
+    // UTC day granularity avoids writes on ordinary repeated page visits.
+    const RECENT_VERSIONS_KEY = 'tm-webdiag-recent-versions-v1';
+    const RECENT_VERSION_LIMIT = 200;
+    const RECENT_VERSION_DAYS = 30;
+    function mergeRecentVersions(previous, observed, now) {
+        const day = new Date(now).toISOString().slice(0, 10);
+        const cutoff = new Date(now - (RECENT_VERSION_DAYS - 1) * 86400000).toISOString().slice(0, 10);
+        const records = new Map();
+        const key = item => JSON.stringify([item.name, item.namespace, item.version, item.bundledIn]);
+        const valid = item => item && typeof item.name === 'string' && item.name.length > 0 &&
+            item.name.length <= 200 && typeof item.namespace === 'string' && item.namespace.length <= 300 &&
+            typeof item.version === 'string' && /^(?:\d{4}-\d{2}-\d{2}_)?\d+(?:\.\d+){1,3}$/.test(item.version) &&
+            (item.bundledIn === null || (typeof item.bundledIn === 'string' &&
+                /^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(item.bundledIn)));
+        const metadata = item => ({ name: item.name, namespace: item.namespace,
+            version: item.version, bundledIn: item.bundledIn });
+        for (const item of Array.isArray(previous) ? previous.slice(0, RECENT_VERSION_LIMIT) : []) {
+            if (valid(item) && /^\d{4}-\d{2}-\d{2}$/.test(item.lastSeenDay) &&
+                item.lastSeenDay >= cutoff && item.lastSeenDay <= day) {
+                records.set(key(item), { ...metadata(item), lastSeenDay: item.lastSeenDay });
+            }
+        }
+        for (const item of observed.slice(0, RECENT_VERSION_LIMIT)) {
+            if (valid(item)) records.set(key(item), { ...metadata(item), lastSeenDay: day });
+        }
+        return Array.from(records.values()).sort((a, b) =>
+            b.lastSeenDay.localeCompare(a.lastSeenDay) || key(a).localeCompare(key(b))).slice(0, RECENT_VERSION_LIMIT);
+    }
+    function rememberRunningVersions(running) {
+        try {
+            const previous = GM_getValue(RECENT_VERSIONS_KEY, []);
+            const recent = mergeRecentVersions(previous, running.scripts, Date.now());
+            if (JSON.stringify(previous) !== JSON.stringify(recent)) GM_setValue(RECENT_VERSIONS_KEY, recent);
+            return { status: 'observed-recently-not-installed-inventory', retentionDays: RECENT_VERSION_DAYS, scripts: recent };
+        } catch (_) { return { status: 'storage-unavailable', scripts: [] }; }
+    }
     function scriptInventory() {
         const saved = GM_getValue(INVENTORY_KEY, null);
         const info = typeof GM_info === 'object' && GM_info ? GM_info : {};
+        const running = collectRunningScripts();
         return {
             manager: typeof info.scriptHandler === 'string' ? info.scriptHandler : null,
             managerVersion: typeof info.version === 'string' ? info.version : null,
             runningDiagnostic: { name: 'Web Diagnostics', version: VERSION, enabled: true },
-            running: collectRunningScripts(),
+            running,
+            recent: rememberRunningVersions(running),
             status: saved && Array.isArray(saved.scripts) ? 'imported-snapshot-not-live' : 'not-imported',
             snapshot: saved && Array.isArray(saved.scripts) ? saved : null
         };
@@ -1024,7 +1064,7 @@
         clearInventory.textContent = '清除腳本清單';
         const inventoryStatus = document.createElement('p');
         const refreshInventory = () => {
-            const saved = scriptInventory().snapshot;
+            const saved = GM_getValue(INVENTORY_KEY, null);
             inventoryButton.textContent = saved ? '更新 TM 安裝清單' : '匯入 TM 安裝清單（選填）';
             inventoryStatus.textContent = saved ? `${saved.scripts.length} 個腳本；匯入 ${saved.importedAt}（非即時）` : '自有腳本版本會自動回報；完整安裝清單可另匯入 TM JSON（選填）。';
             clearInventory.hidden = !saved;
@@ -1408,7 +1448,7 @@
         installUI();
     }, { once: true });
     setTimeout(() => { recordSnapshot('after-2s'); installUI(); }, 2000);
-    setTimeout(() => { recordSnapshot('after-8s'); installUI(); }, 8000);
+    setTimeout(() => { recordSnapshot('after-8s'); installUI(); rememberRunningVersions(collectRunningScripts()); }, 8000);
     // SPA hydration or translator rewrites can remove injected DOM.
     // Reattach a single existing control; never scan/rewrite site article nodes.
     setInterval(installUI, 4000);

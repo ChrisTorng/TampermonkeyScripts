@@ -43,3 +43,4 @@ For cross-chat triage, list only private KV metadata first and check `outcome: v
 - `POST /api/delete`: `{deviceId,secret,reportId}` removes an owned report.
 
 The secret is 256-bit device-generated random data kept in Tampermonkey storage; KV holds only the SHA-256 digest. All requests use HTTPS. CORS is not authentication. The public pairing endpoint has a basic IP-based rate limiter; add a Cloudflare WAF rule if abused.
+`userscriptInventory.recent` contains locally observed versions from the last 30 days (up to 200 records), with UTC day granularity only. It contains no browsing URLs or page content, and may include older versions or scripts since disabled. It is sent only with an explicit full report.
