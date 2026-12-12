@@ -1,3 +1,7 @@
+## Cross-site recent script versions — 2026-12-13
+
+- [Web Diagnostics 2026-12-13_1.2.28](src/WebDiagnostics.user.js): remember observed script versions for 30 days locally (200 records maximum), no visited URLs, network calls or new timers. Plain semantic versions from external repos are accepted. Reload [Example Domain](https://example.org/) after visiting a site-specific script page and submit a report; recent observations remain distinct from current execution.
+
 ## Web Diagnostics and all script version registration — 2026-12-13
 
 - [WebDiagnostics 2026-12-13_1.2.27](src/WebDiagnostics.user.js) · [SharedMenuAllInOne 2026-12-13_1.0.39](src/SharedMenuAllInOne.user.js): disable/remove the old Translation Diagnostics script, install Web Diagnostics, and pair again if necessary. Full reports include current-document and captured-frame script versions, standalone/bundle provenance, optional imported inventory, and default viewport reconstruction. No passive uploads.

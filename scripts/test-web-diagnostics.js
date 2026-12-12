@@ -605,7 +605,7 @@ test('report includes bounded anonymous long-task timing and the actual script v
     await Promise.resolve();
     await Promise.resolve();
     const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
-    assert.equal(report.diagnosticVersion, '2026-12-13_1.2.27');
+    assert.equal(report.diagnosticVersion, '2026-12-13_1.2.28');
     assert.equal(report.longTaskSupported, true);
     assert.equal(report.longTasks.length, 32);
     assert.equal(report.longTasks[0].startMs, 800);
@@ -683,7 +683,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
         put: async (...args) => saved.push(args),
     };
     const base = { deviceId, secret, page: 'https://news.ycombinator.com/item?private=gone#gone',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-13_1.2.27',
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-13_1.2.28',
         document: 'should not be stored', screenshot: 'should not be stored' };
     const submit = data => handler.fetch(new Request('https://worker.example/api/success', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
@@ -700,7 +700,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
     assert.equal(options.metadata.outcome, 'verified');
     const item = JSON.parse(serialized);
     assert.deepEqual(item.report, { outcome: 'verified', url: 'https://news.ycombinator.com/item',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-13_1.2.27' });
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-13_1.2.28' });
     assert.doesNotMatch(serialized, /private=|gone|should not be stored|abababab/);
     await submit({ ...base, page: 'https://example.org/item?id=123' });
     assert.equal(JSON.parse(saved[1][1]).report.publicThreadId, null);
@@ -808,7 +808,7 @@ test('full reports include imported inventory timestamp and default screenshot c
     assert.equal(report.userscriptInventory.status, 'imported-snapshot-not-live');
     assert.deepEqual(report.userscriptInventory.snapshot, snapshot);
     assert.equal(report.userscriptInventory.managerVersion, '5.5.1');
-    assert.equal(report.userscriptInventory.runningDiagnostic.version, '2026-12-13_1.2.27');
+    assert.equal(report.userscriptInventory.runningDiagnostic.version, '2026-12-13_1.2.28');
     assert.equal(report.screenshot.status, 'not-opted-in');
     assert.equal(renders, 0);
 });
@@ -835,4 +835,41 @@ test('running versions are collected through shared document events and preserve
     assert.equal(examples[0].bundledIn, null);
     assert.equal(examples[1].bundledIn, '2026-12-13_1.0.39');
     assert(observed.scripts.some(item => item.name === 'Web Diagnostics'));
+});
+
+
+test('recent version registry retains observations across pages, accepts plain semver and expires old entries', () => {
+    const start = script.indexOf('    const RECENT_VERSIONS_KEY');
+    const end = script.indexOf('    function rememberRunningVersions');
+    const merge = vm.runInNewContext(script.slice(start, end) + '\nmergeRecentVersions');
+    const a = { name: 'Blog Bookmarks', namespace: 'https://christorng.idv.tw/', version: '0.5.57', bundledIn: null };
+    const b = { name: 'eBird Scripts', namespace: '', version: '2026-12-13_1.4.1', bundledIn: null };
+    const day = Date.parse('2026-12-13T04:00:00Z');
+    const first = merge([], [a], day);
+    const second = merge(first, [b, { ...a, url: 'https://private.example/' }], day);
+    assert.equal(second.length, 2);
+    assert.equal(JSON.stringify(second), JSON.stringify(merge(second, [a, b], day + 3600000)));
+    assert(!JSON.stringify(second).includes('private.example'));
+    assert.equal(merge(second, [], day + 30 * 86400000).length, 0);
+    assert.equal(merge([], Array.from({ length: 250 }, (_, i) => ({ ...a, name: 'Script ' + i })), day).length, 200);
+});
+
+test('existing delayed snapshot observes versions without uploading and avoids repeated writes', () => {
+    const { render } = require('./userscript-registry');
+    const seed = new Map();
+    const { h, calls, values } = run('https://example.org/', h => {
+        h.context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options.detail; } };
+    }, seed);
+    const header = '// ==UserScript==\n// @name Blog Bookmarks\n// @namespace example\n// @version 0.5.57\n// ==/UserScript==';
+    vm.runInNewContext(render(header), h.context);
+    h.runAllTimeouts();
+    const recent = values.get('tm-webdiag-recent-versions-v1');
+    assert(recent.some(item => item.name === 'Blog Bookmarks'));
+    assert.equal(calls.filter(c => c.url.endsWith('/api/report')).length, 0);
+    const other = run('https://other.example/', h => {
+        h.context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options.detail; } };
+    }, values);
+    other.h.runAllTimeouts();
+    assert.equal(other.values.get('tm-webdiag-recent-versions-v1'), recent);
+    assert.equal(other.calls.filter(c => c.url.endsWith('/api/report')).length, 0);
 });
