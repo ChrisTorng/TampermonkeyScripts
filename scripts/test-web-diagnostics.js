@@ -262,6 +262,7 @@ test('archive.is report UI retains its initial shrink-to-fit compensation and la
     assert.equal(panel.style.getPropertyValue('max-height'), '420px');
     assert.notEqual(result.dataset.visible, 'true');
     assert.equal(h.document.querySelector('meta[name="viewport"]'), null);
+    h.document.dispatchEvent({ type: 'touchstart', touches: [{}, {}] });
     h.window.visualViewport.scale = 1;
     h.window.visualViewport.width = 360;
     h.dispatchVisualViewportEvent('resize');
@@ -358,15 +359,17 @@ test('unapproved and wrong-origin frame requests cannot extract content', () => 
     assert.equal(child.calls.length, 0);
 });
 
-test('manual pinch zoom keeps report UI and panel on the layout viewport through pan and document scroll', () => {
+test('manual pinch keeps the button on its layout dock but the open panel fits the visual viewport', () => {
     const { h, calls } = run('https://micjm.com/');
     const host = h.document.getElementById('tm-webdiag-host');
     const panel = h.document.getElementById('tm-webdiag-panel');
     const toggle = h.document.getElementById('tm-webdiag-toggle');
     toggle.click();
     assert.equal(panel.hidden, false);
+    h.document.dispatchEvent({ type: 'touchstart', touches: [{}, {}] });
     h.window.visualViewport.scale = 2;
     h.window.visualViewport.width = 640;
+    h.window.visualViewport.height = 360;
     h.dispatchVisualViewportEvent('resize');
     assert.equal(host.style.getPropertyValue('display'), 'block');
     assert.equal(host.dataset.pinched, 'true');
@@ -375,12 +378,14 @@ test('manual pinch zoom keeps report UI and panel on the layout viewport through
         Object.assign(h.window.visualViewport, { offsetLeft, offsetTop, pageTop: scrollY + offsetTop });
         h.dispatchVisualViewportEvent('scroll');
         h.dispatchWindowEvent('scroll');
-        for (const el of [host, panel]) {
-            assert.equal(el.style.getPropertyValue('position'), 'fixed');
-            assert.equal(el.style.getPropertyValue('top'), 'auto');
-            assert.equal(el.style.getPropertyValue('left'), '8px');
-            assert.equal(el.style.getPropertyValue('bottom'), '10px');
-        }
+        assert.equal(host.style.getPropertyValue('position'), 'fixed');
+        assert.equal(host.style.getPropertyValue('left'), '8px');
+        assert.equal(host.style.getPropertyValue('bottom'), '10px');
+        assert.equal(panel.style.getPropertyValue('position'), 'fixed');
+        assert.equal(panel.style.getPropertyValue('top'), 'auto');
+        assert.equal(panel.style.getPropertyValue('left'), (offsetLeft + 4) + 'px');
+        assert.equal(panel.style.getPropertyValue('bottom'), (360 - offsetTop + 5) + 'px');
+        assert.equal(panel.style.getPropertyValue('transform'), 'scale(0.5)');
         assert.equal(toggle.style.getPropertyValue('transform'), 'none');
     }
     h.window.visualViewport.scale = 1;
@@ -872,4 +877,26 @@ test('existing delayed snapshot observes versions without uploading and avoids r
     other.h.runAllTimeouts();
     assert.equal(other.values.get('tm-webdiag-recent-versions-v1'), recent);
     assert.equal(other.calls.filter(c => c.url.endsWith('/api/report')).length, 0);
+});
+
+test('desktop wiki automatic viewport refit never freezes the report button at a previous scale', () => {
+    const { h } = run('https://conwaylife.com/wiki/Die_hard', h => {
+        h.window.innerWidth = h.document.documentElement.clientWidth = 896;
+        h.window.innerHeight = 1365;
+        Object.assign(h.window.visualViewport, { width: 896.63745, height: 1364.88159, scale: 0.321428567 });
+    });
+    const host = h.document.getElementById('tm-webdiag-host');
+    const toggle = h.document.getElementById('tm-webdiag-toggle');
+    const panel = h.document.getElementById('tm-webdiag-panel');
+    Object.assign(h.window.visualViewport, { width: 576, height: 878, scale: 0.5 });
+    h.dispatchVisualViewportEvent('resize');
+    assert.equal(host.dataset.pinched, 'false');
+    assert.equal(toggle.style.getPropertyValue('transform'), 'scale(2)');
+    assert.equal(host.style.getPropertyValue('bottom'), '507px');
+    toggle.click();
+    assert.equal(panel.style.getPropertyValue('transform'), 'scale(2)');
+    assert.equal(panel.style.getPropertyValue('max-height'), '419px');
+    assert.equal(panel.style.getPropertyValue('bottom'), '507px');
+    assert.match(host.children.find(child => child.tagName === 'STYLE').textContent,
+        /#tm-webdiag-actions\{order:1!important;flex:0 0 auto!important/);
 });
