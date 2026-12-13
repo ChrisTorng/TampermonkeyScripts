@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.40
+// @version      2026-12-13_1.0.41
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -41,7 +41,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.40","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.41","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -81,7 +81,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -967,7 +967,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1721,7 +1721,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.36","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -2984,6 +2984,17 @@
                 #hnmain .comment, #hnmain .toptext, #hnmain .title { overflow-wrap: anywhere; }
                 #hnmain .comment { max-width: none !important; }
                 #hnmain .commtext p { margin-inline: 0 !important; padding-inline: 0 !important; }
+                /* HN's default #828282 stays muted in Chromium auto-dark mode.
+                   Use darker authored text on the light page so auto-dark can
+                   brighten it; leave links and downvote fading distinguishable.
+                   Normal priority lets the explicit Force Dark Mode override it. */
+                #hnmain .toptext, #hnmain .titleline > a,
+                #hnmain .commtext.c00 { color: #484848; }
+                #hnmain .subtext, #hnmain .subtext a,
+                #hnmain .comhead, #hnmain .comhead a { color: #606060; }
+                #hnmain .commtext.c5a { color: #555555; }
+                #hnmain .commtext.c73 { color: #666666; }
+                #hnmain .commtext.c82 { color: #737373; }
                 #hnmain .ind img { max-width: 18vw; }
                 #hnmain pre { white-space: pre-wrap; overflow-wrap: anywhere; }
                 #hnmain textarea { max-width: 90vw; }
@@ -3562,7 +3573,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.40"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4430,7 +4441,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.40"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.41"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7721,7 +7732,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.40"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.41"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8898,7 +8909,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.40";
+        const installedVersion = "2026-12-13_1.0.41";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

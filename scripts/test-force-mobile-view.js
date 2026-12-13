@@ -133,6 +133,10 @@ describe('ForceMobileView on captured pages', () => {
         assert.match(style.textContent, /font-size: var\(--tm-hn-reading-font\) !important/);
         assert.doesNotMatch(style.textContent, /body \*:not|table-layout: auto !important|#hnmain font/);
         assert.match(style.textContent, /#hnmain \{ width: 100% !important; min-width: 0 !important/);
+        assert.match(style.textContent, /#hnmain \.toptext, #hnmain \.titleline > a,\s*#hnmain \.commtext\.c00 \{ color: #484848; \}/);
+        assert.match(style.textContent, /#hnmain \.subtext, #hnmain \.subtext a,\s*#hnmain \.comhead, #hnmain \.comhead a \{ color: #606060; \}/);
+        assert.match(style.textContent, /#hnmain \.commtext\.c73 \{ color: #666666; \}/);
+        assert.doesNotMatch(style.textContent, /#hnmain \.commtext\s+a\s*\{\s*color/);
         assert.equal(thread.querySelectorAll('[data-tm-force-width-min-font]').length, 0);
         const before = reads;
         const translated = harness.document.createElement('font');

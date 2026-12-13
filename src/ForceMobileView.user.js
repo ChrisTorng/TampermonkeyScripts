@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Mobile View
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-13_2.1.36
+// @version      2026-12-13_2.1.37
 // @description  Improve tiny mobile text and prose-only pages, auto-enlarge Hacker News discussions (not listings), and retain manual / URL-based ↔ controls.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -84,7 +84,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.36","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1347,6 +1347,17 @@
                 #hnmain .comment, #hnmain .toptext, #hnmain .title { overflow-wrap: anywhere; }
                 #hnmain .comment { max-width: none !important; }
                 #hnmain .commtext p { margin-inline: 0 !important; padding-inline: 0 !important; }
+                /* HN's default #828282 stays muted in Chromium auto-dark mode.
+                   Use darker authored text on the light page so auto-dark can
+                   brighten it; leave links and downvote fading distinguishable.
+                   Normal priority lets the explicit Force Dark Mode override it. */
+                #hnmain .toptext, #hnmain .titleline > a,
+                #hnmain .commtext.c00 { color: #484848; }
+                #hnmain .subtext, #hnmain .subtext a,
+                #hnmain .comhead, #hnmain .comhead a { color: #606060; }
+                #hnmain .commtext.c5a { color: #555555; }
+                #hnmain .commtext.c73 { color: #666666; }
+                #hnmain .commtext.c82 { color: #737373; }
                 #hnmain .ind img { max-width: 18vw; }
                 #hnmain pre { white-space: pre-wrap; overflow-wrap: anywhere; }
                 #hnmain textarea { max-width: 90vw; }

@@ -1,3 +1,8 @@
+## Improve Hacker News discussion contrast — 2026-12-13
+
+- [All in One 2026-12-13_1.0.41](src/SharedMenuAllInOne.user.js) or [Force Mobile View 2026-12-13_2.1.37](src/ForceMobileView.user.js) (standalone only): increase HN discussion text contrast without changing body links or adding DOM scans; keep comment score shading.
+- Reload [Cekura HN discussion](https://news.ycombinator.com/item?id=50840628) in Android Edge; check original and translated views. Native auto-dark color mapping requires device verification.
+
 ## Avoid redundant formula media and link discovery — 2026-12-13
 
 - [Fullscreen Game View 2026-12-13_1.3.8](src/FullscreenGameView.user.js) and [All in One 2026-12-13_1.0.40](src/SharedMenuAllInOne.user.js): skip MathJax-renderer mutations in media, archive-link, OCR-image and iframe discovery; keep ordinary dynamic content detection. Standalone alternatives: [AllGoInternetArchive 2026-12-13_1.3.28](src/AllGoInternetArchive.user.js), [ImageTextOCR 2026-12-13_1.0.9](src/ImageTextOCR.user.js), [TranslatePreformattedText 2026-12-13_1.5.67](src/TranslatePreformattedText.user.js).
