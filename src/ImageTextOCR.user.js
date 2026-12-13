@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.20
+// @version      2026-12-13_1.0.21
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -34,7 +34,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.20","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.21","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -896,9 +896,9 @@
     style.id='tm-image-ocr-style';
     style.textContent = [
         'div['+own+'="controls"]{display:flex!important;justify-content:flex-end!important;align-items:center!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:0!important;padding:0!important;clear:both!important;}',
-        'button['+own+'="button"]{appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
+        'button['+own+'="button"]{pointer-events:auto!important;appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
         '['+own+'][hidden]{display:none!important;}',
-        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
+        'div['+own+'="panel"]{pointer-events:auto!important;display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
         'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
@@ -918,7 +918,7 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.20)';
+    all.title+=' (OCR 1.0.21)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -1135,6 +1135,8 @@
         if(state.panel?.isConnected)return state.panel;
         const panel=document.createElement('div');panel.setAttribute(own,'panel');
         panel.setAttribute('translate','yes');panel.lang='en';panel.hidden=true;
+        // The translated text and fallback actions are not a card navigation target.
+        panel.addEventListener('click', event => event.stopPropagation());
         state.controls.after(panel);state.panel=panel;return panel;
     }
     // No clipboard access, file access, or uploads on passive page visits.
