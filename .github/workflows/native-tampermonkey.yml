@@ -1,0 +1,74 @@
+name: Native Tampermonkey regression
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/test-native-tampermonkey.py'
+      - '.github/workflows/native-tampermonkey.yml'
+      - 'src/SharedMenuAllInOne.user.js'
+      - 'src/ImageTextOCR.user.js'
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: '49 known-good control'
+            ref: '41d2124c6231c28fd4bccf287f0ed277b0dc9eb4'
+            path: 'src/SharedMenuAllInOne.user.js'
+          - name: '53 library-only control'
+            ref: 'a981c997e75c5c6f8bc4434317bbf37b32bb5b87'
+            path: 'diagnostics/E-library-only.user.js'
+          - name: '52 failing OCR startup'
+            ref: 'a981c997e75c5c6f8bc4434317bbf37b32bb5b87'
+            path: 'diagnostics/D-menu-without-require.user.js'
+          - name: '55 failing on-demand OCR'
+            ref: 'c985f1f70c17fc48b5a156ee217d4c42023b5c22'
+            path: 'src/SharedMenuAllInOne.user.js'
+          - name: 'Current checked-out candidate'
+            ref: 'HEAD'
+            path: 'src/SharedMenuAllInOne.user.js'
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare immutable userscript candidate
+        env:
+          REF: ${{ matrix.ref }}
+          SCRIPT_PATH: ${{ matrix.path }}
+        run: |
+          if ! git cat-file -e "$REF^{commit}"; then git fetch origin "$REF"; fi
+          git show "$REF:$SCRIPT_PATH" > "$RUNNER_TEMP/candidate.user.js"
+          python -m py_compile scripts/test-native-tampermonkey.py
+      - name: Install browser automation dependency
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Run real Tampermonkey in a disposable profile
+        run: xvfb-run -a python scripts/test-native-tampermonkey.py "$RUNNER_TEMP/candidate.user.js" --output native-tm-result.json
+      - name: Summarize results
+        if: always()
+        run: |
+          if test -f native-tm-result.json; then
+            echo '### Native extension evidence' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat native-tm-result.json >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Native extension test did not produce evidence; setup or process timed out.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-tm-${{ strategy.job-index }}
+          path: native-tm-result.json
+          if-no-files-found: warn
