@@ -1,7 +1,7 @@
 ## Fix report controls after automatic desktop-page refit — 2026-12-13
 
 ## 2026-12-13 — Unclipped image OCR results
-- [All in One 2026-12-13_1.0.45](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.12](src/ImageTextOCR.user.js)): keep OCR controls and full text outside height-limited media galleries; use normal page scrolling and preserve image dimensions.
+- [All in One 2026-12-13_1.0.46](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.13](src/ImageTextOCR.user.js)): keep OCR controls and full text outside height-limited media galleries; use normal page scrolling and preserve image dimensions and normal scroll containers.
 - Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658); translate the image and scroll to its final answer. Chromium fixture reproduces the captured container limits.
 
 
