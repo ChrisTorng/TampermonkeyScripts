@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src blob:; connect-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Local image OCR</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;color-scheme:light dark}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{font:inherit}</style>
+</head>
+<body>
+<h1>Local image OCR</h1>
+<p>Recognition runs in this browser tab. Image data is not uploaded or saved.</p>
+<p id="status" role="status">Waiting for the source page…</p>
+<pre id="result" lang="en" translate="yes"></pre>
+<button id="close" type="button">Close</button>
+<script>
+(() => {
+    'use strict';
+    const params=new URLSearchParams(location.hash.slice(1));
+    const id=params.get('id'), origin=params.get('origin'), opener=window.opener;
+    const status=document.getElementById('status'), result=document.getElementById('result');
+    document.getElementById('close').addEventListener('click',()=>window.close());
+    let valid=false;
+    try{valid=/^[a-f0-9-]{36}$/i.test(id||'')&&/^https?:$/.test(new URL(origin).protocol)&&new URL(origin).origin===origin;}catch(_){}
+    if(!valid||!opener){status.textContent='Open this page using the OCR fallback button in the source page.';return;}
+    history.replaceState(null,'',location.pathname+location.search);
+    let used=false, worker;
+    function reply(data){
+        opener.postMessage({type:'tm-ocr-result-v1',id,...data},origin);
+    }
+    async function receive(event){
+        if(used||event.origin!==origin||event.source!==opener||event.data?.type!=='tm-ocr-image-v1'||event.data.id!==id)return;
+        used=true;window.removeEventListener('message',receive);
+        const image=event.data.image;
+        if(!(image instanceof Blob)||image.type!=='image/png'||!image.size||image.size>20*1024*1024){
+            reply({error:'Invalid image'});status.textContent='Invalid image.';return;
+        }
+        try{
+            status.textContent='Loading OCR engine…';
+            await new Promise((resolve,reject)=>{
+                const lib=document.createElement('script');
+                lib.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+                lib.crossOrigin='anonymous';lib.referrerPolicy='no-referrer';
+                const timer=setTimeout(()=>{lib.remove();reject(Error('OCR library timed out'));},20000);
+                lib.onload=()=>{clearTimeout(timer);resolve();};
+                lib.onerror=()=>{clearTimeout(timer);reject(Error('OCR library unavailable'));};
+                document.head.append(lib);
+            });
+            const failure=new Promise((_,reject)=>{
+                window.ocrFailure=reject;
+            });
+            const bounded=(p,ms)=>{let timer;return Promise.race([p,failure,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('OCR timed out')),ms))]).finally(()=>clearTimeout(timer));};
+            worker=await bounded(Tesseract.createWorker('eng',1,{
+                workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+                corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
+                langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',
+                errorHandler:error=>window.ocrFailure(Error(error?.message||String(error)))
+            }),90000);
+            await bounded(worker.setParameters({tessedit_pageseg_mode:'11'}),10000);
+            status.textContent='Recognizing image…';
+            const {data}=await bounded(worker.recognize(image),90000);
+            const text=String(data.text||'').slice(0,200000);
+            result.textContent=text;
+            reply({text,confidence:data.confidence});
+            status.textContent='Done. The result was sent back to the source page. You can close this tab.';
+        }catch(error){
+            const message=String(error?.message||error).slice(0,500);
+            status.textContent='OCR failed: '+message;reply({error:message});
+        }finally{
+            if(worker)await worker.terminate().catch(()=>{});
+            delete window.ocrFailure;
+        }
+    }
+    window.addEventListener('message',receive);
+    opener.postMessage({type:'tm-ocr-ready-v1',id},origin);
+})();
+</script>
+</body>
+</html>
