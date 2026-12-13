@@ -1,5 +1,10 @@
 ## Fix report controls after automatic desktop-page refit — 2026-12-13
 
+## 2026-12-13 — Image OCR
+- [All in One 2026-12-13_1.0.43](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.10](src/ImageTextOCR.user.js)): reuse readable images first, prefer browser cache for cross-origin images, then use bounded anonymous requests. Persist the pinned English model across sites within the installed script and identify failure stages.
+- Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658) and request image OCR. A first shared-model download may be necessary; Android Edge verification is pending.
+
+
 - [Web Diagnostics 2026-12-13_1.2.29](src/WebDiagnostics.user.js): distinguish actual two-finger pinch from automatic viewport changes; keep the open panel inside the visible viewport, reserve its submit row, and record recovery geometry on explicit menu recovery.
 - Reload [Die hard](https://conwaylife.com/wiki/Die_hard); check the lower-left button before and after translation and scrolling. Open the report via the Tampermonkey menu at normal and pinched zoom without needing to shrink the page. Native Android Edge needs device verification.
 
