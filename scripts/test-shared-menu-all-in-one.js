@@ -140,3 +140,56 @@ test('a newer merged version highlights the menu and opens one installer on expl
     state.request[0].onload({ status: 200, responseText: '// @version      2020-01-01_1.0.0' });
     assert.equal(state.rootNode.appended.length, 1, 'no duplicate update buttons');
 });
+
+test('Cloudflare security documents are excluded without disabling ordinary protected sites', () => {
+    assert.match(bundle, /@exclude\s+\*:\/\/challenges\.cloudflare\.com\/\*/);
+    assert.match(bundle, /@exclude\s+\*:\/\/\*\.challenges\.cloudflare\.com\/\*/);
+    assert(!meta.includes('@exclude'));
+    const { startWhenSafe } = require('./build-shared-menu-all-in-one');
+    function harness(host, title, selectors = [], readyState = 'loading') {
+        let started = 0, callback, done, disconnected = false;
+        const document = {
+            title, readyState,
+            querySelector(s) { return selectors.includes(s) ? {} : null; },
+            addEventListener(type, fn) { if (type === 'DOMContentLoaded') done = fn; },
+            removeEventListener() { done = undefined; }
+        };
+        class MutationObserver {
+            constructor(fn) { callback = fn; }
+            observe() {}
+            disconnect() { disconnected = true; }
+        }
+        vm.runInNewContext('(' + startWhenSafe.toString() + ')(start)', {
+            location: { hostname: host }, document, MutationObserver, start() { started++; }
+        });
+        return { document, selectors, tick() { callback?.(); }, complete() { document.readyState = 'interactive'; done?.(); },
+            get started() { return started; }, get disconnected() { return disconnected; } };
+    }
+    for (const host of ['challenges.cloudflare.com', 'debug.challenges.cloudflare.com']) {
+        const state = harness(host, 'Turnstile Troubleshooter');
+        assert.equal(state.started, 0);
+    }
+    const state = harness('conwaylife.com', '');
+    assert.equal(state.started, 0);
+    state.document.title = 'Just a moment...';
+    state.tick();
+    assert.equal(state.started, 0);
+    state.selectors.push('.main-wrapper .main-content', '.footer .ray-id');
+    state.tick();
+    state.complete();
+    assert.equal(state.started, 0);
+    assert(state.disconnected);
+    const localized = harness('conwaylife.com', '請稍候...', ['.main-wrapper .main-content', '.footer .ray-id'], 'complete');
+    assert.equal(localized.started, 0);
+    const ordinary = harness('conwaylife.com', '');
+    ordinary.document.title = 'Die hard - LifeWiki';
+    ordinary.tick();
+    ordinary.complete();
+    assert.equal(ordinary.started, 1);
+    assert(ordinary.disconnected);
+    const widget = harness('example.org', 'Contact us', ['iframe[src*="challenges.cloudflare.com"]']);
+    assert.equal(widget.started, 1);
+    const similarTitle = harness('example.org', 'Just a moment...');
+    similarTitle.complete();
+    assert.equal(similarTitle.started, 1);
+});
