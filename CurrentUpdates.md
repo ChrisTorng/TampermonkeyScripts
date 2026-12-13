@@ -1,5 +1,10 @@
 ## 2026-12-13 — Automatic image controls and restricted-site OCR recovery
 
+## 2026-12-13 — Image OCR buttons on clickable cards
+- [All in One 2026-12-13_1.0.60](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.21](src/ImageTextOCR.user.js)): restore pointer events on individual OCR controls and result panels when the surrounding card disables them. Preserve normal post links and full-height OCR results.
+- Reload [Nitter thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658); click the individual image button and verify no post navigation. Full-page OCR should still work.
+
+
 ## 2026-12-13 — Full image OCR text outside clipped galleries
 - [All in One 2026-12-13_1.0.59](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.20](src/ImageTextOCR.user.js)): port the previously unmerged clipping fix to the current OCR discovery and helper implementation. Keep image dimensions and normal scroll containers unchanged.
 - Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658), translate the image and scroll to its final answer. Chromium fixture reproduces the captured CSS limits.
