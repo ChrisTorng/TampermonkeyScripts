@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.19
+// @version      2026-12-13_1.0.20
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -34,7 +34,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.19","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.20","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -898,7 +898,7 @@
         'div['+own+'="controls"]{display:flex!important;justify-content:flex-end!important;align-items:center!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:0!important;padding:0!important;clear:both!important;}',
         'button['+own+'="button"]{appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
         '['+own+'][hidden]{display:none!important;}',
-        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
+        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
         'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
@@ -918,7 +918,7 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.19)';
+    all.title+=' (OCR 1.0.20)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -946,7 +946,45 @@
     function anchor(image){
         let node=image.closest('picture')||image;
         node=node.closest('a')||node;
-        return node.closest('figure,p')||node;
+        node=node.closest('figure,p')||node;
+        // Escape bounded media containers without altering the original crop.
+        // Inspect only at control insertion, never during scrolling.
+        let target=node;
+        for(let parent=node.parentElement;parent&&parent!==document.body&&parent!==document.documentElement;parent=parent.parentElement){
+            const css=getComputedStyle(parent);
+            // A real scroll container can already expose all of its content.
+            // Do not escape it or its ancestors.
+            if(/^(auto|scroll)$/.test(css.overflowY)&&
+               (css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1))break;
+            if(!/^(hidden|clip)$/.test(css.overflowY))continue;
+            const specifiedHeight=parent.computedStyleMap?.().get('height')?.toString();
+            const fixedClip=specifiedHeight&&specifiedHeight!=='auto';
+            if(css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1||fixedClip)target=parent;
+        }
+        return target;
+    }
+    function insertControls(state, controls){
+        const target=anchor(state.image);
+        state.anchor=target;
+        const images=target.contains(state.image)?Array.from(target.getElementsByTagName('img')).filter(candidate):[];
+        const peers=images.length>1?[...states.values()].filter(other=>other!==state&&other.anchor===target&&other.controls?.isConnected):[];
+        // Preserve image order when several controls share a gallery.
+        const following=peers.filter(other=>state.image.compareDocumentPosition(other.image)&Node.DOCUMENT_POSITION_FOLLOWING)
+            .sort((a,b)=>a.image.compareDocumentPosition(b.image)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
+        if(following)following.controls.before(controls);
+        else{
+            let last=target;
+            while(last.nextElementSibling?.hasAttribute(own)&&
+                  /^(controls|panel)$/.test(last.nextElementSibling.getAttribute(own)))last=last.nextElementSibling;
+            last.after(controls);
+        }
+        if(images.length>1){
+            const label=document.createElement('span');
+            label.setAttribute('translate','no');
+            label.textContent=(images.indexOf(state.image)+1)+'/'+images.length;
+            label.style.cssText='font:12px system-ui;opacity:.65;margin-right:4px;';
+            controls.prepend(label);
+        }
     }
     function prepare(image, passive=false){
         if(!eligible(image))return;
@@ -955,7 +993,7 @@
             const controls=document.createElement('div');controls.setAttribute(own,'controls');
             const button=makeButton('譯','Recognize image text',()=>void toggle(state));
             button.setAttribute(own,'button');controls.append(button);
-            anchor(image).after(controls);state.controls=controls;state.button=button;
+            insertControls(state,controls);state.controls=controls;state.button=button;
         }
         if(passive&&!allOpen&&!selectionOpen&&!state.open&&!state.result&&state.screened===null){
             state.screened=screenPhoto(image);
