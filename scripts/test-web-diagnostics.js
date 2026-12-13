@@ -934,3 +934,19 @@ test('lightweight recovery report skips expensive capture and does not claim a f
     assert.equal(clones, 0);
     assert.equal(renders, 0);
 });
+
+test('diagnostic panel keeps full-width options and stable action rows on sites with floating controls', () => {
+    const { h } = run('https://nitter.tiekoetter.is/example/status/123');
+    const body = h.document.getElementById('tm-webdiag-body');
+    const labels = body.children.filter(x => x.tagName === 'LABEL');
+    const buttons = body.children.filter(x => x.tagName === 'BUTTON');
+    assert.equal(labels.length, 3);
+    assert(body.children.indexOf(labels[2]) < body.children.indexOf(buttons[0]));
+    assert.equal(buttons[0].id, 'tm-webdiag-next');
+    assert.equal(buttons[buttons.length - 1].id, 'tm-webdiag-quick');
+    const css = h.document.getElementById('tm-webdiag-host').children.find(x => x.tagName === 'STYLE').textContent;
+    assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+    assert.match(css, /#tm-webdiag-body > \*\{float:none!important/);
+    assert.match(css, /#tm-webdiag-body > label[^\n]+grid-column:1\/-1/);
+    assert.match(css, /#tm-webdiag-screenshot-file\{display:block!important/);
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.2.31
+// @version      2026-12-13_1.2.32
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -26,7 +26,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Web Diagnostics","version":"2026-12-13_1.2.31","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-13_1.2.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -34,7 +34,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-13_1.2.31';
+    const VERSION = '2026-12-13_1.2.32';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -1080,12 +1080,20 @@
             '#tm-webdiag-footer{display:contents!important}',
             '#tm-webdiag-panel-header{order:-2!important}',
             '#tm-webdiag-panel [data-status]{order:-1!important;margin:4px 8px!important}',
-            '#tm-webdiag-body{order:0!important;flex:0 1 auto!important}',
+            '#tm-webdiag-body{order:0!important;flex:0 1 auto!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;align-items:start!important;align-content:start!important;min-width:0!important;overflow-x:hidden!important}',
+            '#tm-webdiag-body > *{float:none!important;clear:none!important;position:static!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}',
+            '#tm-webdiag-body > p,#tm-webdiag-body > label,#tm-webdiag-body > div,#tm-webdiag-import-inventory,#tm-webdiag-export-link{grid-column:1/-1!important}',
+            '#tm-webdiag-body > p,#tm-webdiag-body > label{margin:0!important;overflow-wrap:anywhere!important}',
+            '#tm-webdiag-body > button{width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}',
+            '#tm-webdiag-body > [hidden]{display:none!important}',
+            '#tm-webdiag-body > label:has(input[type=checkbox]){display:flex!important;align-items:flex-start!important;gap:5px!important}',
+            '#tm-webdiag-body input[type=checkbox]{float:none!important;position:static!important;flex:0 0 auto!important;width:14px!important;height:14px!important;margin:3px 0 0!important}',
+            '#tm-webdiag-screenshot-file{display:block!important;float:none!important;position:static!important;width:100%!important;min-width:0!important;max-width:100%!important;margin:3px 0 0!important}',
             '#tm-webdiag-actions{order:1!important;flex:0 0 auto!important;padding:0!important;flex-wrap:nowrap!important;align-items:stretch!important}',
             '#tm-webdiag-actions #tm-webdiag-submit{flex:0 0 auto!important;min-width:85px!important;min-height:32px!important;background:#126a4f!important;white-space:nowrap!important}',
             '#tm-webdiag-actions #tm-webdiag-defer{flex:0 1 auto!important;min-height:32px!important;white-space:nowrap!important}',
             '#tm-webdiag-actions #tm-webdiag-success{flex:0 1 auto!important;min-height:32px!important;margin-left:auto!important;white-space:nowrap!important;background:#205f76!important}',
-            '#tm-webdiag-body #tm-webdiag-next{margin:4px 0!important}',
+            '#tm-webdiag-body #tm-webdiag-next{margin:0!important}',
             '#tm-webdiag-host[data-open="true"] #tm-webdiag-toggle{visibility:hidden!important;pointer-events:none!important}',
             'html:has(#tm-webdiag-host[data-open="true"]) #tm-hacker-news-comments{visibility:hidden!important;pointer-events:none!important}',
             'html:has(#tm-webdiag-host[data-open="true"]:not([data-pinched="true"])) #tm-shared-floating-menu{visibility:hidden!important}',
@@ -1254,7 +1262,7 @@
         }
         window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [next, monitor, label, screenshotLabel, imageLabel, inventoryButton, clearInventory, inventoryStatus, quick, exportButton, exportLink]) body.appendChild(element);
+        for (const element of [label, screenshotLabel, imageLabel, next, monitor, inventoryStatus, inventoryButton, clearInventory, exportButton, quick, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
