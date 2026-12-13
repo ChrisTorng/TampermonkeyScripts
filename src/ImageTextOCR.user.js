@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.12
+// @version      2026-12-13_1.0.13
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -35,7 +35,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.12","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.13","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -929,9 +929,13 @@
         let target=node;
         for(let parent=node.parentElement;parent&&parent!==document.body&&parent!==document.documentElement;parent=parent.parentElement){
             const css=getComputedStyle(parent);
-            if(!/^(hidden|clip|auto|scroll)$/.test(css.overflowY))continue;
+            // A real scroll container can already expose all of its content.
+            // Do not escape it or its ancestors.
+            if(/^(auto|scroll)$/.test(css.overflowY)&&
+               (css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1))break;
+            if(!/^(hidden|clip)$/.test(css.overflowY))continue;
             const specifiedHeight=parent.computedStyleMap?.().get('height')?.toString();
-            const fixedClip=/^(hidden|clip)$/.test(css.overflowY)&&specifiedHeight&&specifiedHeight!=='auto';
+            const fixedClip=specifiedHeight&&specifiedHeight!=='auto';
             if(css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1||fixedClip)target=parent;
         }
         return target;
@@ -939,7 +943,8 @@
     function insertControls(state, controls){
         const target=anchor(state.image);
         state.anchor=target;
-        const peers=[...states.values()].filter(other=>other!==state&&other.anchor===target&&other.controls?.isConnected);
+        const images=target.contains(state.image)?Array.from(target.querySelectorAll('img')).filter(candidate):[];
+        const peers=images.length>1?[...states.values()].filter(other=>other!==state&&other.anchor===target&&other.controls?.isConnected):[];
         // Preserve image order when several controls share a gallery.
         const following=peers.filter(other=>state.image.compareDocumentPosition(other.image)&Node.DOCUMENT_POSITION_FOLLOWING)
             .sort((a,b)=>a.image.compareDocumentPosition(b.image)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
@@ -950,15 +955,12 @@
                   /^(controls|panel)$/.test(last.nextElementSibling.getAttribute(own)))last=last.nextElementSibling;
             last.after(controls);
         }
-        if(target.contains(state.image)){
-            const images=Array.from(target.querySelectorAll('img')).filter(candidate);
-            if(images.length>1){
-                const label=document.createElement('span');
-                label.setAttribute('translate','no');
-                label.textContent=(images.indexOf(state.image)+1)+'/'+images.length;
-                label.style.cssText='font:12px system-ui;opacity:.65;margin-right:4px;';
-                controls.prepend(label);
-            }
+        if(images.length>1){
+            const label=document.createElement('span');
+            label.setAttribute('translate','no');
+            label.textContent=(images.indexOf(state.image)+1)+'/'+images.length;
+            label.style.cssText='font:12px system-ui;opacity:.65;margin-right:4px;';
+            controls.prepend(label);
         }
     }
     function captionSuggestsText(image) {
