@@ -1,3 +1,7 @@
+## 2026-12-13 — Lightweight recovery reports
+
+- [Web Diagnostics 2026-12-13_1.2.30](src/WebDiagnostics.user.js): choose 輕量回報 if normal submission freezes. This sends only the URL without query string, browser/version metadata, cached script-version evidence, existing events and long-task timings; no DOM/CSS/layout/screenshot/iframe collection. Full reporting and its default screenshot remain unchanged. Real Edge Dev verification is pending.
+
 ## 2026-12-13 — Edge Dev recovery: isolate image OCR from the core menu
 
 - [All in One 2026-12-13_1.0.49](src/SharedMenuAllInOne.user.js) temporarily excludes Image Text OCR, retaining the other five tools and Cloudflare challenge guard. Diagnostic A (library removed) still hung, B/C (OCR module removed) allowed pages to load; reporting remains a separate unresolved symptom. Keep standalone OCR disabled on affected browsers until validated.
