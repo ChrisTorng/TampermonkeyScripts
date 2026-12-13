@@ -1143,6 +1143,68 @@
         panel.append(row, message);
     }
 
+    // Strict site CSP can block a blob worker's remote importScripts. Use an
+    // explicit, separate OCR page on our own origin, without changing the
+    // site's policy, uploading the image, or storing it in GM storage.
+    function isolatedOcr(state,panel){
+        const src=state.src;
+        const nonce=crypto.randomUUID();
+        const address=new URL('https://christorng.idv.tw/TampermonkeyScripts/ImageOCR.html');
+        address.hash=new URLSearchParams({id:nonce,origin:location.origin}).toString();
+        let popup=null, timer=null, finished=false, ready=false, imageBlob=null, sent=false, width=0;
+        const status=value=>{if(state.button)state.button.title='OCR: '+value;};
+        function finish(error,data){
+            if(finished)return;
+            finished=true;clearTimeout(timer);window.removeEventListener('message',receive);
+            state.busy=false;label(state,'譯');
+            if(!state.image.isConnected||sourceOf(state.image)!==src||!state.open)return;
+            state.result=error?{error:'OCR failed: '+error,engineError:true}
+                :hasRecognizedText(data)?{columns:readingColumns(data,width)}:{noText:true,columns:[]};
+            state.panel?.remove();state.panel=null;render(state);
+        }
+        function send(){
+            if(finished||sent||!ready||!imageBlob||!popup)return;
+            sent=true;status('isolated:recognition');
+            popup.postMessage({type:'tm-ocr-image-v1',id:nonce,image:imageBlob},address.origin);
+            imageBlob=null;
+        }
+        function receive(event){
+            if(event.origin!==address.origin||event.source!==popup||event.data?.id!==nonce)return;
+            if(event.data.type==='tm-ocr-ready-v1'){ready=true;send();}
+            else if(event.data.type==='tm-ocr-result-v1'&&sent){
+                const data=event.data;
+                if(data.error)finish(String(data.error).slice(0,500));
+                else if(typeof data.text==='string'&&data.text.length<=200000)
+                    finish(null,{text:data.text,confidence:Number(data.confidence)});
+                else finish('Invalid isolated OCR result');
+            }
+        }
+        window.addEventListener('message',receive);
+        popup=window.open(address.href,'_blank');
+        if(!popup){finish('Popup blocked; allow the OCR helper page');return;}
+        state.busy=true;label(state,'…');status('isolated:preparing');
+        timer=setTimeout(()=>finish('Isolated OCR timed out or the browser disconnected the tabs'),180000);
+        void pixels(state.image,src,status).then(({canvas,width:w})=>{
+            width=w;
+            canvas.toBlob(blob=>{
+                if(finished)return;
+                if(!blob||blob.size>MAX_BYTES){finish('Image unavailable or too large');return;}
+                imageBlob=blob;send();
+            },'image/png');
+        }).catch(error=>finish(error?.message||String(error)));
+    }
+    function isolatedAction(state,panel){
+        const button=document.createElement('button');
+        button.type='button';button.textContent='另開本機辨識';
+        button.title='Run OCR in a separate page; image stays in the browser';
+        button.style.cssText='display:block;margin-top:6px;padding:5px 9px;cursor:pointer;';
+        button.addEventListener('click',event=>{
+            event.preventDefault();event.stopPropagation();
+            if(!state.busy&&state.open)isolatedOcr(state,panel);
+        });
+        panel.append(button);
+    }
+
     function render(state){
         if(!state.image.isConnected||!state.result||!state.controls?.isConnected)return;
         if(state.result.noText&&state.automatic){state.controls.hidden=true;state.panel?.remove();state.panel=null;return;}
@@ -1153,6 +1215,7 @@
             if(error) {
                 panel.textContent=error;
                 if(state.result.imageError) localImageActions(state, panel);
+                if(state.result.engineError) isolatedAction(state,panel);
             }
             else if(state.result.noText)panel.textContent='No readable English text found.';
             else {
@@ -1327,7 +1390,7 @@
                 if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };
             } catch (error) {
                 release();
-                if (sourceOf(state.image) === src) state.result = { imageError, error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
+                if (sourceOf(state.image) === src) state.result = { imageError, engineError: !imageError, error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
             }
             if (sourceOf(state.image) === src) render(state);
         }).catch(console.warn).finally(() => {
