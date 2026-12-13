@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.17
+// @version      2026-12-13_1.0.18
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -34,7 +34,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.17","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.18","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -918,7 +918,7 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.17)';
+    all.title+=' (OCR 1.0.18)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -1146,9 +1146,9 @@
     // Strict site CSP can block a blob worker's remote importScripts. Use an
     // explicit, separate OCR page on our own origin, without changing the
     // site's policy, uploading the image, or storing it in GM storage.
-    function isolatedOcr(state,panel){
+    function isolatedOcr(state){
         const src=state.src;
-        const nonce=crypto.randomUUID();
+        const nonce=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(18)),b=>b.toString(16).padStart(2,'0')).join('');
         const address=new URL('https://christorng.idv.tw/TampermonkeyScripts/ImageOCR.html');
         address.hash=new URLSearchParams({id:nonce,origin:location.origin}).toString();
         let popup=null, timer=null, finished=false, ready=false, imageBlob=null, sent=false, width=0;
@@ -1180,10 +1180,10 @@
             }
         }
         window.addEventListener('message',receive);
-        popup=window.open(address.href,'_blank');
+        try{popup=window.open(address.href,'_blank');}catch(error){finish(error?.message||String(error));return;}
         if(!popup){finish('Popup blocked; allow the OCR helper page');return;}
         state.busy=true;label(state,'…');status('isolated:preparing');
-        timer=setTimeout(()=>finish('Isolated OCR timed out or the browser disconnected the tabs'),180000);
+        timer=setTimeout(()=>finish('Isolated OCR timed out or the browser disconnected the tabs'),220000);
         void pixels(state.image,src,status).then(({canvas,width:w})=>{
             width=w;
             canvas.toBlob(blob=>{
@@ -1200,7 +1200,7 @@
         button.style.cssText='display:block;margin-top:6px;padding:5px 9px;cursor:pointer;';
         button.addEventListener('click',event=>{
             event.preventDefault();event.stopPropagation();
-            if(!state.busy&&state.open)isolatedOcr(state,panel);
+            if(!state.busy&&state.open)isolatedOcr(state);
         });
         panel.append(button);
     }
