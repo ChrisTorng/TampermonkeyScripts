@@ -29,12 +29,28 @@ test('tainted image prefers browser cache with CORS', async () => {
 test('tainted image falls back to anonymous privileged request only after browser failure', async () => {
     const h = harness({tainted:true,cors:false}); assert.equal(await h.run(), 'pixels'); assert.deepEqual(h.calls,['fetch:force-cache','GM:true','bitmap','close']);
 });
-test('shared model storage is versioned and worker consumes the seeded cache', () => {
-    assert.match(source, /GM_getValue\(MODEL_KEY/);
-    assert.match(source, /GM_setValue\(MODEL_KEY/);
-    assert.match(source, /cachePath: MODEL_KEY, cacheMethod: 'readOnly'/);
+test('model bytes never enter GM storage; legacy cleanup deletes only its own key', () => {
+    assert.doesNotMatch(source, /GM_setValue\s*\(|GM_getValue\s*\(/);
+    assert.doesNotMatch(source, /seedLanguageCache|sharedModel\(/);
+    assert.match(source, /langPath: MODEL_PATH/);
     assert.match(source, /@connect\s+pbs\.twimg\.com/);
     assert.doesNotMatch(source, /@connect\s+\*/);
+    const cleanup = source.slice(source.indexOf('    function removeLegacyModel()'), source.indexOf('    const MAX_EDGE'));
+    const key = 'tm-ocr-model-eng-best-int-1.0.0-gzip-v1';
+    const calls = [];
+    const frame = {};
+    const window = { top: frame, self: frame };
+    const keys = ['tm-bundle-last-installed-version', key];
+    const ctx = {window, GM_listValues: () => keys, GM_deleteValue: k => {calls.push(k); keys.splice(keys.indexOf(k),1);}};
+    vm.runInNewContext(cleanup, ctx);
+    vm.runInNewContext(cleanup, ctx);
+    assert.deepEqual(calls, [key]);
+    assert.deepEqual(keys, ['tm-bundle-last-installed-version']);
+    window.self = {};
+    keys.push(key);
+    vm.runInNewContext(cleanup, ctx);
+    assert.deepEqual(calls, [key], 'child frames must not perform cleanup');
+    assert.doesNotThrow(() => vm.runInNewContext(cleanup, {window: {top: frame, self: frame}, GM_listValues() {throw Error('storage unavailable');}, GM_deleteValue() {throw Error('unexpected');}}));
 });
 
 test('user-selected local image skips all network acquisition even on tainted sites', async () => {
