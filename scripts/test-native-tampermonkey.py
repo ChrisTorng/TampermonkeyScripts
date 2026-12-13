@@ -6,6 +6,7 @@ release. A missing registry response is a failure, not a fast page pass.
 import argparse
 import asyncio
 import hashlib
+import fnmatch
 import http.server
 import io
 import json
@@ -233,6 +234,15 @@ async def measure(context, base, kind, expected, expected_ocr, companions):
             target="https://github.com/deepbeepmeep/WanGP/blob/main/docs/SPATIAL_UPSAMPLERS.md"
         else:
             target=base+"/fixture/"+kind
+        expected_companions={}
+        for data in companions.values():
+            header=data.split(b"// ==/UserScript==",1)[0].decode("utf-8")
+            def values(key): return re.findall(r"^// @"+key+r"\s+([^\r\n]+)",header,re.M)
+            matches=values("match")+values("include")
+            excludes=values("exclude")+values("exclude-match")
+            if any(fnmatch.fnmatchcase(target,pattern.strip()) for pattern in matches) and not any(fnmatch.fnmatchcase(target,pattern.strip()) for pattern in excludes):
+                expected_companions[values("name")[0].strip()]=values("version")[0].strip()
+        result["expectedCompanions"]=expected_companions
         await page.goto(target,wait_until="load",timeout=15000)
         result["loadSeconds"]=round(time.monotonic()-started,3)
         deadline=time.monotonic()+15
@@ -241,7 +251,8 @@ async def measure(context, base, kind, expected, expected_ocr, companions):
             versions=[r.get("version") for r in observation["rows"] if r.get("name")==NAME and not r.get("bundledIn")]
             ocr=[r for r in observation["rows"] if r.get("name")=="Image Text OCR"]
             observed_names={r.get("name") for r in observation["rows"]}
-            ready=versions==[expected] and observation["marker"] and (not expected_ocr or (len(ocr)==1 and observation["ocr"])) and companions.issubset(observed_names)
+            observed_companions={r.get("name"):r.get("version") for r in observation["rows"] if not r.get("bundledIn")}
+            ready=versions==[expected] and observation["marker"] and (not expected_ocr or (len(ocr)==1 and observation["ocr"])) and all(observed_companions.get(name)==version for name,version in expected_companions.items())
             if ready or time.monotonic()>deadline: break
             await asyncio.sleep(.25)
         result["observedVersions"]=versions
@@ -330,11 +341,10 @@ async def run(args, directory, source, expected, server, companions):
             await install(context,base,extension_id)
             for filename in companions:
                 await install(context,base,extension_id,filename)
-            companion_names={re.search(rb"^// @name\s+([^\r\n]+)",data,re.M).group(1).decode().strip() for data in companions.values()}
             expected_ocr=b"BEGIN BUNDLED ImageTextOCR" in source
             results=[]
             for kind in ("plain","images","dynamic","github"):
-                results.append(await measure(context,base,kind,expected,expected_ocr,companion_names))
+                results.append(await measure(context,base,kind,expected,expected_ocr,companions))
                 if results[-1]["status"]!="PASS": break
             pathlib.Path(args.output).write_text(json.dumps({"extension":runtime,"browser":version_text,"results":results},indent=2,ensure_ascii=False),encoding="utf-8")
             return 0 if len(results)==4 and all(r["status"]=="PASS" for r in results) else 1
