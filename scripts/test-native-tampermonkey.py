@@ -127,30 +127,72 @@ async def enable_user_scripts(context, worker, extension_id):
     raise RuntimeError("Allow User Scripts was not enabled; check real extension settings")
 
 async def install(context, base, extension_id):
-    tab=await context.new_page()
-    try:
-        await tab.goto(base+"/candidate.user.js",wait_until="domcontentloaded",timeout=8000)
-    except Exception:
-        # The official installation navigation may be aborted by Tampermonkey.
-        pass
+    # TM 5.5.1 on recent Chromium no longer reliably intercepts raw .user.js
+    # navigation. The official dashboard Utilities > Import from URL is used
+    # instead (FAQ Q106); this exercises the normal installation pipeline.
     origin="chrome-extension://"+extension_id+"/"
-    deadline=time.monotonic()+35
+    tab=await context.new_page()
+    await tab.goto(origin+"options.html#nav=utils",wait_until="domcontentloaded",timeout=15000)
+    await asyncio.sleep(1.5)
+    fields=tab.locator("input:visible")
+    chosen=None
+    for field in await fields.all():
+        data=await field.evaluate("""e => {
+            const type=e.type||'text';
+            const ancestors=[];
+            for(let p=e.parentElement,i=0;p&&i<5;p=p.parentElement,i++){
+                ancestors.push({text:(p.innerText||'').trim().slice(0,180),
+                    buttons:Array.from(p.querySelectorAll('button,input[type=button],input[type=submit]')).map(b=>b.innerText||b.value||b.title).slice(0,8)});
+            }
+            return {id:e.id,name:e.name,type,placeholder:e.placeholder,title:e.title,ancestors};
+        }""")
+        print("Utilities input:",json.dumps(data,ensure_ascii=False),flush=True)
+        if data["type"] not in ("url","text","search"):
+            continue
+        hint=" ".join(str(data.get(k,"")) for k in ("id","name","placeholder","title"))
+        near=any(re.search(r"import|url",p["text"],re.I) and
+            any(re.search(r"install|import",v or "",re.I) for v in p["buttons"])
+            for p in data["ancestors"][:4])
+        if re.search(r"import.*url|url.*import",hint,re.I) or near or data["type"]=="url":
+            chosen=field
+            break
+    if chosen is None:
+        raise RuntimeError("Utilities Import from URL field not found")
+    await chosen.fill(base+"/candidate.user.js")
+    # Prefer the nearest visible install/import button in the same UI row.
+    button=None
+    for depth in range(1,6):
+        parent=chosen.locator("xpath="+"/".join([".."]*depth))
+        possible=parent.locator("button:visible,input[type=button]:visible,input[type=submit]:visible")
+        for control in await possible.all():
+            label=await control.evaluate("e=>(e.innerText||e.value||e.title||'').trim()")
+            if re.fullmatch(r"Install|Import",label,re.I):
+                button=control
+                break
+        if button:break
+    if button is None:
+        raise RuntimeError("Utilities Import from URL button not found")
+    print("Importing via dashboard",flush=True)
+    await button.click(timeout=10000)
+    deadline=time.monotonic()+25
     while time.monotonic()<deadline:
         for page in context.pages:
             if not page.url.startswith(origin):
                 continue
-            if "ask.html" not in page.url and "confirm" not in page.url:
-                continue
-            control=page.locator("input.install, button.install, input[value='Install'], input[value='Reinstall'], input[value='Update']")
-            if not await control.count():
-                control=page.get_by_role("button",name=re.compile(r"^(Install|Reinstall|Update)$",re.I))
+            control=page.locator("input.install:visible, button.install:visible, input[value='Reinstall']:visible, input[value='Update']:visible")
+            if "ask.html" in page.url or "confirm" in page.url:
+                if not await control.count():
+                    control=page.locator("input[value='Install']:visible")
+                if not await control.count():
+                    control=page.get_by_role("button",name=re.compile(r"^(Install|Reinstall|Update)$",re.I))
             if await control.count() and await control.first.is_visible():
+                print("Confirming installation:",page.url.split("?")[0],flush=True)
                 await control.first.click(timeout=10000)
                 await asyncio.sleep(1.5)
-                # Version verification in a new document is the real proof.
                 return
         await asyncio.sleep(.25)
-    raise RuntimeError("Tampermonkey installation confirmation was not found")
+    print("No confirmation control found; require positive runtime version proof",flush=True)
+    print("Open pages:",[p.url.split("?")[0] for p in context.pages],flush=True)
 
 VERSION_PROBE = """({requestEvent,responseEvent,nonce}) => {
     const rows=[];
