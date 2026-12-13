@@ -1,3 +1,8 @@
+## 2026-12-13 — Edge Dev recovery: isolate image OCR from the core menu
+
+- [All in One 2026-12-13_1.0.49](src/SharedMenuAllInOne.user.js) temporarily excludes Image Text OCR, retaining the other five tools and Cloudflare challenge guard. Diagnostic A (library removed) still hung, B/C (OCR module removed) allowed pages to load; reporting remains a separate unresolved symptom. Keep standalone OCR disabled on affected browsers until validated.
+- [Image Text OCR](src/ImageTextOCR.user.js) remains available independently for browsers where it works. The core no longer injects its library, scans, or pixel classifier.
+
 ## 2026-12-13 — Urgent: remove OCR model from all-page script storage
 
 - [All in One 2026-12-13_1.0.45](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.12](src/ImageTextOCR.user.js): no longer store multi-megabyte OCR weights in Tampermonkey GM storage; use Tesseract's site-local IndexedDB cache. Automatically remove only the legacy model key. Other OCR functionality and settings are retained.
