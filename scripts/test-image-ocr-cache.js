@@ -42,15 +42,16 @@ test('model bytes never enter GM storage; legacy cleanup deletes only its own ke
     const window = { top: frame, self: frame };
     const keys = ['tm-bundle-last-installed-version', key];
     const ctx = {window, GM_listValues: () => keys, GM_deleteValue: k => {calls.push(k); keys.splice(keys.indexOf(k),1);}};
-    vm.runInNewContext(cleanup, ctx);
-    vm.runInNewContext(cleanup, ctx);
+    const invoke = cleanup + '\nif (window.top === window.self) removeLegacyModel();';
+    vm.runInNewContext(invoke, ctx);
+    vm.runInNewContext(invoke, ctx);
     assert.deepEqual(calls, [key]);
     assert.deepEqual(keys, ['tm-bundle-last-installed-version']);
     window.self = {};
     keys.push(key);
-    vm.runInNewContext(cleanup, ctx);
+    vm.runInNewContext(invoke, ctx);
     assert.deepEqual(calls, [key], 'child frames must not perform cleanup');
-    assert.doesNotThrow(() => vm.runInNewContext(cleanup, {window: {top: frame, self: frame}, GM_listValues() {throw Error('storage unavailable');}, GM_deleteValue() {throw Error('unexpected');}}));
+    assert.doesNotThrow(() => vm.runInNewContext(invoke, {window: {top: frame, self: frame}, GM_listValues() {throw Error('storage unavailable');}, GM_deleteValue() {throw Error('unexpected');}}));
 });
 
 test('user-selected local image skips all network acquisition even on tainted sites', async () => {
