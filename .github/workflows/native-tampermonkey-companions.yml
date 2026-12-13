@@ -1,0 +1,90 @@
+name: Native Tampermonkey companion interaction
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/native-tampermonkey-companions.yml'
+
+concurrency:
+  group: tm-companions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  interaction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: '53 + reported companions (duplicate translation)'
+            ref: 'a981c997e75c5c6f8bc4434317bbf37b32bb5b87'
+            path: 'diagnostics/E-library-only.user.js'
+            mode: full
+          - name: '55 + reported companions (duplicate translation)'
+            ref: 'c985f1f70c17fc48b5a156ee217d4c42023b5c22'
+            path: 'src/SharedMenuAllInOne.user.js'
+            mode: full
+          - name: '55 + reported companions (no duplicate translation)'
+            ref: 'c985f1f70c17fc48b5a156ee217d4c42023b5c22'
+            path: 'src/SharedMenuAllInOne.user.js'
+            mode: no-duplicate
+          - name: '55 + standalone Translate Preformatted Text only'
+            ref: 'c985f1f70c17fc48b5a156ee217d4c42023b5c22'
+            path: 'src/SharedMenuAllInOne.user.js'
+            mode: duplicate-only
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare exact candidate and companion versions
+        env:
+          REF: ${{ matrix.ref }}
+          SCRIPT_PATH: ${{ matrix.path }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          if ! git cat-file -e "$REF^{commit}"; then git fetch origin "$REF"; fi
+          git show "$REF:$SCRIPT_PATH" > "$RUNNER_TEMP/candidate.user.js"
+          mkdir -p "$RUNNER_TEMP/companions"
+          # Source versions match the known repository scripts in the user's report.
+          MAIN=99cb2471cfd7b5917914acb0d0c90d1a82d63f0a
+          if [ "$MODE" != duplicate-only ]; then
+            for f in FullscreenGameView WebDiagnostics HackerNewsComments RedirectUrls Medium GoogleTranslate; do
+              git show "$MAIN:src/$f.user.js" > "$RUNNER_TEMP/companions/$f.user.js"
+            done
+          fi
+          if [ "$MODE" != no-duplicate ]; then
+            git show "$MAIN:src/TranslatePreformattedText.user.js" > "$RUNNER_TEMP/companions/TranslatePreformattedText.user.js"
+          fi
+          grep -hE '^// @(name|version) ' "$RUNNER_TEMP/companions/"*.user.js
+      - name: Install actual Chromium and Tampermonkey test tools
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Run genuine extension with co-installed scripts
+        shell: bash
+        run: |
+          args=()
+          for f in "$RUNNER_TEMP/companions/"*.user.js; do args+=(--companion "$f"); done
+          xvfb-run -a python scripts/test-native-tampermonkey.py "$RUNNER_TEMP/candidate.user.js" --expect-tm 5.5.1 "${args[@]}" --output native-tm-result.json
+      - name: Summarize evidence
+        if: always()
+        run: |
+          if test -f native-tm-result.json; then
+            echo '### Companion interaction evidence' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat native-tm-result.json >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: companion-tm-${{ strategy.job-index }}
+          path: native-tm-result.json
+          if-no-files-found: warn
