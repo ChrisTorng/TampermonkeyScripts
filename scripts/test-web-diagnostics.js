@@ -449,26 +449,37 @@ test('public diagnostic captures readable CSSOM and reports blocked CSS without 
     assert.equal(report.screenshot.status, 'renderer-unavailable');
 });
 
-test('explicit public report includes a bounded reconstructed viewport image', async () => {
-    let options;
-    const { h, calls } = run('https://example.org/', h => {
-        h.context.html2canvas = async (element, value) => {
-            options = value;
-            return { width: 360, height: 640,
-                toDataURL: () => 'data:image/jpeg;base64,YWJj' };
+function mockPreviewCanvas(h, calls) {
+    const original = h.document.createElement.bind(h.document);
+    h.document.createElement = tag => {
+        if (tag !== 'canvas') return original(tag);
+        calls.push('canvas');
+        const ctx = {
+            scale() {}, fillRect() {}, strokeRect() {}, save() {}, beginPath() {},
+            rect() {}, clip() {}, restore() {}, measureText(text) { return {width: text.length * 7}; },
+            fillText(text) { calls.push(text); }
         };
+        return { getContext: () => ctx, toDataURL: () => 'data:image/jpeg;base64,YWJj' };
+    };
+}
+
+test('explicit public report renders bounded detached canvas, never html2canvas', async () => {
+    const draws = [];
+    const { h, calls } = run('https://example.org/', h => {
+        mockPreviewCanvas(h, draws);
+        h.context.html2canvas = () => { throw Error('legacy renderer must not run'); };
     });
-    const toggle = h.document.getElementById('tm-webdiag-toggle');
-    toggle.click();
+    h.document.getElementById('tm-webdiag-toggle').click();
     await Promise.resolve();
     h.document.getElementById('tm-webdiag-submit').click();
     for (let i = 0; i < 30; i++) await Promise.resolve();
     const report = calls.find(c => c.url.endsWith('/api/report')).data.report;
     assert.equal(report.screenshot.status, 'captured');
-    assert.equal(report.screenshot.kind, 'dom-reconstruction-not-native-screenshot');
+    assert.equal(report.screenshot.kind, 'bounded-layout-preview-not-native-screenshot');
     assert.match(report.screenshot.dataUrl, /^data:image\/jpeg;base64,/);
-    assert.equal(options.allowTaint, false);
-    assert.ok(options.scale <= 1.5);
+    assert.ok(Math.max(report.screenshot.width, report.screenshot.height) <= 1200);
+    assert.equal(draws.filter(x => x === 'canvas').length, 1);
+    assert.doesNotMatch(script, /^\/\/ @require.*html2canvas/m);
 });
 
 test('structure-only report does not collect CSS rules or reconstruct the viewport', async () => {
@@ -491,20 +502,22 @@ test('structure-only report does not collect CSS rules or reconstruct the viewpo
 });
 
 
-test('large documents skip expensive viewport reconstruction but still submit CSS and DOM', async () => {
-    let renders = 0;
+test('large documents use the same bounded preview without whole-page reconstruction', async () => {
+    const draws = [];
     const { h, calls } = run('https://example.org/', h => {
         h.document.documentElement.scrollHeight = 56000;
-        h.context.html2canvas = () => { renders++; throw Error('should not render'); };
+        mockPreviewCanvas(h, draws);
+        h.context.html2canvas = () => { throw Error('legacy renderer must not run'); };
     });
     h.document.getElementById('tm-webdiag-toggle').click();
     await Promise.resolve();
     h.document.getElementById('tm-webdiag-submit').click();
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    assert.equal(calls.find(c => c.url.endsWith('/api/report')).data.report.screenshot.status, 'skipped-large-document');
-    assert.equal(renders, 0);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const report = calls.find(c => c.url.endsWith('/api/report')).data.report;
+    assert.equal(report.screenshot.status, 'captured');
+    assert.ok(report.renderedLayout.elements.length <= 180);
+    assert.equal(draws.filter(x => x === 'canvas').length, 1);
 });
-
 
 test('report submit is the first footer action and HN overlay is hidden while open', () => {
     const { h } = run('https://example.org/');
