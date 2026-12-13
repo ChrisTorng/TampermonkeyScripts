@@ -18,7 +18,7 @@ function harness({ tainted = false, cors = true } = {}) {
     };
     vm.createContext(context);
     vm.runInContext(extraction + '\nthis.pixels = pixels;', context);
-    return {calls, run: () => context.pixels(image, 'https://pbs.twimg.com/media/example.jpg')};
+    return {calls, run: (local = null) => context.pixels(image, 'https://pbs.twimg.com/media/example.jpg', () => {}, local)};
 }
 test('already readable image requires no network request', async () => {
     const h = harness(); assert.equal(await h.run(), 'pixels'); assert.deepEqual(h.calls,['existing']);
@@ -35,4 +35,15 @@ test('shared model storage is versioned and worker consumes the seeded cache', (
     assert.match(source, /cachePath: MODEL_KEY, cacheMethod: 'readOnly'/);
     assert.match(source, /@connect\s+pbs\.twimg\.com/);
     assert.doesNotMatch(source, /@connect\s+\*/);
+});
+
+test('user-selected local image skips all network acquisition even on tainted sites', async () => {
+    const h = harness({tainted:true,cors:false});
+    assert.equal(await h.run(new Blob(['pixels'], {type:'image/png'})), 'pixels');
+    assert.deepEqual(h.calls,['bitmap','close']);
+});
+test('invalid local file is rejected before decoding or networking', async () => {
+    const h = harness({tainted:true,cors:false});
+    await assert.rejects(h.run(new Blob(['not an image'], {type:'text/plain'})), /Invalid local image/);
+    assert.deepEqual(h.calls,[]);
 });
