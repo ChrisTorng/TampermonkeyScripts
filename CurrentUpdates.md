@@ -1,3 +1,8 @@
+## Keep Shared Menu out of Cloudflare security checks — 2026-12-13
+
+- [All in One 2026-12-13_1.0.42](src/SharedMenuAllInOne.user.js): exclude Cloudflare challenge hosts before injection, and skip the bundled modules and version check on full-page security challenges. Other scripts and ordinary pages remain enabled.
+- Reload [Turnstile Troubleshooter](https://debug.challenges.cloudflare.com/) and [Die hard](https://conwaylife.com/wiki/Die_hard); confirm verification succeeds and the menu returns on the actual wiki page. Android Edge requires device verification.
+
 ## Improve Hacker News discussion contrast — 2026-12-13
 
 - [All in One 2026-12-13_1.0.41](src/SharedMenuAllInOne.user.js) or [Force Mobile View 2026-12-13_2.1.37](src/ForceMobileView.user.js) (standalone only): increase HN discussion text contrast without changing body links or adding DOM scans; keep comment score shading.
