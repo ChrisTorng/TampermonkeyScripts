@@ -1,5 +1,10 @@
 ## Fix report controls after automatic desktop-page refit — 2026-12-13
 
+## 2026-12-13 — Local image OCR fallback
+- [All in One 2026-12-13_1.0.44](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.11](src/ImageTextOCR.user.js)): when an image cannot be read, choose a saved image or cropped screenshot; paste an image when the browser supports clipboard reading. Local OCR uses the selected file without requesting the original URL or uploading the image.
+- Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658); if acquisition fails, try the local image controls. Android Edge picker and clipboard require device verification.
+
+
 ## 2026-12-13 — Image OCR
 - [All in One 2026-12-13_1.0.43](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.10](src/ImageTextOCR.user.js)): reuse readable images first, prefer browser cache for cross-origin images, then use bounded anonymous requests. Persist the pinned English model across sites within the installed script and identify failure stages.
 - Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658) and request image OCR. A first shared-model download may be necessary; Android Edge verification is pending.
