@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.50
+// @version      2026-12-13_1.0.51
 // @description  Bundle six shared floating-menu scripts with paced image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -45,7 +45,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.50","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.51","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -86,7 +86,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.50"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -972,7 +972,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.50"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1726,7 +1726,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.50"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3578,7 +3578,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.50"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4446,7 +4446,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.50"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.51"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7737,7 +7737,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.13","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.50"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.14","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.51"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7928,7 +7928,7 @@
     // The bundle starts early; OCR UI waits for the body. The standalone and
     // bundled entry points share a DOM guard to prevent double initialization.
     function init() {
-    if (!document.body || !window.IntersectionObserver || document.getElementById('tm-image-ocr-style')) return;
+    if (!document.body || document.getElementById('tm-image-ocr-all') || document.getElementById('tm-image-ocr-style')) return;
     // BEGIN SHARED FLOATING MENU
     // Shared floating menu source. Run `node scripts/sync-floating-menu.js` after editing.
     const FLOATING_MENU_ID = 'tm-shared-floating-menu';
@@ -8589,12 +8589,9 @@
     const own = 'data-tm-image-ocr';
     const states = new Map();
     let worker, idleTimer, queue = Promise.resolve(), pending = 0;
-    let allOpen=false;
-    let menuTimer=null, scanTimer=null, scanCursor=0, scanAgain=false;
-    const screenQueue=new Set(), prepareQueue=new Set();
-    let screenTimer=null, prepareTimer=null, passiveScreens=0;
-    const PASSIVE_SCREEN_LIMIT=24, SCAN_BATCH=32, PREPARE_BATCH=6;
-    let menuAvailable=false;
+    let allOpen=false, selectionOpen=false, activated=false;
+    let scanTimer=null, scanGeneration=0;
+    const SCAN_BATCH=6;
     const style=document.createElement('style');
     style.id='tm-image-ocr-style';
     style.textContent = [
@@ -8606,7 +8603,6 @@
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
     ].join('');
-    document.head.append(style);
     const sourceOf=image=>image.currentSrc||image.src;
     function candidate(image) {
         return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"],#tm-webdiag-host,[data-tm-image-ocr],#tm-shared-floating-menu')
@@ -8622,32 +8618,25 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    let menuRegistered=false;
-    function refreshMenu() {
-        const pressed=String(allOpen);
-        if(all.getAttribute('aria-pressed')!==pressed)all.setAttribute('aria-pressed',pressed);
-        if(menuTimer!==null)return;
-        menuTimer=setTimeout(()=>{
-            menuTimer=null;
-            let available=allOpen;
-            if(!available)for(const state of states.values()){
-                if(candidate(state.image)){available=true;break;}
-            }
-            if(available&&!menuRegistered){
-                registerFloatingButton('image-ocr',all,true);
-                menuRegistered=true;
-            }
-            if(menuRegistered&&available!==menuAvailable){
-                menuAvailable=available;setFloatingButtonAvailable(all,available);
-            }
-        },40);
+    const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
+    select.id='tm-image-ocr-select';
+    // Startup: register two ordinary menu actions only. No DOM/image discovery,
+    // observers, canvas readback, OCR-specific timers, or recognition workers.
+    registerFloatingButton('image-ocr',all,true);
+    registerFloatingButton('image-ocr-select',select,true);
+    function refreshMenu(){
+        const update=(button,value)=>{
+            const pressed=String(value);
+            if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+        };
+        update(all,allOpen);update(select,selectionOpen);
     }
     function stateFor(image){
         let state=states.get(image);
-        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,screening:false,handled:false,near:false,observing:false,insertions:0};states.set(image,state);}
+        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,handled:false};states.set(image,state);}
         const src=sourceOf(image);
         if(state.src!==src){
-            state.src=src;state.result=null;state.open=false;state.screened=null;state.screening=false;state.handled=false;
+            state.src=src;state.result=null;state.open=false;state.screened=null;state.handled=false;
             state.panel?.remove();state.panel=null;
         }
         return state;
@@ -8658,170 +8647,63 @@
         node=node.closest('a')||node;
         return node.closest('figure,p')||node;
     }
-    function captionSuggestsText(image) {
-        const caption=image.closest('figure')?.querySelector('figcaption')?.textContent||'';
-        return /\b(slide|screenshot|diagram|table|document|transcript|presentation)\b|投影片|幻燈片|螢幕截圖|表格|文件截圖/i.test(caption);
-    }
-    function inspectPixels(image,width,height){
-        const scale=Math.min(1,480/Math.max(width,height));
-        const canvas=document.createElement('canvas');
-        canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
-        const ctx=canvas.getContext('2d',{willReadFrequently:true});
-        ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
-    }
-    function classify(image){
-        if(captionSuggestsText(image))return false;
-        // Passive screening is strictly local. A tainted canvas means
-        // unknown, not permission to fetch an image through Tampermonkey.
-        try{return inspectPixels(image,image.naturalWidth,image.naturalHeight);}
-        catch(_){return null;}
-    }
-    // Pixel readback and connected components are synchronous. Process at most
-    // one image per browser task, with a hard passive budget per document.
-    // Unknown images remain manually translatable, never silently discarded.
-    function screen(state){
-        if(state.screening||state.screened!==null||state.result||state.open||!state.near)return;
-        if(captionSuggestsText(state.image)||passiveScreens>=PASSIVE_SCREEN_LIMIT){
-            state.screened=false;state.controls.hidden=false;stopObserving(state);return;
-        }
-        state.screening=true;screenQueue.add(state);
-        scheduleScreen();
-    }
-    function scheduleScreen(){
-        if(screenTimer!==null||!screenQueue.size)return;
-        screenTimer=setTimeout(()=>{
-            screenTimer=null;
-            const state=screenQueue.values().next().value;
-            screenQueue.delete(state);
-            if(state){
-                state.screening=false;
-                if(state.image.isConnected&&state.controls?.isConnected&&!state.open&&state.near&&state.screened===null){
-                    let photo=false;
-                    if(passiveScreens<PASSIVE_SCREEN_LIMIT){
-                        passiveScreens++;photo=classify(state.image)===true;
-                    }
-                    state.screened=photo;state.controls.hidden=photo;stopObserving(state);
-                }
-            }
-            scheduleScreen();
-        },80);
-    }
     function prepare(image){
         if(!eligible(image))return;
         const state=stateFor(image);
         if(!state.controls?.isConnected){
-            // A framework may repeatedly remove injected siblings. Do not
-            // fight it forever; the global OCR action remains available.
-            if(!allOpen&&state.insertions>=2){stopObserving(state);return;}
-            state.insertions++;
             const controls=document.createElement('div');controls.setAttribute(own,'controls');
             const button=makeButton('譯','Recognize image text',()=>void toggle(state));
             button.setAttribute(own,'button');controls.append(button);
             anchor(image).after(controls);state.controls=controls;state.button=button;
         }
         if(allOpen&&!state.handled){
-            // Full-page mode includes heuristic negatives: a heuristic may
-            // miss real text. Verified no-text OCR results are suppressed.
             state.handled=true;
             void setOpen(state,true,true);
+        }else if(selectionOpen&&!state.open){
+            state.controls.hidden=false;
         }else if(!state.result&&!state.open){
-            if(state.screened===null){
-                state.controls.hidden=false;
-                screen(state);
-            }else state.controls.hidden=state.screened===true;
-        }
-        refreshMenu();
-    }
-    function queuePrepare(image){
-        prepareQueue.add(image);
-        if(prepareTimer!==null)return;
-        prepareTimer=setTimeout(drainPrepare,30);
-    }
-    function drainPrepare(){
-        prepareTimer=null;
-        let count=0;
-        for(const image of prepareQueue){
-            prepareQueue.delete(image);
-            if(image.isConnected)prepare(image);
-            if(++count>=PREPARE_BATCH)break;
-        }
-        if(prepareQueue.size)prepareTimer=setTimeout(drainPrepare,30);
-    }
-    const observer=new IntersectionObserver(entries=>{
-        for(const e of entries){
-            const state=states.get(e.target);
-            if(!state)continue;
-            state.near=e.isIntersecting;
-            if(e.isIntersecting)queuePrepare(e.target);
-        }
-    },{rootMargin:'200px'});
-    function startObserving(state){
-        if(state.observing)return;
-        state.observing=true;observer.observe(state.image);
-    }
-    function stopObserving(state){
-        if(!state.observing)return;
-        state.observing=false;observer.unobserve(state.image);
-    }
-    function observe(image){
-        if(!candidate(image))return;
-        const state=stateFor(image);
-        if(allOpen){
-            if(image.loading==='lazy')image.loading='eager';
-            queuePrepare(image);
-        }else if(state.screened===null&&state.insertions<2){
-            startObserving(state);
-            if(state.near)queuePrepare(image);
+            state.controls.hidden=false;
         }
     }
-    function remove(image){
-        const state=states.get(image);if(!state)return;
-        stopObserving(state);screenQueue.delete(state);prepareQueue.delete(image);
-        state.controls?.remove();state.panel?.remove();states.delete(image);
+    function activate(){
+        if(activated)return;
+        activated=true;
+        (document.head||document.documentElement).append(style);
+        // The explicit session may process a late-loading image. Never
+        // observe arbitrary mutations, rescan on scroll, or read pixels passively.
+        document.addEventListener('load',event=>{
+            if(!allOpen&&!selectionOpen)return;
+            const image=event.target;
+            if(image?.tagName!=='IMG'||!candidate(image))return;
+            setTimeout(()=>{if(allOpen||selectionOpen)prepare(image);},30);
+        },true);
     }
-    // Never recursively query added/removed subtrees inside a mutation
-    // microtask. Coalesce page changes into a bounded live-image scan.
-    function scheduleScan(){
-        if(scanTimer!==null){scanAgain=true;return;}
-        scanCursor=0;scanAgain=false;
-        scanTimer=setTimeout(scanSlice,100);
+    function stopScan(){
+        scanGeneration++;
+        if(scanTimer!==null){clearTimeout(scanTimer);scanTimer=null;}
     }
-    function scanSlice(){
-        const images=document.images;
-        const end=Math.min(images.length,scanCursor+SCAN_BATCH);
-        while(scanCursor<end){
-            const image=images[scanCursor++];
-            if(image)observe(image);
+    function scanOnRequest(){
+        stopScan();activate();
+        const generation=scanGeneration;
+        const images=Array.from(document.images);
+        let cursor=0;
+        for(const [image,state] of states){
+            if(!image.isConnected){state.controls?.remove();state.panel?.remove();states.delete(image);}
         }
-        if(scanCursor<images.length){scanTimer=setTimeout(scanSlice,50);return;}
-        for(const image of states.keys())if(!image.isConnected)remove(image);
-        scanTimer=null;refreshMenu();
-        if(scanAgain)scheduleScan();
-    }
-    new MutationObserver(records=>{
-        // Ignore our own insertions/removals and renderer-owned subtrees.
-        // Large bursts need one deferred scan, never one scan per record.
-        for(let i=0;i<Math.min(records.length,32);i++){
-            const r=records[i], target=r.target;
-            if(target?.closest?.('[data-tm-image-ocr],#tm-shared-floating-menu,#tm-webdiag-host,mjx-container'))continue;
-            const changed=[...Array.from(r.addedNodes).slice(0,8),...Array.from(r.removedNodes).slice(0,8)];
-            if(changed.some(n=>n.nodeType===1&&!n.matches?.('[data-tm-image-ocr],#tm-shared-floating-menu,#tm-webdiag-host,mjx-container'))){
-                scheduleScan();return;
+        function slice(){
+            scanTimer=null;
+            if(generation!==scanGeneration||(!allOpen&&!selectionOpen))return;
+            const end=Math.min(images.length,cursor+SCAN_BATCH);
+            while(cursor<end){
+                const image=images[cursor++];
+                if(!candidate(image))continue;
+                if(allOpen&&image.loading==='lazy')image.loading='eager';
+                prepare(image);
             }
+            if(cursor<images.length)scanTimer=setTimeout(slice,30);
         }
-        if(records.length>32)scheduleScan();
-    }).observe(document.body,{childList:true,subtree:true});
-    document.addEventListener('load',event=>{
-        const image=event.target;
-        if(image.tagName!=='IMG'||!candidate(image))return;
-        observe(image);
-        const state=states.get(image);
-        if(state&&(allOpen||state.near))queuePrepare(image);
-        refreshMenu();
-    },true);
-    scheduleScan();
+        scanTimer=setTimeout(slice,0);
+    }
     function panelFor(state){
         if(state.panel?.isConnected)return state.panel;
         const panel=document.createElement('div');panel.setAttribute(own,'panel');
@@ -9111,14 +8993,24 @@
     function toggleAll(){
         allOpen=!allOpen;
         if(!allOpen){
+            stopScan();
             for(const state of states.values()){
                 state.handled=false;
                 if(state.open)void setOpen(state,false);
             }
+            if(selectionOpen)scanOnRequest();
         }else{
-            // Explicit full-page mode uses the same paced discovery path.
             for(const state of states.values())state.handled=false;
-            scheduleScan();
+            scanOnRequest();
+        }
+        refreshMenu();
+    }
+    function toggleSelection(){
+        selectionOpen=!selectionOpen;
+        if(selectionOpen)scanOnRequest();
+        else if(!allOpen){
+            stopScan();
+            for(const state of states.values())if(!state.open&&state.controls)state.controls.hidden=true;
         }
         refreshMenu();
     }
@@ -9133,11 +9025,11 @@
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.50" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.51" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.50";
+        const installedVersion = "2026-12-13_1.0.51";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
