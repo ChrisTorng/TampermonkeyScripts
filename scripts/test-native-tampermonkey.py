@@ -41,6 +41,11 @@ def fixture(kind):
     body = "<main><h1>Native userscript startup</h1><p>English article content.</p><pre>Example formatted English content.\nSecond line.</pre></main>"
     if kind == "images":
         body += "".join(f'<figure><img width="300" height="150" src="{IMAGE}"><figcaption>Slide {i}</figcaption></figure>' for i in range(30))
+    elif kind == "github":
+        body += '<article class="markdown-body"><h2>Spatial upsamplers</h2>'
+        body += '<pre><code>python run.py --upscale 2</code></pre>'
+        body += "".join(f'<section><h3>Example {i}</h3><p>English documentation for a generated result.</p><figure><img width="300" height="150" src="{IMAGE}"></figure><pre><code>config = {i}</code></pre></section>' for i in range(32))
+        body += '</article><iframe src="about:blank"></iframe>'
     elif kind == "dynamic":
         body += '<main id="feed"></main><iframe src="/fixture/plain"></iframe>'
         body += """<script>
@@ -100,7 +105,8 @@ async def bounded(awaitable, seconds=8):
 async def enable_user_scripts(context, worker, extension_id):
     # Public browser settings UI, not extension internal storage mutation.
     settings = await context.new_page()
-    await settings.goto("chrome://extensions/?id="+extension_id, wait_until="domcontentloaded")
+    scheme = "edge" if extension_id == "iikmkjmpaadaobahmlepeloendndfphd" else "chrome"
+    await settings.goto(scheme+"://extensions/?id="+extension_id, wait_until="domcontentloaded")
     try:
         await settings.locator("#allow-user-scripts, #allowUserScripts").first.wait_for(timeout=5000)
         row = settings.locator("#allow-user-scripts, #allowUserScripts").first
@@ -113,7 +119,7 @@ async def enable_user_scripts(context, worker, extension_id):
                 await row.click()
     except PlaywrightTimeout:
         # Older Chromium uses the global Developer mode toggle.
-        await settings.goto("chrome://extensions/",wait_until="domcontentloaded")
+        await settings.goto(scheme+"://extensions/",wait_until="domcontentloaded")
         toggle = settings.locator("#devMode")
         if await toggle.count() and not await toggle.evaluate("(el)=>!!el.checked"):
             await toggle.click()
@@ -121,7 +127,7 @@ async def enable_user_scripts(context, worker, extension_id):
         await settings.close()
     for _ in range(20):
         try:
-            if await bounded(worker.evaluate("() => { try { chrome.userScripts.getScripts(); return true; } catch(e) { return false; } }"),3):
+            if await bounded(worker.evaluate("async () => { try { await chrome.userScripts.getScripts(); return true; } catch(e) { return false; } }"),3):
                 return
         except Exception:
             pass
@@ -220,7 +226,14 @@ async def measure(context, base, kind, expected, expected_ocr, companions):
     started=time.monotonic()
     result={"fixture":kind,"version":expected,"status":"FAIL","pageErrors":errors}
     try:
-        await page.goto(base+"/fixture/"+kind,wait_until="load",timeout=15000)
+        if kind=="github":
+            # Reproduce host-specific matching without live web traffic, cookies,
+            # account data, or a network dependency on the reported website.
+            await page.route("https://github.com/**",lambda route:route.fulfill(status=200,content_type="text/html",body=fixture("github")))
+            target="https://github.com/deepbeepmeep/WanGP/blob/main/docs/SPATIAL_UPSAMPLERS.md"
+        else:
+            target=base+"/fixture/"+kind
+        await page.goto(target,wait_until="load",timeout=15000)
         result["loadSeconds"]=round(time.monotonic()-started,3)
         deadline=time.monotonic()+15
         while True:
@@ -272,7 +285,7 @@ async def measure(context, base, kind, expected, expected_ocr, companions):
 async def run(args, directory, source, expected, server, companions):
     async with async_playwright() as playwright:
         executable=args.browser or playwright.chromium.executable_path
-        version_text=subprocess.check_output([executable,"--version"],text=True).strip()
+        version_text=args.browser_version or subprocess.check_output([executable,"--version"],text=True).strip()
         browser_version=re.search(r"\d+\.\d+\.\d+\.\d+",version_text).group()
         extension=pathlib.Path(args.extension_dir).resolve() if args.extension_dir else (None if args.edge_policy else download_extension(directory/"extension",browser_version))
         manifest=json.loads((extension/"manifest.json").read_text(encoding="utf-8")) if extension else {}
@@ -288,6 +301,11 @@ async def run(args, directory, source, expected, server, companions):
             str(directory/"profile"),executable_path=executable,headless=False,args=launch_args,
             ignore_default_args=["--disable-extensions"] if args.edge_policy else None)
         try:
+            if args.edge_policy:
+                # Opening the extension UI also wakes a dormant MV3 service worker.
+                page=await context.new_page()
+                try: await page.goto("edge://extensions/",wait_until="domcontentloaded",timeout=15000)
+                except Exception: pass
             worker=None
             deadline=time.monotonic()+90
             while time.monotonic()<deadline and worker is None:
@@ -315,11 +333,11 @@ async def run(args, directory, source, expected, server, companions):
             companion_names={re.search(rb"^// @name\s+([^\r\n]+)",data,re.M).group(1).decode().strip() for data in companions.values()}
             expected_ocr=b"BEGIN BUNDLED ImageTextOCR" in source
             results=[]
-            for kind in ("plain","images","dynamic"):
+            for kind in ("plain","images","dynamic","github"):
                 results.append(await measure(context,base,kind,expected,expected_ocr,companion_names))
                 if results[-1]["status"]!="PASS": break
             pathlib.Path(args.output).write_text(json.dumps({"extension":runtime,"browser":version_text,"results":results},indent=2,ensure_ascii=False),encoding="utf-8")
-            return 0 if len(results)==3 and all(r["status"]=="PASS" for r in results) else 1
+            return 0 if len(results)==4 and all(r["status"]=="PASS" for r in results) else 1
         finally:
             try: await bounded(context.close(),8)
             except Exception: pass
@@ -328,7 +346,8 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("script",type=pathlib.Path)
     parser.add_argument("--extension-dir",help="Unpacked official Tampermonkey release; otherwise download from official store")
-    parser.add_argument("--browser",help="Chromium executable supporting unpacked extension flags")
+    parser.add_argument("--browser",help="Path to the browser executable")
+    parser.add_argument("--browser-version",help="Browser product/version from the executable file metadata on Windows")
     parser.add_argument("--expect-tm",help="Require an exact Tampermonkey version")
     parser.add_argument("--companion",type=pathlib.Path,action="append",default=[])
     parser.add_argument("--edge-policy",action="store_true",help="Use the Edge extension preinstalled by the test runner enterprise policy")
