@@ -73,12 +73,14 @@ def download_extension(directory, browser_version):
         archive.extractall(directory)
     return directory
 
-def server_for(source):
+def server_for(source, companions):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
             if path == "/candidate.user.js":
                 content, mime = source, "application/javascript; charset=utf-8"
+            elif path.lstrip("/") in companions:
+                content, mime = companions[path.lstrip("/")], "application/javascript; charset=utf-8"
             elif path.startswith("/fixture/"):
                 content, mime = fixture(path.rsplit("/",1)[1]), "text/html; charset=utf-8"
             else:
@@ -126,7 +128,7 @@ async def enable_user_scripts(context, worker, extension_id):
         await asyncio.sleep(.25)
     raise RuntimeError("Allow User Scripts was not enabled; check real extension settings")
 
-async def install(context, base, extension_id):
+async def install(context, base, extension_id, filename="candidate.user.js"):
     # TM 5.5.1 on recent Chromium no longer reliably intercepts raw .user.js
     # navigation. The official dashboard Utilities > Import from URL is used
     # instead (FAQ Q106); this exercises the normal installation pipeline.
@@ -146,7 +148,7 @@ async def install(context, base, extension_id):
             }
             return {id:e.id,name:e.name,type,placeholder:e.placeholder,title:e.title,ancestors};
         }""")
-        print("Utilities input:",json.dumps(data,ensure_ascii=False),flush=True)
+        if data["type"] in ("url","text"): print("Utilities input:",data["id"],flush=True)
         if data["type"] not in ("url","text","search"):
             continue
         hint=" ".join(str(data.get(k,"")) for k in ("id","name","placeholder","title"))
@@ -158,7 +160,7 @@ async def install(context, base, extension_id):
             break
     if chosen is None:
         raise RuntimeError("Utilities Import from URL field not found")
-    await chosen.fill(base+"/candidate.user.js")
+    await chosen.fill(base+"/"+filename)
     # Prefer the nearest visible install/import button in the same UI row.
     button=None
     for depth in range(1,6):
@@ -209,7 +211,7 @@ async def probe(page):
         "requestEvent":REGISTRY_REQUEST,"responseEvent":REGISTRY_RESPONSE,
         "nonce":"native-e2e-"+str(time.monotonic_ns())}),6)
 
-async def measure(context, base, kind, expected):
+async def measure(context, base, kind, expected, expected_ocr, companions):
     page=await context.new_page()
     errors=[]
     page.on("pageerror",lambda err: errors.append(str(err)[:300]))
@@ -220,15 +222,22 @@ async def measure(context, base, kind, expected):
     try:
         await page.goto(base+"/fixture/"+kind,wait_until="load",timeout=15000)
         result["loadSeconds"]=round(time.monotonic()-started,3)
-        observation=await probe(page)
-        # Never accept a disabled script, a stale page, or a different version.
-        versions=[r.get("version") for r in observation["rows"] if r.get("name")==NAME and not r.get("bundledIn")]
+        deadline=time.monotonic()+15
+        while True:
+            observation=await probe(page)
+            versions=[r.get("version") for r in observation["rows"] if r.get("name")==NAME and not r.get("bundledIn")]
+            ocr=[r for r in observation["rows"] if r.get("name")=="Image Text OCR"]
+            observed_names={r.get("name") for r in observation["rows"]}
+            ready=versions==[expected] and observation["marker"] and (not expected_ocr or (len(ocr)==1 and observation["ocr"])) and companions.issubset(observed_names)
+            if ready or time.monotonic()>deadline: break
+            await asyncio.sleep(.25)
         result["observedVersions"]=versions
+        result["observedScripts"]=sorted(observed_names)
+        result["ocrMenuPresent"]=observation["ocr"]
+        result["ocrRegistrations"]=ocr
         result["menuPresent"]=observation["marker"]
-        if versions!=[expected]:
-            raise RuntimeError("Expected exactly one running bundle version; got "+repr(versions))
-        if not observation["marker"]:
-            raise RuntimeError("Expected the shared menu root on this English fixture")
+        if not ready:
+            raise RuntimeError("Missing expected runtime registrations or OCR menu; got "+repr(result["observedScripts"]))
         async def metrics():
             reply=await bounded(session.send("Performance.getMetrics"),6)
             return {m["name"]:m["value"] for m in reply["metrics"]}
@@ -260,33 +269,54 @@ async def measure(context, base, kind, expected):
         except Exception: pass
     return result
 
-async def run(args, directory, source, expected, server):
+async def run(args, directory, source, expected, server, companions):
     async with async_playwright() as playwright:
         executable=args.browser or playwright.chromium.executable_path
         version_text=subprocess.check_output([executable,"--version"],text=True).strip()
         browser_version=re.search(r"\d+\.\d+\.\d+\.\d+",version_text).group()
-        extension=pathlib.Path(args.extension_dir).resolve() if args.extension_dir else download_extension(directory/"extension",browser_version)
-        manifest=json.loads((extension/"manifest.json").read_text(encoding="utf-8"))
+        extension=pathlib.Path(args.extension_dir).resolve() if args.extension_dir else (None if args.edge_policy else download_extension(directory/"extension",browser_version))
+        manifest=json.loads((extension/"manifest.json").read_text(encoding="utf-8")) if extension else {}
         print(json.dumps({"browser":version_text,"extensionManifestVersion":manifest.get("version"),"extensionName":manifest.get("name"),"candidate":expected,"sha256":hashlib.sha256(source).hexdigest()}),flush=True)
-        if args.expect_tm and manifest.get("version")!=args.expect_tm:
+        if args.expect_tm and extension and manifest.get("version")!=args.expect_tm:
             raise RuntimeError("Wrong Tampermonkey release: "+str(manifest.get("version")))
+        launch_args=["--no-first-run","--lang=en-US"]
+        if args.edge_policy:
+            launch_args += ["--no-default-browser-check"]
+        else:
+            launch_args += ["--disable-extensions-except="+str(extension),"--load-extension="+str(extension)]
         context=await playwright.chromium.launch_persistent_context(
-            str(directory/"profile"),executable_path=executable,headless=False,
-            args=["--disable-extensions-except="+str(extension),"--load-extension="+str(extension),"--no-first-run","--lang=en-US"])
+            str(directory/"profile"),executable_path=executable,headless=False,args=launch_args,
+            ignore_default_args=["--disable-extensions"] if args.edge_policy else None)
         try:
-            worker=next((w for w in context.service_workers if w.url.startswith("chrome-extension://")),None)
-            if not worker: worker=await context.wait_for_event("serviceworker",timeout=20000)
+            worker=None
+            deadline=time.monotonic()+90
+            while time.monotonic()<deadline and worker is None:
+                for w in context.service_workers:
+                    if not w.url.startswith("chrome-extension://"): continue
+                    try:
+                        name=await bounded(w.evaluate("() => chrome.runtime.getManifest().name.replace(/__MSG_(.+?)__/g, (_, key) => chrome.i18n.getMessage(key))"),3)
+                        if "tampermonkey" in name.lower():
+                            worker=w;break
+                    except Exception: pass
+                if worker is None: await asyncio.sleep(.5)
+            if worker is None: raise RuntimeError("Tampermonkey extension did not start")
             extension_id=urllib.parse.urlsplit(worker.url).hostname
             runtime=await bounded(worker.evaluate("() => ({name: chrome.runtime.getManifest().name.replace(/__MSG_(.+?)__/g, (_, key) => chrome.i18n.getMessage(key)), version: chrome.runtime.getManifest().version})"),8)
             print("Running extension:",extension_id,runtime,flush=True)
+            if args.expect_tm and runtime["version"]!=args.expect_tm:
+                raise RuntimeError("Wrong running Tampermonkey version: "+runtime["version"])
             if "tampermonkey" not in runtime["name"].lower():
                 raise RuntimeError("Running extension is not Tampermonkey")
             await enable_user_scripts(context,worker,extension_id)
             base="http://127.0.0.1:"+str(server.server_port)
             await install(context,base,extension_id)
+            for filename in companions:
+                await install(context,base,extension_id,filename)
+            companion_names={re.search(rb"^// @name\s+([^\r\n]+)",data,re.M).group(1).decode().strip() for data in companions.values()}
+            expected_ocr=b"BEGIN BUNDLED ImageTextOCR" in source
             results=[]
             for kind in ("plain","images","dynamic"):
-                results.append(await measure(context,base,kind,expected))
+                results.append(await measure(context,base,kind,expected,expected_ocr,companion_names))
                 if results[-1]["status"]!="PASS": break
             pathlib.Path(args.output).write_text(json.dumps({"extension":runtime,"browser":version_text,"results":results},indent=2,ensure_ascii=False),encoding="utf-8")
             return 0 if len(results)==3 and all(r["status"]=="PASS" for r in results) else 1
@@ -300,14 +330,17 @@ def main():
     parser.add_argument("--extension-dir",help="Unpacked official Tampermonkey release; otherwise download from official store")
     parser.add_argument("--browser",help="Chromium executable supporting unpacked extension flags")
     parser.add_argument("--expect-tm",help="Require an exact Tampermonkey version")
+    parser.add_argument("--companion",type=pathlib.Path,action="append",default=[])
+    parser.add_argument("--edge-policy",action="store_true",help="Use the Edge extension preinstalled by the test runner enterprise policy")
     parser.add_argument("--output",default="native-tm-result.json")
     args=parser.parse_args()
     source=args.script.read_bytes()
     expected=re.search(rb"^// @version\s+(\S+)",source,re.M).group(1).decode()
-    server=server_for(source)
+    companions={p.name:p.read_bytes() for p in args.companion}
+    server=server_for(source,companions)
     try:
         with tempfile.TemporaryDirectory(prefix="native-tm-") as tmp:
-            return asyncio.run(run(args,pathlib.Path(tmp),source,expected,server))
+            return asyncio.run(run(args,pathlib.Path(tmp),source,expected,server,companions))
     except Exception as error:
         result={"status":"SETUP_BLOCKED","candidate":expected,"error":f"{type(error).__name__}: {error}"}
         print(json.dumps(result),flush=True)
