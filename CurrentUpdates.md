@@ -1,3 +1,8 @@
+## 2026-12-13 — Reintegrate image OCR with bounded background work (test)
+
+- [All in One 2026-12-13_1.0.50](src/SharedMenuAllInOne.user.js) restores [Image Text OCR 2026-12-13_1.0.13](src/ImageTextOCR.user.js). Start after DOM ready, dispatch OCR only in top-level pages, coalesce mutation bursts, discover 32 images per task, prepare 6 per task, screen at most 24 images per document (one per 80 ms; 480-pixel maximum edge), and limit passive reinsertion. Unclassified images remain manually translatable.
+- Keep the pinned Tesseract dependency and explicit OCR worker startup; no model bytes in GM storage. Actual Edge Dev regression testing is still required. If the browser hangs again, disable the bundle and reinstall 1.0.49 from commit 41d2124c6231c28fd4bccf287f0ed277b0dc9eb4. Web Diagnostics 1.2.31 is unchanged.
+
 ## 2026-12-13 — Prevent viewport reconstruction from freezing reports
 
 - [Web Diagnostics 2026-12-13_1.2.31](src/WebDiagnostics.user.js): remove html2canvas and reconstruct a bounded schematic viewport preview from the existing layout snapshot, on a detached canvas (maximum 180 boxes, 1200-pixel longest edge). No DOM clone, iframe insertion, external assets, or rendering of the live page is performed by the preview renderer. The full DOM/CSS report still uses its normal sanitized collector. Native screenshot attachment remains available; the automatic preview is approximate, not pixel-exact.
