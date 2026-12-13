@@ -1,3 +1,8 @@
+## 2026-12-13 — Restore pinned OCR dependency after duplicate-script diagnosis
+
+- [All in One 2026-12-13_1.0.56](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.16](src/ImageTextOCR.user.js): restore the pinned Tesseract @require rather than a page script tag that may be blocked by CSP. Image discovery and the recognition worker remain strictly opt-in. The user's 1.0.52 and 1.0.55 both recovered after removing standalone Translate Preformatted Text. Disable all six standalone bundle components.
+- Verify actual image recognition separately from successful startup; test local text-image fixtures and [Nitter](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658). The exact duplicate-script failure was not reproduced in Chromium.
+
 ## 2026-12-13 — On-demand OCR library (test 1.0.55)
 
 - [All in One 2026-12-13_1.0.55](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.15](src/ImageTextOCR.user.js): no eager Tesseract @require; load the existing pinned browser library only on actual recognition. A DOM build marker independently verifies the running version in full diagnostic reports.
