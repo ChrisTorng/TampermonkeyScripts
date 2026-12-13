@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.2.30
+// @version      2026-12-13_1.2.31
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -11,7 +11,6 @@
 // @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
-// @require      https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js
 // @connect      tm-web-diagnostics.christorng.workers.dev
 // @updateURL    https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js
 // @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js
@@ -27,7 +26,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Web Diagnostics","version":"2026-12-13_1.2.30","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-13_1.2.31","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -35,7 +34,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-13_1.2.30';
+    const VERSION = '2026-12-13_1.2.31';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -517,7 +516,7 @@
             (document.styleSheets?.length || 0) > 150 };
     }
 
-    function captureRenderedLayout() {
+    function captureRenderedLayout(includePreview = false) {
         const vv = window.visualViewport;
         const left = vv?.offsetLeft || 0, top = vv?.offsetTop || 0;
         const width = vv?.width || window.innerWidth, height = vv?.height || window.innerHeight;
@@ -544,7 +543,23 @@
                 const value = css.getPropertyValue?.(key);
                 if (value) computed[key] = safeCss(value).slice(0, 900);
             }
+            // Reuse this bounded layout walk for the optional preview. Never
+            // read form values, hidden text, or recursive subtree text.
+            let previewText;
+            if (includePreview && !node.closest?.('[hidden], [aria-hidden="true"], input, textarea, select, option, [contenteditable], script, style, template, noscript, iframe, video, svg')
+                && computed.visibility !== 'hidden' && computed.display !== 'none' && computed.opacity !== '0'
+                && rect.width > 0 && rect.height > 0 && rect.right > left && rect.bottom > top
+                && rect.left < left + width && rect.top < top + height) {
+                previewText = '';
+                const children = node.childNodes || [];
+                for (let i = 0; i < Math.min(children.length, 32) && previewText.length < 240; i++) {
+                    const child = children[i];
+                    if (child?.nodeType === 3) previewText += String(child.nodeValue || '').slice(0, 240 - previewText.length);
+                }
+                previewText = previewText.replace(/\s+/g, ' ').trim();
+            }
             elements.push({ tag: node.localName || node.tagName,
+                ...(previewText ? { previewText } : {}),
                 id: String(node.id || '').slice(0, 128), className: String(node.getAttribute('class') || '').slice(0, 250),
                 rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
                 scrollWidth: node.scrollWidth, scrollHeight: node.scrollHeight, computed });
@@ -586,38 +601,88 @@
         finally { URL.revokeObjectURL(url); }
     }
 
+    // Draw only the already collected, bounded geometry onto a detached canvas.
+    // No live DOM cloning, iframe insertion, CSS replay, external assets or
+    // html2canvas. This is a schematic preview, NOT a pixel-exact screenshot.
     function captureScreenshot(report, includeText, file) {
-        const kind = 'dom-reconstruction-not-native-screenshot';
+        const kind = 'bounded-layout-preview-not-native-screenshot';
         if (!includeText) { report.screenshot = { status: 'not-opted-in', kind }; return null; }
         if (document.querySelector('input[type="password"]')) {
             report.screenshot = { status: 'password-form-excluded', kind }; return null;
         }
         if (file) return captureAttachedScreenshot(file);
-        // Large documents make html2canvas traverse and clone the entire page
-        // even when only a viewport is requested. Preserve immediate reports.
-        if ((document.documentElement.scrollHeight || 0) > 18000 ||
-            document.querySelectorAll('*').length > 2500) {
-            report.screenshot = { status: 'skipped-large-document', kind };
-            return null;
+        const layout = report.renderedLayout;
+        const viewport = layout?.visualViewport;
+        if (!viewport || !Array.isArray(layout.elements) ||
+            !Number.isFinite(viewport.width) || !Number.isFinite(viewport.height) ||
+            viewport.width <= 0 || viewport.height <= 0) {
+            report.screenshot = { status: 'layout-unavailable', kind }; return null;
         }
-        const render = typeof html2canvas === 'function' ? html2canvas : globalThis.html2canvas;
-        if (typeof render !== 'function') { report.screenshot = { status: 'renderer-unavailable', kind }; return null; }
-        const vv = window.visualViewport;
-        const width = Math.max(1, Math.ceil(vv?.width || window.innerWidth));
-        const height = Math.max(1, Math.ceil(vv?.height || window.innerHeight));
-        const x = vv?.pageLeft ?? window.scrollX ?? 0;
-        const y = vv?.pageTop ?? window.scrollY ?? 0;
-        let timer;
-        return Promise.race([
-            Promise.resolve().then(() => render(document.documentElement, {
-                x, y, width, height, scale: Math.min(1.5, 1200 / Math.max(width, height)),
-                scrollX: window.scrollX || 0, scrollY: window.scrollY || 0,
-                windowWidth: window.innerWidth, windowHeight: window.innerHeight,
-                useCORS: true, allowTaint: false, imageTimeout: 2200, logging: false,
-                ignoreElements: el => !!el.matches?.('#tm-webdiag-host, input, textarea, select, [contenteditable], iframe, video')
-            })).then(canvas => encodeScreenshot(canvas, kind)),
-            new Promise(resolve => { timer = setTimeout(() => resolve({ status: 'capture-timeout', kind }), 3500); })
-        ]).catch(() => ({ status: 'capture-error', kind })).finally(() => clearTimeout(timer));
+        try {
+            const scale = Math.min(1.5, 1200 / Math.max(viewport.width, viewport.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(viewport.width * scale));
+            canvas.height = Math.max(1, Math.round(viewport.height * scale));
+            const ctx = canvas.getContext?.('2d');
+            if (!ctx) { report.screenshot = { status: 'renderer-unavailable', kind }; return null; }
+            const left = viewport.left || 0, top = viewport.top || 0;
+            const width = viewport.width, height = viewport.height;
+            ctx.scale(scale, scale);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            const boxes = [];
+            for (const element of layout.elements.slice(0, 180)) {
+                const r = element.rect, css = element.computed || {};
+                if (!r || ![r.x, r.y, r.width, r.height].every(Number.isFinite) ||
+                    r.width <= 0 || r.height <= 0 || css.display === 'none' ||
+                    css.visibility === 'hidden' || css.opacity === '0') continue;
+                const x = r.x - left, y = r.y - top;
+                const x0 = Math.max(0, x), y0 = Math.max(0, y);
+                const x1 = Math.min(width, x + r.width), y1 = Math.min(height, y + r.height);
+                if (x1 <= x0 || y1 <= y0) continue;
+                const w = x1 - x0, h = y1 - y0;
+                boxes.push({ element, css, x, y, x0, y0, w, h });
+                const bg = css['background-color'];
+                if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') {
+                    ctx.fillStyle = 'transparent';
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(x0, y0, w, h);
+                }
+                if (/^(img|svg|canvas|video|iframe|input|textarea|select)$/i.test(element.tag || '')) {
+                    ctx.strokeStyle = '#888888';
+                    ctx.strokeRect(x0, y0, w, h);
+                }
+            }
+            // Text is approximate and bounded; paint after backgrounds so that
+            // transparent child boxes do not hide their parent text.
+            for (const { element, css, x, y, x0, y0, w, h } of boxes) {
+                if (!element.previewText) continue;
+                const size = Math.max(8, Math.min(48, parseFloat(css['font-size']) || 14));
+                const lineHeight = Math.max(size, Math.min(size * 2, parseFloat(css['line-height']) || size * 1.3));
+                const px = x + Math.max(0, Math.min(24, parseFloat(css.padding) || 0));
+                const py = y + size;
+                const maxWidth = Math.max(1, x0 + w - px);
+                ctx.save();
+                ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
+                ctx.fillStyle = '#333333';
+                if (css.color) ctx.fillStyle = css.color;
+                ctx.font = (Number(css['font-weight']) >= 600 ? 'bold ' : '') + size + 'px sans-serif';
+                let line = '', row = 0;
+                for (const word of element.previewText.slice(0, 240).split(' ')) {
+                    const next = line ? line + ' ' + word : word;
+                    if (line && ctx.measureText(next).width > maxWidth) {
+                        ctx.fillText(line, px, py + row * lineHeight, maxWidth);
+                        line = word;
+                        if (++row >= 4) break;
+                    } else line = next;
+                }
+                if (line && row < 4) ctx.fillText(line, px, py + row * lineHeight, maxWidth);
+                ctx.restore();
+            }
+            return Promise.resolve(encodeScreenshot(canvas, kind));
+        } catch (_) {
+            report.screenshot = { status: 'capture-error', kind }; return null;
+        }
     }
 
     // Keep the existing collector and its private one-day storage. Never let
@@ -840,7 +905,7 @@
         };
     }
 
-    function buildReport(includeText) {
+    function buildReport(includeText, includePreview = false) {
         try { if (longTaskObserver) collectLongTasks(longTaskObserver.takeRecords()); } catch (_) {}
         measureReportInteraction('build-report');
         recordSnapshot('report');
@@ -852,7 +917,7 @@
                 domStatus: 'capture-error', domErrorType: String(error?.name || 'Error').slice(0, 60) };
         }
         let renderedLayout, stylesheets;
-        try { renderedLayout = captureRenderedLayout(); }
+        try { renderedLayout = captureRenderedLayout(includeText && includePreview); }
         catch (_) { renderedLayout = { status: 'capture-error' }; }
         if (includeText) {
             try { stylesheets = captureStyles(); }
@@ -1098,7 +1163,7 @@
         screenshot.type = 'checkbox';
         screenshot.checked = true;
         screenshotLabel.appendChild(screenshot);
-        screenshotLabel.appendChild(document.createTextNode(' 附上畫面重繪（預設；需包含公開文字）'));
+        screenshotLabel.appendChild(document.createTextNode(' 附上安全版面重繪（預設；非原生截圖）'));
         const inventoryButton = document.createElement('button');
         inventoryButton.type = 'button';
         inventoryButton.id = 'tm-webdiag-import-inventory';
@@ -1307,10 +1372,10 @@
             window.location.reload();
         });
         async function captureCurrentReport() {
-            const report = buildReport(include.checked);
+            const report = buildReport(include.checked, screenshot.checked && !imageFile.files?.[0]);
             setStatus('正在處理畫面與內嵌頁面…');
             let screenshotTask;
-            try { screenshotTask = captureScreenshot(report, include.checked && screenshot.checked, imageFile.files?.[0]); }
+            try { screenshotTask = captureScreenshot(report, include.checked && (screenshot.checked || !!imageFile.files?.[0]), imageFile.files?.[0]); }
             catch (_) { report.screenshot = { status: 'capture-error' }; }
             try {
                 const frameTask = collectFrameReports(include.checked);
@@ -1437,7 +1502,7 @@
             recordSnapshot(timeout ? 'auto-timeout' : 'auto-page-stable');
             try {
                 const issuePage = successPage();
-                const report = buildReport(arm?.includeText === true);
+                const report = buildReport(arm?.includeText === true, arm?.includeScreenshot !== false);
                 let screenshotTask;
                 try { screenshotTask = captureScreenshot(report, arm?.includeText === true && arm?.includeScreenshot !== false); }
                 catch (_) { report.screenshot = { status: 'capture-error' }; }
