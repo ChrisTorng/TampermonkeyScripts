@@ -1,3 +1,8 @@
+## 2026-12-13 — On-demand OCR library (test 1.0.55)
+
+- [All in One 2026-12-13_1.0.55](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.15](src/ImageTextOCR.user.js): no eager Tesseract @require; load the existing pinned browser library only on actual recognition. A DOM build marker independently verifies the running version in full diagnostic reports.
+- The 1.0.52/53 reports did not confirm the running bundle version. Test fresh tabs, then 選圖 and individual recognition. Strict site CSP can block dynamic script loading; report the failure instead of bypassing site policy. Main remains 1.0.49.
+
 ## 2026-12-13 — Strict opt-in image OCR (test 1.0.51)
 
 - [All in One 2026-12-13_1.0.51](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.14](src/ImageTextOCR.user.js): Edge Dev still saturates CPU with 1.0.50, whereas 1.0.49 works. Remove OCR's passive image scans, MutationObserver, IntersectionObserver, automatic pixel classification and startup scan timers entirely. Register menu actions only; **選圖** reveals per-image buttons, **圖譯** recognizes all eligible images. Explicit scanning is batched (6 images per task). Late image load handling is installed only after activation and gated to the active session.
