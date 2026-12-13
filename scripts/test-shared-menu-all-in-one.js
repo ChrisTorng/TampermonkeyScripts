@@ -24,12 +24,11 @@ test('the bundle and metadata match all canonical source files', () => {
     assert.equal(bundle, renderBundle(version, files, runtime));
     assert.equal(meta, renderMeta(version));
     assert.match(meta, new RegExp('^// @version\\s+' + version.replace(/\./g, '\\.') + '$', 'm'));
-    assert(names.includes('ImageTextOCR'));
-    assert(bundle.includes('@require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js'));
+    assert(!names.includes('ImageTextOCR'), 'OCR must not run in the core bundle');
+    assert(!bundle.includes('BEGIN BUNDLED ImageTextOCR'));
+    assert(!/^\/\/ @require\s/m.test(bundle), 'core bundle must not load an external OCR library');
     const connect = text => [...text.matchAll(/^\/\/ @connect\s+(\S+)$/gm)].map(m => m[1]);
-    assert(!connect(bundle).includes('*'), 'bundle must not request a wildcard domain grant');
-    assert.deepEqual(connect(bundle), ['raw.githubusercontent.com', ...connect(files.ImageTextOCR)]);
-    assert(!connect(files.ImageTextOCR).includes('*'));
+    assert.deepEqual(connect(bundle), ['raw.githubusercontent.com']);
     assert(!meta.includes('@require'));
     assert(!meta.includes('@grant'), 'small metadata file contains version and source only');
     for (const name of names) {
