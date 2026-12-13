@@ -1,3 +1,8 @@
+## Fix report controls after automatic desktop-page refit — 2026-12-13
+
+- [Web Diagnostics 2026-12-13_1.2.29](src/WebDiagnostics.user.js): distinguish actual two-finger pinch from automatic viewport changes; keep the open panel inside the visible viewport, reserve its submit row, and record recovery geometry on explicit menu recovery.
+- Reload [Die hard](https://conwaylife.com/wiki/Die_hard); check the lower-left button before and after translation and scrolling. Open the report via the Tampermonkey menu at normal and pinched zoom without needing to shrink the page. Native Android Edge needs device verification.
+
 ## Keep Shared Menu out of Cloudflare security checks — 2026-12-13
 
 - [All in One 2026-12-13_1.0.42](src/SharedMenuAllInOne.user.js): exclude Cloudflare challenge hosts before injection, and skip the bundled modules and version check on full-page security challenges. Other scripts and ordinary pages remain enabled.

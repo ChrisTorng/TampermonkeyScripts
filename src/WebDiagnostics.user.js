@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.2.28
+// @version      2026-12-13_1.2.29
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -27,7 +27,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Web Diagnostics","version":"2026-12-13_1.2.28","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-13_1.2.29","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -35,7 +35,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-13_1.2.28';
+    const VERSION = '2026-12-13_1.2.29';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -664,7 +664,13 @@
     }
     function measureReportInteraction(reason) {
         const v = window.visualViewport;
-        const r = document.getElementById('tm-webdiag-toggle')?.getBoundingClientRect();
+        const control = document.getElementById('tm-webdiag-toggle');
+        const host = document.getElementById('tm-webdiag-host');
+        const rect = el => {
+            const b = el?.getBoundingClientRect();
+            return b ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom } : null;
+        };
+        const r = rect(control);
         const a = document.activeElement;
         const editor = isActiveTextEditor(a);
         const er = editor ? a.getBoundingClientRect() : null;
@@ -673,7 +679,13 @@
             innerHeight: window.innerHeight, clientHeight: document.documentElement.clientHeight,
             visualHeight: v?.height ?? window.innerHeight, visualTop: v?.offsetTop ?? 0,
             visualWidth: v?.width ?? window.innerWidth, visualScale: v?.scale ?? 1,
-            reportBottom: r?.bottom ?? null, editorTop: er?.top ?? null, editorBottom: er?.bottom ?? null
+            reportBottom: r?.bottom ?? null, editorTop: er?.top ?? null, editorBottom: er?.bottom ?? null,
+            visualLeft: v?.offsetLeft ?? 0,
+            pinched: host?.dataset.pinched ?? null, panelOpen: host?.dataset.open ?? null,
+            scrollHidden: document.documentElement.getAttribute('data-tm-edge-scroll-hidden'),
+            toggleRect: r, toggleVisibility: control ? getComputedStyle(control).visibility : null,
+            panelRect: rect(document.getElementById('tm-webdiag-panel')),
+            submitRect: rect(document.getElementById('tm-webdiag-submit'))
         });
         if (reportInteractionGeometry.length > 24) reportInteractionGeometry.shift();
     }
@@ -850,7 +862,8 @@
 
     let diagnosticNormalScale = 1;
     let diagnosticLayoutWidth = 0;
-    let diagnosticNormalVisualWidth = 0;
+    let diagnosticPinchArmed = false;
+    let diagnosticPinched = false;
     let diagnosticOrientation = window.screen?.orientation?.type;
     let diagnosticDock = null;
     // Compensate only the report UI for Edge's shrink-to-fit on desktop-width pages.
@@ -865,75 +878,77 @@
         const orientation = window.screen?.orientation?.type;
         const layoutWidth = document.documentElement.clientWidth || window.innerWidth;
         const visualWidth = vv?.width || layoutWidth;
-        // A provisional desktop-width layout can be replaced by a responsive
-        // viewport during first navigation. Do not carry its scale into the
-        // new layout. A real pinch contracts the visual width at fixed layout width.
+        // Edge auto-refits desktop-width pages during loading and translation.
+        // Match the shared menu: a scale change is not evidence of a pinch.
         const layoutChanged = !diagnosticLayoutWidth ||
             Math.abs(layoutWidth - diagnosticLayoutWidth) > 2 ||
             orientation !== diagnosticOrientation;
-        const scaleWithoutPinch = scale > diagnosticNormalScale * 1.05 &&
-            visualWidth >= diagnosticNormalVisualWidth * 0.98;
-        if (layoutChanged || scaleWithoutPinch || scale <= diagnosticNormalScale) {
+        if (layoutChanged) {
             diagnosticOrientation = orientation;
             diagnosticLayoutWidth = layoutWidth;
-            diagnosticNormalScale = Math.min(1, scale);
-            diagnosticNormalVisualWidth = visualWidth;
-            if (layoutChanged || scaleWithoutPinch) diagnosticDock = null;
+            diagnosticPinchArmed = diagnosticPinched = false;
+            diagnosticDock = null;
         }
-        const pinched = scale > diagnosticNormalScale * 1.05 &&
-            visualWidth < diagnosticNormalVisualWidth * 0.98;
+        if (!diagnosticPinchArmed && !diagnosticPinched) diagnosticNormalScale = scale;
+        const pinched = (diagnosticPinchArmed || diagnosticPinched) &&
+            scale > diagnosticNormalScale * 1.01;
+        if (diagnosticPinched && !pinched) {
+            diagnosticPinchArmed = false;
+            diagnosticNormalScale = scale;
+        }
+        diagnosticPinched = pinched;
         host.dataset.pinched = String(pinched);
         const set = (el, prop, value) => {
             if (el.style.getPropertyValue(prop) !== value)
                 el.style.setProperty(prop, value, 'important');
         };
         set(host, 'display', 'block');
-        if (pinched && diagnosticDock?.host === host) {
-            // Keep native layout-viewport docking, not a frozen document
-            // coordinate or the panned visual viewport. Native fixed controls
-            // follow document scrolling but may leave the visible zoomed area.
-            // Preserve the pre-pinch compensation and panel dimensions.
-            for (const el of [host, panel]) {
-                set(el, 'position', 'fixed');
-                set(el, 'left', 8 * diagnosticDock.zoom + 'px');
-                set(el, 'top', 'auto');
-                set(el, 'bottom', 10 * diagnosticDock.zoom + 'px');
-            }
-            return;
-        }
+        const anchoredPinch = pinched && diagnosticDock?.host === host;
         const zoom = scale < 0.9 ? Math.min(3.5, 1 / scale) : 1;
+        if (anchoredPinch) {
+            // Keep the closed floating button at its pre-pinch layout dock.
+            set(host, 'position', 'fixed');
+            set(host, 'left', 8 * diagnosticDock.zoom + 'px');
+            set(host, 'top', 'auto');
+            set(host, 'bottom', 10 * diagnosticDock.zoom + 'px');
+            if (panel.hidden) return;
+        }
         const vw = vv?.width || window.innerWidth;
         const vh = vv?.height || window.innerHeight;
         const x = vv?.offsetLeft || 0;
         const y = vv?.offsetTop || 0;
-        const width = Math.max(1, Math.min(370, vw / zoom - 16));
-        const height = Math.max(1, Math.min(420, vh / zoom - 20));
+        // An explicitly opened panel must fit the current visual viewport,
+        // even if the floating button intentionally stays at its layout dock.
+        const panelZoom = anchoredPinch ? 1 / scale : zoom;
+        const width = Math.max(1, Math.min(370, vw / panelZoom - 16));
+        const height = Math.max(1, Math.min(420, vh / panelZoom - 20));
         const left = x + 8 * zoom;
         // Native fixed positioning follows browser toolbar animation on the
         // compositor. Applying a JS height delta on every toolbar scroll can
         // double-compensate a stale visualViewport value. Only compensate an
         // occluding keyboard (or a panned visual viewport).
         const occlusion = Math.max(0, window.innerHeight - y - vh);
-        const keyboardOrPan = y > 1 ||
+        const keyboardOrPan = y > 1 || visualWidth < layoutWidth - 2 ||
             (isActiveTextEditor() && occlusion * scale > 100);
         const bottomInset = keyboardOrPan ? occlusion : 0;
-        const bottom = bottomInset + 10 * zoom;
-        set(host, 'position', 'fixed');
-        set(host, 'top', 'auto');
-        set(host, 'left', left + 'px');
-        set(host, 'bottom', bottom + 'px');
+        if (!anchoredPinch) {
+            set(host, 'position', 'fixed');
+            set(host, 'top', 'auto');
+            set(host, 'left', left + 'px');
+            set(host, 'bottom', (bottomInset + 10 * zoom) + 'px');
+            set(toggle, 'transform', zoom === 1 ? 'none' : 'scale(' + zoom + ')');
+            set(toggle, 'transform-origin', 'bottom left');
+            diagnosticDock = { host, zoom };
+        }
         set(panel, 'position', 'fixed');
-        set(toggle, 'transform', zoom === 1 ? 'none' : 'scale(' + zoom + ')');
-        set(toggle, 'transform-origin', 'bottom left');
-        set(panel, 'transform', zoom === 1 ? 'none' : 'scale(' + zoom + ')');
+        set(panel, 'transform', panelZoom === 1 ? 'none' : 'scale(' + panelZoom + ')');
         set(panel, 'transform-origin', 'bottom left');
-        set(panel, 'left', (x + 8 * zoom) + 'px');
+        set(panel, 'left', (x + 8 * panelZoom) + 'px');
         set(panel, 'top', 'auto');
-        set(panel, 'bottom', bottom + 'px');
+        set(panel, 'bottom', ((anchoredPinch ? occlusion : bottomInset) + 10 * panelZoom) + 'px');
         set(panel, 'width', width + 'px');
         set(panel, 'height', 'auto');
         set(panel, 'max-height', height + 'px');
-        diagnosticDock = { host, zoom };
     }
 
     function installUI() {
@@ -973,7 +988,7 @@
             '#tm-webdiag-panel-header{order:-2!important}',
             '#tm-webdiag-panel [data-status]{order:-1!important;margin:4px 8px!important}',
             '#tm-webdiag-body{order:0!important;flex:0 1 auto!important}',
-            '#tm-webdiag-actions{order:1!important;padding:0!important;flex-wrap:nowrap!important;align-items:stretch!important}',
+            '#tm-webdiag-actions{order:1!important;flex:0 0 auto!important;padding:0!important;flex-wrap:nowrap!important;align-items:stretch!important}',
             '#tm-webdiag-actions #tm-webdiag-submit{flex:0 0 auto!important;min-width:85px!important;min-height:32px!important;background:#126a4f!important;white-space:nowrap!important}',
             '#tm-webdiag-actions #tm-webdiag-defer{flex:0 1 auto!important;min-height:32px!important;white-space:nowrap!important}',
             '#tm-webdiag-actions #tm-webdiag-success{flex:0 1 auto!important;min-height:32px!important;margin-left:auto!important;white-space:nowrap!important;background:#205f76!important}',
@@ -1417,6 +1432,17 @@
         setTimeout(() => { void tick(); }, AUTO_MAX_WAIT_MS);
     }
 
+    document.addEventListener('touchstart', event => {
+        if (!diagnosticPinched && event.touches?.length >= 2) {
+            diagnosticNormalScale = window.visualViewport?.scale || 1;
+            diagnosticPinchArmed = true;
+        }
+    }, { capture: true, passive: true });
+    const endDiagnosticPinch = event => {
+        if (!diagnosticPinched && (!event.touches || event.touches.length < 2)) diagnosticPinchArmed = false;
+    };
+    document.addEventListener('touchend', endDiagnosticPinch, { capture: true, passive: true });
+    document.addEventListener('touchcancel', endDiagnosticPinch, { capture: true, passive: true });
     window.visualViewport?.addEventListener('resize', fitDiagnosticViewport);
     window.visualViewport?.addEventListener('scroll', fitDiagnosticViewport);
     window.addEventListener('scroll', fitDiagnosticViewport, { passive: true });
@@ -1435,8 +1461,10 @@
     // Recovery does not submit or collect content.
     if (typeof GM_registerMenuCommand === 'function') {
         GM_registerMenuCommand('網頁回報：顯示／恢復', () => {
+            measureReportInteraction('menu-recovery-before');
             installUI();
             openReportPanel();
+            measureReportInteraction('menu-recovery-after');
         });
     }
     document.addEventListener('DOMContentLoaded', () => {
