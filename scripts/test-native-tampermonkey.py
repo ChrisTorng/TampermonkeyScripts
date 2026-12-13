@@ -67,10 +67,17 @@ def download_extension(directory, browser_version, edge=False):
         "acceptformat":"crx3","x":"id="+store_id+"&uc"})
     req = urllib.request.Request(endpoint+"?"+query,
         headers={"User-Agent":"Mozilla/5.0 Chrome/"+browser_version+" Safari/537.36"})
-    with urllib.request.urlopen(req, timeout=35) as response:
-        data = response.read(40_000_001)
+    try:
+        with urllib.request.urlopen(req, timeout=35) as response:
+            data = response.read(40_000_001)
+    except Exception as error:
+        if not edge: raise
+        print("Edge Store package unavailable:",repr(error),flush=True)
+        print("Falling back to official Chrome Store build on Edge; not the Edge Store package.",flush=True)
+        return download_extension(directory,browser_version,edge=False)
     if len(data)>40_000_000 or data[:4]!=b"Cr24":
         raise RuntimeError("Official store did not return a bounded CRX package")
+    print("Official CRX source:", "Edge Add-ons" if edge else "Chrome Web Store", flush=True)
     print("Official CRX SHA256:", hashlib.sha256(data).hexdigest(), flush=True)
     # zipfile handles the prepended CRX header.
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -310,8 +317,10 @@ async def run(args, directory, source, expected, server, companions):
         if args.edge_bootstrap:
             helper=pathlib.Path(__file__).with_name("bootstrap-edge-extension.cjs")
             completed=subprocess.run(["node",str(helper),executable,str(directory/"profile"),str(extension)],
-                check=True,capture_output=True,text=True,timeout=100)
+                capture_output=True,text=True,timeout=100)
             print(completed.stdout,flush=True)
+            if completed.returncode:
+                raise RuntimeError("Developer-tools bootstrap failed: "+completed.stderr[-1800:])
             bootstrapped_id=json.loads(completed.stdout.strip().splitlines()[-1])["extensionId"]
         if args.edge_policy or args.edge_bootstrap:
             launch_args += ["--no-default-browser-check"]
