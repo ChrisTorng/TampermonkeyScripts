@@ -112,7 +112,7 @@ jobs:
           # This runner is disposable. Never apply these policies to the user's PC.
           $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist'
           New-Item $key -Force | Out-Null
-          New-ItemProperty $key -Name '1' -PropertyType String -Value 'iikmkjmpaadaobahmlepeloendndfphd' -Force | Out-Null
+          New-ItemProperty $key -Name '1' -PropertyType String -Value 'iikmkjmpaadaobahmlepeloendndfphd;https://edge.microsoft.com/extensionwebstorebase/v1/crx' -Force | Out-Null
       - name: Prepare immutable candidate
         shell: bash
         env:
