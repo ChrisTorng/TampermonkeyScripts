@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.51
-// @description  Bundle six shared floating-menu scripts with paced image OCR and immediate main-version notices.
+// @version      2026-12-13_1.0.55
+// @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js
@@ -32,7 +32,6 @@
 // @connect      substack-post-media.s3.amazonaws.com
 // @connect      pbs.twimg.com
 // @connect      cdn.jsdelivr.net
-// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js
 // ==/UserScript==
 
 // BEGIN TM SCRIPT VERSION REGISTRY
@@ -45,12 +44,20 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.51","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.55","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
     function runBundle() {
+    // A small DOM marker independently confirms the running test build.
+    if (window.top === window.self && document.documentElement) {
+        const id = "tm-shared-menu-build-" + "2026-12-13_1.0.55";
+        if (!document.getElementById(id)) {
+            const marker = document.createElement("meta"); marker.id = id;
+            (document.head || document.documentElement).appendChild(marker);
+        }
+    }
     // Runtime dispatch preserves the exact original userscript scope.
     function matchesPattern(pattern, url) {
         const parts = pattern.split('*');
@@ -86,7 +93,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.55"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -972,7 +979,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.55"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1726,7 +1733,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.55"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3578,7 +3585,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.51"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.55"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4446,7 +4453,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.51"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.55"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7737,7 +7744,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.14","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.51"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.15","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.55"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8618,6 +8625,7 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
+    all.title+=' (OCR 1.0.15)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // Startup: register two ordinary menu actions only. No DOM/image discovery,
@@ -8899,16 +8907,50 @@
     }
 
     const MODEL_PATH = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int';
+    const ENGINE_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+    let enginePromise;
+    // Load the existing, version-pinned browser library only after actual
+    // recognition is requested. Do not eval remote text or bypass page CSP.
+    function loadOcrEngine() {
+        if(enginePromise)return enginePromise;
+        enginePromise=new Promise((resolve,reject)=>{
+            const script=document.createElement('script');
+            let timer,done=false;
+            const previous=window.Tesseract;
+            function finish(error){
+                if(done)return;
+                done=true;clearTimeout(timer);script.remove();
+                if(error){reject(error);return;}
+                const engine=window.Tesseract;
+                if(!engine||engine===previous||typeof engine.createWorker!=='function'){
+                    reject(new Error('OCR engine did not expose its browser API'));return;
+                }
+                resolve(engine);
+            }
+            script.async=true;
+            script.crossOrigin='anonymous';
+            script.referrerPolicy='no-referrer';
+            script.onload=()=>finish();
+            script.onerror=()=>finish(new Error('OCR engine blocked by site policy or unavailable'));
+            timer=setTimeout(()=>finish(new Error('OCR library load timed out')),15000);
+            try{
+                script.src=ENGINE_URL;
+                (document.head||document.documentElement).appendChild(script);
+            }catch(error){finish(error);}
+        }).catch(error=>{enginePromise=null;throw error;});
+        return enginePromise;
+    }
     async function getWorker(status = () => {}) {
         if (worker) { status('engine:reused'); return worker; }
         removeLegacyModel();
-        if (typeof Tesseract === 'undefined') throw new Error('OCR engine unavailable');
+        status('engine:loading-library');
+        const engine=await loadOcrEngine();
         status('engine:initializing');
         let init;
         let rejectWorker;
         const failure = new Promise((_, reject) => { rejectWorker = reject; });
         try {
-            init = Tesseract.createWorker('eng', 1, {
+            init = engine.createWorker('eng', 1, {
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
                 corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
                 langPath: MODEL_PATH,
@@ -9025,11 +9067,11 @@
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.51" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.55" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.51";
+        const installedVersion = "2026-12-13_1.0.55";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
