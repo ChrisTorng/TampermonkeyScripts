@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.2.29
+// @version      2026-12-13_1.2.30
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -27,7 +27,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Web Diagnostics","version":"2026-12-13_1.2.29","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-13_1.2.30","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -35,7 +35,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-13_1.2.29';
+    const VERSION = '2026-12-13_1.2.30';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -812,6 +812,34 @@
         };
     }
 
+    // Recovery for a page that stalls during full diagnostic collection.
+    // No page traversal, cloned DOM, style/layout reads, frame messaging,
+    // screenshot reconstruction or live cross-sandbox inventory requests.
+    function buildLightReport() {
+        try { if (longTaskObserver) collectLongTasks(longTaskObserver.takeRecords()); } catch (_) {}
+        let recent = [];
+        try { recent = GM_getValue(RECENT_VERSIONS_KEY, []); } catch (_) {}
+        return {
+            format: 2, diagnosticVersion: VERSION,
+            url: location.origin + location.pathname,
+            capturedAt: new Date().toISOString(),
+            userAgent: navigator.userAgent,
+            mode: 'structure', lightweight: true,
+            userscriptInventory: {
+                runningDiagnostic: { name: 'Web Diagnostics', version: VERSION, enabled: true },
+                running: { status: 'skipped-lightweight', scripts: [] },
+                recent: { status: 'cached-only', scripts: Array.isArray(recent) ? recent.slice(0, RECENT_VERSION_LIMIT) : [] }
+            },
+            snapshots: [], longTasks: longTasks.slice(),
+            longTaskSupported: Boolean(longTaskObserver), events: events.slice(),
+            reportInteractionGeometry: reportInteractionGeometry.slice(),
+            domHtml: '', domTruncated: true, originalDomCharacters: 0,
+            domStatus: 'skipped-lightweight', renderedLayout: { status: 'skipped-lightweight' },
+            screenshot: { status: 'skipped-lightweight' },
+            embeddedFrames: { status: 'skipped-lightweight', frames: [] }
+        };
+    }
+
     function buildReport(includeText) {
         try { if (longTaskObserver) collectLongTasks(longTaskObserver.takeRecords()); } catch (_) {}
         measureReportInteraction('build-report');
@@ -1119,6 +1147,11 @@
         submit.id = 'tm-webdiag-submit';
         submit.type = 'button';
         submit.textContent = '立即送出';
+        const quick = document.createElement('button');
+        quick.id = 'tm-webdiag-quick';
+        quick.type = 'button';
+        quick.textContent = '輕量回報';
+        quick.title = '不擷取 DOM、CSS、畫面或內嵌頁面，僅傳送錯誤、耗時與已知版本';
         const defer = document.createElement('button');
         defer.type = 'button';
         defer.id = 'tm-webdiag-defer';
@@ -1156,7 +1189,7 @@
         }
         window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [next, monitor, label, screenshotLabel, imageLabel, inventoryButton, clearInventory, inventoryStatus, exportButton, exportLink]) body.appendChild(element);
+        for (const element of [next, monitor, label, screenshotLabel, imageLabel, inventoryButton, clearInventory, inventoryStatus, quick, exportButton, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
@@ -1328,17 +1361,17 @@
                 success.textContent = '回報成功';
             }
         });
-        async function sendReport(event, deferred = false) {
+        async function sendReport(event, deferred = false, lightweight = false) {
             if (event?.isTrusted === false || submit.disabled || (deferred && event?.isTrusted !== true)) return;
-            const action = deferred ? defer : submit;
-            submit.disabled = true;
-            setStatus('1/3 正在擷取 DOM、CSS 與位置…');
+            const action = lightweight ? quick : deferred ? defer : submit;
+            submit.disabled = quick.disabled = true;
+            setStatus(lightweight ? '正在準備輕量回報…' : '1/3 正在擷取 DOM、CSS 與位置…');
             action.textContent = '擷取中…';
             next.disabled = exportButton.disabled = defer.disabled = success.disabled = true;
             let report;
             try {
                 const issuePage = successPage();
-                report = await captureCurrentReport();
+                report = lightweight ? buildLightReport() : await captureCurrentReport();
                 if (deferred) {
                     report.outcome = 'deferred';
                     report.publicThreadId = issuePage.publicThreadId;
@@ -1356,7 +1389,7 @@
                 }
                 rememberIssueReceipt(issuePage.key, response.reportId);
                 imageFile.value = '';
-                showResult((deferred ? '已送出暫時放棄回報 ' : '已送出報告 ') + response.reportId + '（' + (response.retentionDays || 1) + ' 天後自動刪除）'
+                showResult((lightweight ? '已送出輕量回報 ' : deferred ? '已送出暫時放棄回報 ' : '已送出報告 ') + response.reportId + '（' + (response.retentionDays || 1) + ' 天後自動刪除）'
                     + (report.screenshot?.status === 'captured' ? '；附畫面' : '；畫面：' + report.screenshot?.status));
             } catch (e) {
                 let fallback = '';
@@ -1367,10 +1400,12 @@
                 showResult('送出失敗：' + e.message + '。未收到伺服器成功確認，可再手動送出。' + fallback);
             } finally {
                 submit.disabled = next.disabled = exportButton.disabled = defer.disabled = success.disabled = false;
-                action.textContent = deferred ? '暫時放棄' : '立即送出';
+                quick.disabled = false;
+                action.textContent = lightweight ? '輕量回報' : deferred ? '暫時放棄' : '立即送出';
             }
         }
-        submit.addEventListener('click', sendReport);
+        submit.addEventListener('click', event => { void sendReport(event); });
+        quick.addEventListener('click', event => { void sendReport(event, false, true); });
         defer.addEventListener('click', event => { void sendReport(event, true); });
         close.addEventListener('click', () => { setPanelOpen(false); });
         fitDiagnosticViewport();

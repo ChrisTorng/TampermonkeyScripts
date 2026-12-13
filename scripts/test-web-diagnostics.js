@@ -900,3 +900,24 @@ test('desktop wiki automatic viewport refit never freezes the report button at a
     assert.match(host.children.find(child => child.tagName === 'STYLE').textContent,
         /#tm-webdiag-actions\{order:1!important;flex:0 0 auto!important/);
 });
+
+
+test('lightweight recovery report skips expensive capture and does not claim a full snapshot', async () => {
+    const { h, calls } = run('https://example.org/');
+    h.document.getElementById('tm-webdiag-toggle').click();
+    await Promise.resolve();
+    let clones = 0, renders = 0;
+    h.document.documentElement.cloneNode = () => { clones++; throw Error('must not clone'); };
+    h.context.html2canvas = () => { renders++; throw Error('must not render'); };
+    h.document.getElementById('tm-webdiag-quick').click();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    const report = calls.find(c => c.url.endsWith('/api/report'))?.data.report;
+    assert(report);
+    assert.equal(report.lightweight, true);
+    assert.equal(report.mode, 'structure');
+    assert.equal(report.domHtml, '');
+    assert.equal(report.screenshot.status, 'skipped-lightweight');
+    assert.equal(report.userscriptInventory.running.status, 'skipped-lightweight');
+    assert.equal(clones, 0);
+    assert.equal(renders, 0);
+});

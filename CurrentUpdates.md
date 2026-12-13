@@ -1,3 +1,17 @@
+## 2026-12-13 — Lightweight recovery reports
+
+- [Web Diagnostics 2026-12-13_1.2.30](src/WebDiagnostics.user.js): choose 輕量回報 if normal submission freezes. This sends only the URL without query string, browser/version metadata, cached script-version evidence, existing events and long-task timings; no DOM/CSS/layout/screenshot/iframe collection. Full reporting and its default screenshot remain unchanged. Real Edge Dev verification is pending.
+
+## 2026-12-13 — Edge Dev recovery: isolate image OCR from the core menu
+
+- [All in One 2026-12-13_1.0.49](src/SharedMenuAllInOne.user.js) temporarily excludes Image Text OCR, retaining the other five tools and Cloudflare challenge guard. Diagnostic A (library removed) still hung, B/C (OCR module removed) allowed pages to load; reporting remains a separate unresolved symptom. Keep standalone OCR disabled on affected browsers until validated.
+- [Image Text OCR](src/ImageTextOCR.user.js) remains available independently for browsers where it works. The core no longer injects its library, scans, or pixel classifier.
+
+## 2026-12-13 — Urgent: remove OCR model from all-page script storage
+
+- [All in One 2026-12-13_1.0.45](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.12](src/ImageTextOCR.user.js): no longer store multi-megabyte OCR weights in Tampermonkey GM storage; use Tesseract's site-local IndexedDB cache. Automatically remove only the legacy model key. Other OCR functionality and settings are retained.
+- If Edge Dev cannot open pages before the script can run, disable the bundle, remove `tm-ocr-model-eng-best-int-1.0.0-gzip-v1` from that script's Storage tab (if present), update, re-enable, and reload. This is a targeted fix for a plausible startup regression, not yet a verified native Edge fix.
+
 ## Fix report controls after automatic desktop-page refit — 2026-12-13
 
 ## 2026-12-13 — Local image OCR fallback

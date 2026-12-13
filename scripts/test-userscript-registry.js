@@ -16,7 +16,7 @@ test('every standalone userscript contains a registry block matching its exact m
         assert.doesNotThrow(() => new vm.Script(source), name);
     }
 });
-test('bundle and six module registrations retain the bundle version and distinct source metadata', () => {
+test('bundle and five module registrations retain the bundle version and distinct source metadata', () => {
     const bundle = fs.readFileSync(path.join(dir, 'SharedMenuAllInOne.user.js'), 'utf8');
     const version = meta(bundle, 'version');
     assert(bundle.includes(render(bundle)));
