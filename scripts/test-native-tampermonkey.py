@@ -38,7 +38,7 @@ SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect wi
 IMAGE = "data:image/svg+xml," + urllib.parse.quote(SVG)
 
 def fixture(kind):
-    body = "<main><h1>Native userscript startup</h1><p>English article content.</p></main>"
+    body = "<main><h1>Native userscript startup</h1><p>English article content.</p><pre>Example formatted English content.\nSecond line.</pre></main>"
     if kind == "images":
         body += "".join(f'<figure><img width="300" height="150" src="{IMAGE}"><figcaption>Slide {i}</figcaption></figure>' for i in range(30))
     elif kind == "dynamic":
@@ -100,8 +100,8 @@ async def enable_user_scripts(context, worker, extension_id):
     settings = await context.new_page()
     await settings.goto("chrome://extensions/?id="+extension_id, wait_until="domcontentloaded")
     try:
-        await settings.locator("#allow-user-scripts").wait_for(timeout=5000)
-        row = settings.locator("#allow-user-scripts")
+        await settings.locator("#allow-user-scripts, #allowUserScripts").first.wait_for(timeout=5000)
+        row = settings.locator("#allow-user-scripts, #allowUserScripts").first
         toggle = row.locator("cr-toggle")
         if await toggle.count():
             if await toggle.first.get_attribute("aria-pressed") != "true" and not await toggle.first.evaluate("(el)=>!!el.checked"):
@@ -235,7 +235,7 @@ async def run(args, directory, source, expected, server):
             worker=next((w for w in context.service_workers if w.url.startswith("chrome-extension://")),None)
             if not worker: worker=await context.wait_for_event("serviceworker",timeout=20000)
             extension_id=urllib.parse.urlsplit(worker.url).hostname
-            runtime=await bounded(worker.evaluate("() => ({name: chrome.runtime.getManifest().name, version: chrome.runtime.getManifest().version})"),8)
+            runtime=await bounded(worker.evaluate("() => ({name: chrome.runtime.getManifest().name.replace(/__MSG_(.+?)__/g, (_, key) => chrome.i18n.getMessage(key)), version: chrome.runtime.getManifest().version})"),8)
             print("Running extension:",extension_id,runtime,flush=True)
             if "tampermonkey" not in runtime["name"].lower():
                 raise RuntimeError("Running extension is not Tampermonkey")
