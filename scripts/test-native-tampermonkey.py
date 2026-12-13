@@ -313,15 +313,27 @@ async def run(args, directory, source, expected, server, companions):
         if args.expect_tm and extension and manifest.get("version")!=args.expect_tm:
             raise RuntimeError("Wrong Tampermonkey release: "+str(manifest.get("version")))
         launch_args=["--no-first-run","--lang=en-US"]
-        bootstrapped_id=None
         if args.edge_bootstrap:
+            # Keep installation and measurement in the original browser
+            # process. Developer-tools installed extensions are session scoped.
+            base="http://127.0.0.1:"+str(server.server_port)
+            expected_companions={}
+            for kind in ("plain","images","dynamic","github"):
+                target=("https://github.com/deepbeepmeep/WanGP/blob/main/docs/SPATIAL_UPSAMPLERS.md" if kind=="github" else base+"/fixture/"+kind)
+                expected_companions[kind]={}
+                for data in companions.values():
+                    header=data.split(b"// ==/UserScript==",1)[0].decode("utf-8")
+                    def values(key): return re.findall(r"^// @"+key+r"\s+([^\r\n]+)",header,re.M)
+                    if any(fnmatch.fnmatchcase(target,p.strip()) for p in values("match")+values("include")) and not any(fnmatch.fnmatchcase(target,p.strip()) for p in values("exclude")+values("exclude-match")):
+                        expected_companions[kind][values("name")[0].strip()]=values("version")[0].strip()
+            config={"base":base,"browser":version_text,"expected":expected,"expectTm":args.expect_tm or manifest["version"],"expectedOcr":b"BEGIN BUNDLED ImageTextOCR" in source,"expectedCompanions":expected_companions,"filenames":["candidate.user.js",*companions],"output":str(pathlib.Path(args.output).resolve())}
+            config_path=directory/"edge-test.json"
+            config_path.write_text(json.dumps(config),encoding="utf-8")
             helper=pathlib.Path(__file__).with_name("bootstrap-edge-extension.cjs")
-            completed=subprocess.run(["node",str(helper),executable,str(directory/"profile"),str(extension)],
-                capture_output=True,text=True,timeout=100)
-            print(completed.stdout,flush=True)
-            if completed.returncode:
-                raise RuntimeError("Developer-tools bootstrap failed: "+completed.stderr[-1800:])
-            bootstrapped_id=json.loads(completed.stdout.strip().splitlines()[-1])["extensionId"]
+            result=await asyncio.to_thread(subprocess.run,["node",str(helper),executable,str(directory/"profile"),str(extension),str(config_path)],timeout=360)
+            if not pathlib.Path(args.output).exists():
+                raise RuntimeError("Same-session Edge setup failed; see Puppeteer log (exit "+str(result.returncode)+")")
+            return result.returncode
         if args.edge_policy or args.edge_bootstrap:
             launch_args += ["--no-default-browser-check"]
         else:
@@ -331,9 +343,6 @@ async def run(args, directory, source, expected, server, companions):
             ignore_default_args=["--disable-extensions","--disable-background-networking","--disable-component-update"] if (args.edge_policy or args.edge_bootstrap) else None)
         context._tm_edge=args.edge_policy or args.edge_bootstrap
         try:
-            if bootstrapped_id:
-                ui=await context.new_page()
-                await ui.goto("chrome-extension://"+bootstrapped_id+"/options.html",wait_until="domcontentloaded",timeout=15000)
             if args.edge_policy:
                 # Opening the extension UI also wakes a dormant MV3 service worker.
                 page=await context.new_page()
