@@ -1,0 +1,37 @@
+name: Real Tampermonkey OCR
+
+on:
+  pull_request:
+    paths:
+      - 'src/ImageTextOCR.user.js'
+      - 'src/SharedMenuAllInOne.user.js'
+      - 'scripts/test-native-ocr.py'
+      - '.github/workflows/native-ocr.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: native-ocr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recognition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate harness and install browser
+        run: |
+          python -m py_compile scripts/test-native-ocr.py
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Install actual Tampermonkey and recognize local test image
+        run: xvfb-run -a python scripts/test-native-ocr.py src/SharedMenuAllInOne.user.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-ocr-result
+          path: native-ocr-result.json
+          if-no-files-found: warn
