@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.12
+// @version      2026-12-13_1.0.16
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -34,7 +34,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.12","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.16","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -220,11 +220,12 @@
         return;
     }
     if (window.top !== window.self || document.contentType !== 'text/html') return;
-    removeLegacyModel();
+    // The old key is already removed by the bundle migration; do not enumerate
+    // every GM value on ordinary page loads. Standalone cleanup is on OCR request.
     // The bundle starts early; OCR UI waits for the body. The standalone and
     // bundled entry points share a DOM guard to prevent double initialization.
     function init() {
-    if (!document.body || !window.IntersectionObserver || document.getElementById('tm-image-ocr-style')) return;
+    if (!document.body || document.getElementById('tm-image-ocr-all') || document.getElementById('tm-image-ocr-style')) return;
     // BEGIN SHARED FLOATING MENU
     // Shared floating menu source. Run `node scripts/sync-floating-menu.js` after editing.
     const FLOATING_MENU_ID = 'tm-shared-floating-menu';
@@ -885,8 +886,9 @@
     const own = 'data-tm-image-ocr';
     const states = new Map();
     let worker, idleTimer, queue = Promise.resolve(), pending = 0;
-    let allOpen=false, screenQueue=Promise.resolve();
-    let menuAvailable=false;
+    let allOpen=false, selectionOpen=false, activated=false;
+    let scanTimer=null, scanGeneration=0;
+    const SCAN_BATCH=6;
     const style=document.createElement('style');
     style.id='tm-image-ocr-style';
     style.textContent = [
@@ -898,10 +900,9 @@
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
     ].join('');
-    document.head.append(style);
     const sourceOf=image=>image.currentSrc||image.src;
     function candidate(image) {
-        return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"]')
+        return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"],#tm-webdiag-host,[data-tm-image-ocr],#tm-shared-floating-menu')
             && (!image.complete || (image.naturalWidth>=160 && image.naturalHeight>=80));
     }
     function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80&&image.width>=100&&image.height>=50; }
@@ -914,18 +915,26 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    registerFloatingButton('image-ocr',all,false);
-    function refreshMenu() {
-        const available=[...states.values()].some(s=>candidate(s.image));
-        if(available!==menuAvailable){menuAvailable=available;setFloatingButtonAvailable(all,available);}
-        all.setAttribute('aria-pressed',String(allOpen));
+    all.title+=' (OCR 1.0.16)';
+    const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
+    select.id='tm-image-ocr-select';
+    // Startup: register two ordinary menu actions only. No DOM/image discovery,
+    // observers, canvas readback, OCR-specific timers, or recognition workers.
+    registerFloatingButton('image-ocr',all,true);
+    registerFloatingButton('image-ocr-select',select,true);
+    function refreshMenu(){
+        const update=(button,value)=>{
+            const pressed=String(value);
+            if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+        };
+        update(all,allOpen);update(select,selectionOpen);
     }
     function stateFor(image){
         let state=states.get(image);
-        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,screening:false,handled:false,near:false};states.set(image,state);}
+        if(!state){state={image,src:'',open:false,busy:false,panel:null,result:null,button:null,controls:null,screened:null,handled:false};states.set(image,state);}
         const src=sourceOf(image);
         if(state.src!==src){
-            state.src=src;state.result=null;state.open=false;state.screened=null;state.screening=false;state.handled=false;
+            state.src=src;state.result=null;state.open=false;state.screened=null;state.handled=false;
             state.panel?.remove();state.panel=null;
         }
         return state;
@@ -935,41 +944,6 @@
         let node=image.closest('picture')||image;
         node=node.closest('a')||node;
         return node.closest('figure,p')||node;
-    }
-    function captionSuggestsText(image) {
-        const caption=image.closest('figure')?.querySelector('figcaption')?.textContent||'';
-        return /\b(slide|screenshot|diagram|table|document|transcript|presentation)\b|投影片|幻燈片|螢幕截圖|表格|文件截圖/i.test(caption);
-    }
-    function inspectPixels(image,width,height){
-        const scale=Math.min(1,640/Math.max(width,height));
-        const canvas=document.createElement('canvas');
-        canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
-        const ctx=canvas.getContext('2d',{willReadFrequently:true});
-        ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
-    }
-    function classify(image){
-        if(captionSuggestsText(image))return false;
-        // Passive screening is strictly local. A tainted canvas means
-        // unknown, not permission to fetch an image through Tampermonkey.
-        try{return inspectPixels(image,image.naturalWidth,image.naturalHeight);}
-        catch(_){return null;}
-    }
-    function screen(state){
-        if(state.screening||state.screened!==null||state.result||state.open||!state.near)return;
-        const src=state.src;
-        if(captionSuggestsText(state.image)){state.screened=false;state.controls.hidden=false;return;}
-        state.screening=true;
-        screenQueue=screenQueue.then(()=>{
-            if(!state.image.isConnected||state.src!==src||state.open||!state.near)return;
-            const photo=classify(state.image);
-            if(state.src!==src||!state.image.isConnected||state.result||state.open)return;
-            state.screened=photo===true;
-            state.controls.hidden=photo===true;
-        }).catch(console.warn).finally(()=>{
-            if(state.src===src){state.screening=false;if(state.screened!==null)observer.unobserve(state.image);refreshMenu();}
-        });
     }
     function prepare(image){
         if(!eligible(image))return;
@@ -981,55 +955,53 @@
             anchor(image).after(controls);state.controls=controls;state.button=button;
         }
         if(allOpen&&!state.handled){
-            // Full-page mode includes heuristic negatives: a heuristic may
-            // miss real text. Verified no-text OCR results are suppressed.
             state.handled=true;
             void setOpen(state,true,true);
+        }else if(selectionOpen&&!state.open){
+            state.controls.hidden=false;
         }else if(!state.result&&!state.open){
-            if(state.screened===null){
-                state.controls.hidden=!captionSuggestsText(image);
-                screen(state);
-            }else state.controls.hidden=state.screened===true;
+            state.controls.hidden=false;
         }
-        refreshMenu();
     }
-    const observer=new IntersectionObserver(entries=>{
-        for(const e of entries){const state=stateFor(e.target);state.near=e.isIntersecting;if(e.isIntersecting&&eligible(e.target)){prepare(e.target);if(state.screened!==null||allOpen)observer.unobserve(e.target);}}
-    },{rootMargin:'200px'});
-    function observe(image){
-        if(states.has(image))return;
-        stateFor(image);observer.observe(image);
-        if(allOpen&&candidate(image)){
-            if(image.loading==='lazy')image.loading='eager';
-            if(eligible(image))prepare(image);
+    function activate(){
+        if(activated)return;
+        activated=true;
+        (document.head||document.documentElement).append(style);
+        // The explicit session may process a late-loading image. Never
+        // observe arbitrary mutations, rescan on scroll, or read pixels passively.
+        document.addEventListener('load',event=>{
+            if(!allOpen&&!selectionOpen)return;
+            const image=event.target;
+            if(image?.tagName!=='IMG'||!candidate(image))return;
+            setTimeout(()=>{if(allOpen||selectionOpen)prepare(image);},30);
+        },true);
+    }
+    function stopScan(){
+        scanGeneration++;
+        if(scanTimer!==null){clearTimeout(scanTimer);scanTimer=null;}
+    }
+    function scanOnRequest(){
+        stopScan();activate();
+        const generation=scanGeneration;
+        const images=Array.from(document.images);
+        let cursor=0;
+        for(const [image,state] of states){
+            if(!image.isConnected){state.controls?.remove();state.panel?.remove();states.delete(image);}
         }
-        if(!menuAvailable&&candidate(image))refreshMenu();
-    }
-    function remove(image){
-        const state=states.get(image);if(!state)return;
-        observer.unobserve(image);state.controls?.remove();state.panel?.remove();states.delete(image);
-        refreshMenu();
-    }
-    function imagesIn(node,callback){
-        if(node.nodeType!==1||node.closest('['+own+']')||node.closest('mjx-container'))return;
-        if(node.tagName==='IMG')callback(node);else node.querySelectorAll('img').forEach(callback);
-    }
-    for(const image of document.images)observe(image);
-    new MutationObserver(records=>{
-        for(const record of records){
-            if(record.target?.closest?.('mjx-container'))continue;
-            for(const node of record.addedNodes)imagesIn(node,observe);
-            for(const node of record.removedNodes)imagesIn(node,image=>{if(!image.isConnected)remove(image);});
+        function slice(){
+            scanTimer=null;
+            if(generation!==scanGeneration||(!allOpen&&!selectionOpen))return;
+            const end=Math.min(images.length,cursor+SCAN_BATCH);
+            while(cursor<end){
+                const image=images[cursor++];
+                if(!candidate(image))continue;
+                if(allOpen&&image.loading==='lazy')image.loading='eager';
+                prepare(image);
+            }
+            if(cursor<images.length)scanTimer=setTimeout(slice,30);
         }
-    }).observe(document.body,{childList:true,subtree:true});
-    document.addEventListener('load',event=>{
-        const image=event.target;
-        if(image.tagName!=='IMG'||!image.isConnected)return;
-        const state=stateFor(image);
-        if(allOpen||state.controls?.isConnected)prepare(image);
-        if(!allOpen&&state.screened===null)observer.observe(image);
-        refreshMenu();
-    },true);
+        scanTimer=setTimeout(slice,0);
+    }
     function panelFor(state){
         if(state.panel?.isConnected)return state.panel;
         const panel=document.createElement('div');panel.setAttribute(own,'panel');
@@ -1227,13 +1199,17 @@
     const MODEL_PATH = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int';
     async function getWorker(status = () => {}) {
         if (worker) { status('engine:reused'); return worker; }
-        if (typeof Tesseract === 'undefined') throw new Error('OCR engine unavailable');
+        removeLegacyModel();
+        // The pinned @require runs in the userscript environment, not a page
+        // script tag. Site script-src must not block loading the library itself.
+        const engine=typeof Tesseract==='undefined'?null:Tesseract;
+        if(!engine||typeof engine.createWorker!=='function')throw new Error('OCR library unavailable');
         status('engine:initializing');
         let init;
         let rejectWorker;
         const failure = new Promise((_, reject) => { rejectWorker = reject; });
         try {
-            init = Tesseract.createWorker('eng', 1, {
+            init = engine.createWorker('eng', 1, {
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
                 corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
                 langPath: MODEL_PATH,
@@ -1318,24 +1294,31 @@
     function toggleAll(){
         allOpen=!allOpen;
         if(!allOpen){
+            stopScan();
             for(const state of states.values()){
                 state.handled=false;
                 if(state.open)void setOpen(state,false);
             }
+            if(selectionOpen)scanOnRequest();
         }else{
-            for(const image of document.images){
-                if(!candidate(image))continue;
-                const state=stateFor(image);
-                state.handled=false;
-                if(image.loading==='lazy')image.loading='eager';
-                if(eligible(image))prepare(image);
-            }
+            for(const state of states.values())state.handled=false;
+            scanOnRequest();
+        }
+        refreshMenu();
+    }
+    function toggleSelection(){
+        selectionOpen=!selectionOpen;
+        if(selectionOpen)scanOnRequest();
+        else if(!allOpen){
+            stopScan();
+            for(const state of states.values())if(!state.open&&state.controls)state.controls.hidden=true;
         }
         refreshMenu();
     }
 
     refreshMenu();
     }
-    if(document.body)init();
-    else document.addEventListener('DOMContentLoaded',init,{once:true});
+    // Wait until the parser has finished before adding OCR controls.
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
+    else if(document.body)init();
 })();

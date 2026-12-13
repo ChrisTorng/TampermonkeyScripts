@@ -17,7 +17,7 @@ https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/Shared
 如果 URL 匯入也失敗，可從該 URL 下載完整 `.user.js` 檔，使用 Utilities 的 **Import from file**。不要使用 GitHub HTML 程式碼檢視頁或 `script_installation.php` 作為匯入來源。這是瀏覽器擴充功能的安裝操作，網頁 JavaScript 無法代替使用者核准。Tampermonkey 官方已記錄中介安裝頁異常（[Issue #2863](https://github.com/Tampermonkey/tampermonkey/issues/2863)）與 Utilities 匯入 URL 的替代方式（[Issue #2675](https://github.com/Tampermonkey/tampermonkey/issues/2675)）。
 
 
-Install **one** script to get the five core floating-menu functions: archive shortcut, archive redirect, mobile readability, dark mode, and formatted-text translation. **Disable** their five standalone scripts to avoid duplicates. Image OCR is temporarily separate to isolate Edge Dev hangs; leave it disabled on affected browsers. Shared per-site menu settings are still stored in site localStorage.
+Install **one** script to get all six floating-menu functions: archive shortcut, archive redirect, mobile readability, dark mode, formatted-text translation, and image OCR. Disable the six standalone scripts to avoid duplicates. OCR is strictly opt-in: 選圖 shows per-image controls; 圖譯 starts full-page OCR. No passive image scans or pixel classification; the pinned library is loaded by Tampermonkey, and the worker starts only on recognition. Shared per-site menu settings are still stored in site localStorage.
 
 On each top-level page load, the bundle checks the small [official main version metadata](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js), never an unmerged PR. If a newer version exists, the ≡ handle is outlined and exposes ↥ inside its expanded menu. Tap ↥ to open the direct one-script update link in Edge. After upgrading, reload the content page; a short status label displays the installed version on first load of a new version. Tampermonkey's own automatic updates remain supported. An installer cannot silently click Tampermonkey's extension-owned Update button or close extension tabs.
 
@@ -57,7 +57,7 @@ Translate formatted prose without losing layout, unblock readable articles with 
 ### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
 
 Recognize image text locally on demand and expose it below the original image for browser translation.
-Image OCR is temporarily independent of All in One. Enable only where tested; leave disabled on affected Edge Dev installations.
+Image OCR is included in All in One. Do not enable this standalone script alongside the bundle.
 
 ---
 

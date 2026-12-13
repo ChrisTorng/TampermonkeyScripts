@@ -1,3 +1,23 @@
+## 2026-12-13 — Restore pinned OCR dependency after duplicate-script diagnosis
+
+- [All in One 2026-12-13_1.0.56](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.16](src/ImageTextOCR.user.js): restore the pinned Tesseract @require rather than a page script tag that may be blocked by CSP. Image discovery and the recognition worker remain strictly opt-in. The user's 1.0.52 and 1.0.55 both recovered after removing standalone Translate Preformatted Text. Disable all six standalone bundle components.
+- Verify actual image recognition separately from successful startup; test local text-image fixtures and [Nitter](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658). The exact duplicate-script failure was not reproduced in Chromium.
+
+## 2026-12-13 — On-demand OCR library (test 1.0.55)
+
+- [All in One 2026-12-13_1.0.55](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.15](src/ImageTextOCR.user.js): no eager Tesseract @require; load the existing pinned browser library only on actual recognition. A DOM build marker independently verifies the running version in full diagnostic reports.
+- The 1.0.52/53 reports did not confirm the running bundle version. Test fresh tabs, then 選圖 and individual recognition. Strict site CSP can block dynamic script loading; report the failure instead of bypassing site policy. Main remains 1.0.49.
+
+## 2026-12-13 — Strict opt-in image OCR (test 1.0.51)
+
+- [All in One 2026-12-13_1.0.51](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.14](src/ImageTextOCR.user.js): Edge Dev still saturates CPU with 1.0.50, whereas 1.0.49 works. Remove OCR's passive image scans, MutationObserver, IntersectionObserver, automatic pixel classification and startup scan timers entirely. Register menu actions only; **選圖** reveals per-image buttons, **圖譯** recognizes all eligible images. Explicit scanning is batched (6 images per task). Late image load handling is installed only after activation and gated to the active session.
+- Keep the existing Tesseract @require for this controlled test. If CPU still saturates before any OCR action, the remaining startup dependency/registration paths must be isolated. Main stays on the verified OCR-free 1.0.49 until device verification. Web Diagnostics 1.2.31 is unchanged.
+
+## 2026-12-13 — Reintegrate image OCR with bounded background work (test)
+
+- [All in One 2026-12-13_1.0.50](src/SharedMenuAllInOne.user.js) restores [Image Text OCR 2026-12-13_1.0.13](src/ImageTextOCR.user.js). Start after DOM ready, dispatch OCR only in top-level pages, coalesce mutation bursts, discover 32 images per task, prepare 6 per task, screen at most 24 images per document (one per 80 ms; 480-pixel maximum edge), and limit passive reinsertion. Unclassified images remain manually translatable.
+- Keep the pinned Tesseract dependency and explicit OCR worker startup; no model bytes in GM storage. Actual Edge Dev regression testing is still required. If the browser hangs again, disable the bundle and reinstall 1.0.49 from commit 41d2124c6231c28fd4bccf287f0ed277b0dc9eb4. Web Diagnostics 1.2.31 is unchanged.
+
 ## 2026-12-13 — Prevent viewport reconstruction from freezing reports
 
 - [Web Diagnostics 2026-12-13_1.2.31](src/WebDiagnostics.user.js): remove html2canvas and reconstruct a bounded schematic viewport preview from the existing layout snapshot, on a detached canvas (maximum 180 boxes, 1200-pixel longest edge). No DOM clone, iframe insertion, external assets, or rendering of the live page is performed by the preview renderer. The full DOM/CSS report still uses its normal sanitized collector. Native screenshot attachment remains available; the automatic preview is approximate, not pixel-exact.

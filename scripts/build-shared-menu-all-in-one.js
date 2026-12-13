@@ -1,7 +1,7 @@
 'use strict';
 
-// Generate one bundle from five canonical sources. Keep OCR independent so its
-// observers, pixel classification and external library cannot block ordinary pages.
+// Generate one bundle from six canonical sources. OCR discovery is paced;
+// recognition workers remain explicitly requested only.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -13,7 +13,8 @@ const names = [
     'InternetArchive',
     'ForceMobileView',
     'ForceDarkMode',
-    'TranslatePreformattedText'
+    'TranslatePreformattedText',
+    'ImageTextOCR'
 ];
 const bundlePath = path.join(root, 'src', 'SharedMenuAllInOne.user.js');
 const metaPath = path.join(root, 'src', 'SharedMenuAllInOne.meta.js');
@@ -37,7 +38,7 @@ function header(version) {
         '// @name         Shared Floating Menu — All in One',
         '// @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one',
         '// @version      ' + version,
-        '// @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices; OCR is independent.',
+        '// @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.',
         '// @author       ChrisTorng',
         '// @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/',
         '// @downloadURL  ' + raw + 'SharedMenuAllInOne.user.js',
@@ -61,6 +62,13 @@ function header(version) {
         '// @grant        window.focus',
         '// @grant        GM_xmlhttpRequest',
         '// @connect      raw.githubusercontent.com',
+        '// @connect      self',
+        '// @connect      storage.googleapis.com',
+        '// @connect      substackcdn.com',
+        '// @connect      substack-post-media.s3.amazonaws.com',
+        '// @connect      pbs.twimg.com',
+        '// @connect      cdn.jsdelivr.net',
+        '// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js',
         '// ==/UserScript==',
         ''
     ].join('\n');
@@ -119,6 +127,14 @@ function renderBundle(version, files, updateRuntime) {
         '(function () {',
         "    'use strict';",
         '    function runBundle() {',
+        '    // A small DOM marker independently confirms the running test build.',
+        '    if (window.top === window.self && document.documentElement) {',
+        '        const id = "tm-shared-menu-build-" + ' + JSON.stringify(version) + ';',
+        '        if (!document.getElementById(id)) {',
+        '            const marker = document.createElement("meta"); marker.id = id;',
+        '            (document.head || document.documentElement).appendChild(marker);',
+        '        }',
+        '    }',
         '    // Runtime dispatch preserves the exact original userscript scope.',
         '    function matchesPattern(pattern, url) {',
         "        const parts = pattern.split('*');",
@@ -149,7 +165,7 @@ function renderBundle(version, files, updateRuntime) {
         assert(index >= 0, 'Missing metadata end in ' + name);
         const meta = metadata(source);
         out.push('    // BEGIN BUNDLED ' + name);
-        out.push('    if (applies(' + JSON.stringify(meta.matches) + ', ' + JSON.stringify(meta.excludes) + ')) {');
+        out.push('    if (' + (name === 'ImageTextOCR' ? 'window.top === window.self && ' : '') + 'applies(' + JSON.stringify(meta.matches) + ', ' + JSON.stringify(meta.excludes) + ')) {');
         out.push('        try {');
         // When the original script reads GM_info.script.matches, it must see
         // its own metadata, not the bundle's catch-all @match pattern.
