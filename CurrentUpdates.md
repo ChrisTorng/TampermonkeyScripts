@@ -1,3 +1,8 @@
+## 2026-12-13 — Keep diagnostic panel controls in stable rows
+
+- [Web Diagnostics 2026-12-13_1.2.32](src/WebDiagnostics.user.js): place checkbox labels, file input and inventory status on full-width rows; use two columns for ordinary buttons, neutralize inherited floats, and preserve the scrolling body and anchored footer.
+- Reload [Nitter](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658) and open diagnostics. Close diagnostics before opening the shared menu; select **選圖** to reveal individual OCR controls.
+
 ## 2026-12-13 — Restore pinned OCR dependency after duplicate-script diagnosis
 
 - [All in One 2026-12-13_1.0.56](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.16](src/ImageTextOCR.user.js): restore the pinned Tesseract @require rather than a page script tag that may be blocked by CSP. Image discovery and the recognition worker remain strictly opt-in. The user's 1.0.52 and 1.0.55 both recovered after removing standalone Translate Preformatted Text. Disable all six standalone bundle components.
