@@ -66,6 +66,8 @@ function header(version) {
         '// @connect      storage.googleapis.com',
         '// @connect      substackcdn.com',
         '// @connect      substack-post-media.s3.amazonaws.com',
+        '// @connect      pbs.twimg.com',
+        '// @connect      cdn.jsdelivr.net',
         '// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js',
         '// ==/UserScript==',
         ''
