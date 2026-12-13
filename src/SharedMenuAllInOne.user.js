@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.45
+// @version      2026-12-13_1.0.46
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -45,7 +45,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.45","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.46","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -86,7 +86,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.46"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -972,7 +972,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.46"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1726,7 +1726,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.46"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3578,7 +3578,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.46"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4446,7 +4446,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.45"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.46"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7737,7 +7737,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.12","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.45"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.13","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.46"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8631,9 +8631,13 @@
         let target=node;
         for(let parent=node.parentElement;parent&&parent!==document.body&&parent!==document.documentElement;parent=parent.parentElement){
             const css=getComputedStyle(parent);
-            if(!/^(hidden|clip|auto|scroll)$/.test(css.overflowY))continue;
+            // A real scroll container can already expose all of its content.
+            // Do not escape it or its ancestors.
+            if(/^(auto|scroll)$/.test(css.overflowY)&&
+               (css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1))break;
+            if(!/^(hidden|clip)$/.test(css.overflowY))continue;
             const specifiedHeight=parent.computedStyleMap?.().get('height')?.toString();
-            const fixedClip=/^(hidden|clip)$/.test(css.overflowY)&&specifiedHeight&&specifiedHeight!=='auto';
+            const fixedClip=specifiedHeight&&specifiedHeight!=='auto';
             if(css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1||fixedClip)target=parent;
         }
         return target;
@@ -8641,7 +8645,8 @@
     function insertControls(state, controls){
         const target=anchor(state.image);
         state.anchor=target;
-        const peers=[...states.values()].filter(other=>other!==state&&other.anchor===target&&other.controls?.isConnected);
+        const images=target.contains(state.image)?Array.from(target.querySelectorAll('img')).filter(candidate):[];
+        const peers=images.length>1?[...states.values()].filter(other=>other!==state&&other.anchor===target&&other.controls?.isConnected):[];
         // Preserve image order when several controls share a gallery.
         const following=peers.filter(other=>state.image.compareDocumentPosition(other.image)&Node.DOCUMENT_POSITION_FOLLOWING)
             .sort((a,b)=>a.image.compareDocumentPosition(b.image)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
@@ -8652,15 +8657,12 @@
                   /^(controls|panel)$/.test(last.nextElementSibling.getAttribute(own)))last=last.nextElementSibling;
             last.after(controls);
         }
-        if(target.contains(state.image)){
-            const images=Array.from(target.querySelectorAll('img')).filter(candidate);
-            if(images.length>1){
-                const label=document.createElement('span');
-                label.setAttribute('translate','no');
-                label.textContent=(images.indexOf(state.image)+1)+'/'+images.length;
-                label.style.cssText='font:12px system-ui;opacity:.65;margin-right:4px;';
-                controls.prepend(label);
-            }
+        if(images.length>1){
+            const label=document.createElement('span');
+            label.setAttribute('translate','no');
+            label.textContent=(images.indexOf(state.image)+1)+'/'+images.length;
+            label.style.cssText='font:12px system-ui;opacity:.65;margin-right:4px;';
+            controls.prepend(label);
         }
     }
     function captionSuggestsText(image) {
@@ -9138,7 +9140,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.45";
+        const installedVersion = "2026-12-13_1.0.46";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
