@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.11
+// @version      2026-12-13_1.0.12
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -13,8 +13,7 @@
 // @noframes
 // @run-at       document-body
 // @grant        GM_xmlhttpRequest
-// @grant        GM_getValue
-// @grant        GM_setValue
+// @grant        GM_listValues
 // @grant        GM_deleteValue
 // @connect      self
 // @connect      storage.googleapis.com
@@ -35,11 +34,23 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.11","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.12","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
+
+    // Legacy OCR model blobs were stored in GM storage, which can be loaded
+    // during userscript injection on every page. Remove only that obsolete key.
+    // Keep model bytes in Tesseract's normal site-local IndexedDB cache instead.
+    function removeLegacyModel() {
+        try {
+            const key = 'tm-ocr-model-eng-best-int-1.0.0-gzip-v1';
+            if (typeof GM_listValues === 'function' && typeof GM_deleteValue === 'function'
+                && GM_listValues().includes(key)) GM_deleteValue(key);
+        } catch (_) { /* Storage cleanup must not prevent page initialization. */ }
+    }
+    if (window.top === window.self) removeLegacyModel();
 
     const MAX_EDGE = 3200;
     const MAX_PIXELS = 8000000;
@@ -1213,72 +1224,11 @@
         })]).finally(() => clearTimeout(timer));
     }
 
-    // The pinned model is shared by all sites within this installed userscript.
-    // Tesseract 6.0.1 uses idb-keyval for its browser cache. Seed its isolated
-    // model key with our compressed bytes, retaining its normal 'eng' API.
     const MODEL_PATH = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int';
-    const MODEL_KEY = 'tm-ocr-model-eng-best-int-1.0.0-gzip-v1';
-    const MODEL_LIMIT = 8 * 1024 * 1024;
-    function validModel(bytes) {
-        return bytes.length > 1024 && bytes.length <= MODEL_LIMIT && bytes[0] === 31 && bytes[1] === 139;
-    }
-    function encodeModel(bytes) {
-        let raw = '';
-        for (let i = 0; i < bytes.length; i += 16384)
-            raw += String.fromCharCode(...bytes.subarray(i, i + 16384));
-        return btoa(raw);
-    }
-    function decodeModel(value) {
-        if (typeof value !== 'string' || value.length > Math.ceil(MODEL_LIMIT / 3) * 4) return null;
-        try {
-            const bytes = Uint8Array.from(atob(value), c => c.charCodeAt(0));
-            return validModel(bytes) ? bytes : null;
-        } catch (_) { return null; }
-    }
-    async function sharedModel(status) {
-        let bytes = null;
-        try { bytes = decodeModel(await GM_getValue(MODEL_KEY, '')); } catch (_) {}
-        if (bytes) { status('weights:shared-cache-hit'); return bytes; }
-        status('weights:download');
-        bytes = new Uint8Array(await requestBinary(MODEL_PATH + '/eng.traineddata.gz', MODEL_LIMIT, 'arraybuffer', 'OCR weights'));
-        if (!validModel(bytes)) throw new Error('Invalid OCR weights');
-        try { await GM_setValue(MODEL_KEY, encodeModel(bytes)); }
-        catch (_) { status('weights:storage-unavailable'); }
-        return bytes;
-    }
-    function seedLanguageCache(bytes) {
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open('keyval-store');
-            request.onupgradeneeded = () => {
-                if (!request.result.objectStoreNames.contains('keyval')) request.result.createObjectStore('keyval');
-            };
-            request.onerror = () => reject(request.error || new Error('Language cache open failed'));
-            request.onblocked = () => reject(new Error('Language cache blocked'));
-            request.onsuccess = () => {
-                const db = request.result;
-                try {
-                    const tx = db.transaction('keyval', 'readwrite');
-                    tx.oncomplete = () => { db.close(); resolve(); };
-                    tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || new Error('Language cache write failed')); };
-                    tx.objectStore('keyval').put(bytes, MODEL_KEY + '/eng.traineddata');
-                } catch (error) { db.close(); reject(error); }
-            };
-        });
-    }
     async function getWorker(status = () => {}) {
         if (worker) { status('engine:reused'); return worker; }
         if (typeof Tesseract === 'undefined') throw new Error('OCR engine unavailable');
-        let useShared = false;
-        try {
-            const bytes = await sharedModel(status);
-            await timeout(seedLanguageCache(bytes), 5000, 'OCR language cache');
-            useShared = true;
-        } catch (error) {
-            // Keep normal Tesseract caching available if GM storage, permissions
-            // or IndexedDB are unavailable. No privileged requests on page load.
-            status('weights:site-cache-fallback (' + (error?.message || String(error)) + ')');
-        }
-        status('engine:initializing' + (useShared ? ':shared-cache' : ':site-cache'));
+        status('engine:initializing');
         let init;
         let rejectWorker;
         const failure = new Promise((_, reject) => { rejectWorker = reject; });
@@ -1287,16 +1237,12 @@
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
                 corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
                 langPath: MODEL_PATH,
-                ...(useShared ? { cachePath: MODEL_KEY, cacheMethod: 'readOnly' } : {}),
                 errorHandler: error => rejectWorker(new Error('OCR engine: ' + (error?.message || String(error))))
             });
             worker = await timeout(Promise.race([init, failure]), 90000, 'OCR engine initialization');
             await timeout(Promise.race([worker.setParameters({ tessedit_pageseg_mode: '11' }), failure]), 10000, 'OCR engine configuration');
             return worker;
         } catch (error) {
-            if (useShared && /traineddata|language|initializ|gzip|inflate/i.test(error?.message || '') && !/timed out/i.test(error?.message || '')) {
-                try { await GM_deleteValue(MODEL_KEY); } catch (_) {}
-            }
             if (worker) release();
             else init?.then(value => value.terminate()).catch(() => {});
             worker = null;
