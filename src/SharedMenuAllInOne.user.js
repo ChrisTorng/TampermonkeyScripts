@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.43
+// @version      2026-12-13_1.0.44
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -45,7 +45,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.43","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.44","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -86,7 +86,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -972,7 +972,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1726,7 +1726,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3578,7 +3578,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4446,7 +4446,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.43"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.44"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7737,7 +7737,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.10","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.43"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.11","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.44"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8727,6 +8727,70 @@
         panel.setAttribute('translate','yes');panel.lang='en';panel.hidden=true;
         state.controls.after(panel);state.panel=panel;return panel;
     }
+    // No clipboard access, file access, or uploads on passive page visits.
+    // Keep local input attached to the failed image, not a global paste handler.
+    function localImageActions(state, panel) {
+        const row = document.createElement('div');
+        row.setAttribute(own, 'local-input');
+        row.setAttribute('translate', 'no');
+        row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;';
+        const message = document.createElement('div');
+        message.setAttribute('role', 'status');
+        const expectedSrc = state.src;
+        const stillCurrent = () => state.image.isConnected && sourceOf(state.image) === expectedSrc &&
+            state.open && state.panel === panel && state.result?.imageError;
+        function action(text, callback) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = text;
+            button.style.cssText = 'font:14px system-ui;padding:5px 9px;min-height:32px;cursor:pointer;';
+            button.addEventListener('click', event => {
+                event.preventDefault(); event.stopPropagation();
+                if (!stillCurrent() || state.busy) return;
+                callback();
+            });
+            row.append(button);
+        }
+        function recognize(blob) {
+            if (!stillCurrent() || state.busy) return;
+            if (!blob?.size || blob.size > MAX_BYTES || (blob.type && !blob.type.startsWith('image/'))) {
+                message.textContent = 'Please choose an image up to 20 MB.';
+                return;
+            }
+            state.automatic = false;
+            state.result = null;
+            state.panel?.remove();
+            state.panel = null;
+            void enqueue(state, blob);
+        }
+        action('Choose image / screenshot', () => {
+            // Detached input avoids adding selected file data to the page DOM.
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.addEventListener('change', () => {
+                const file = input.files?.[0];
+                if (file) recognize(file);
+            }, { once: true });
+            input.click();
+        });
+        if (typeof navigator.clipboard?.read === 'function') {
+            action('Paste image', async () => {
+                try {
+                    const items = await navigator.clipboard.read();
+                    for (const item of items) {
+                        const type = item.types.find(type => type.startsWith('image/'));
+                        if (type) { recognize(await item.getType(type)); return; }
+                    }
+                    if (stillCurrent()) message.textContent = 'No image in clipboard. Choose an image instead.';
+                } catch (_) {
+                    if (stillCurrent()) message.textContent = 'Clipboard unavailable. Choose an image or screenshot instead.';
+                }
+            });
+        }
+        panel.append(row, message);
+    }
+
     function render(state){
         if(!state.image.isConnected||!state.result||!state.controls?.isConnected)return;
         if(state.result.noText&&state.automatic){state.controls.hidden=true;state.panel?.remove();state.panel=null;return;}
@@ -8734,7 +8798,10 @@
         const panel=panelFor(state);
         if(!panel.childNodes.length){
             const {columns,error}=state.result;
-            if(error)panel.textContent=error;
+            if(error) {
+                panel.textContent=error;
+                if(state.result.imageError) localImageActions(state, panel);
+            }
             else if(state.result.noText)panel.textContent='No readable English text found.';
             else {
                 const grid=document.createElement('div');grid.setAttribute(own,'columns');
@@ -8822,7 +8889,13 @@
         finally { bitmap.close(); }
     }
 
-    async function pixels(image, src, status = () => {}) {
+    async function pixels(image, src, status = () => {}, localBlob = null) {
+        if (localBlob) {
+            status('image:local-file');
+            if (!localBlob.size || localBlob.size > MAX_BYTES || (localBlob.type && !localBlob.type.startsWith('image/')))
+                throw new Error('Invalid local image or image too large');
+            return drawBlob(localBlob);
+        }
         try {
             const result = draw(image, image.naturalWidth, image.naturalHeight);
             status('image:existing');
@@ -8938,7 +9011,7 @@
         if (old) Promise.resolve(old.terminate()).catch(() => {});
     }
 
-    function enqueue(state) {
+    function enqueue(state, localBlob = null) {
         if (state.busy) return state.job;
         const src = state.src;
         state.busy = true;
@@ -8947,12 +9020,14 @@
         clearTimeout(idleTimer);
         state.job = queue = queue.then(async () => {
             if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
+            let imageError = true;
             try {
                 const status = value => {
                     // Text/title survive the diagnostic HTML snapshot; no image bytes.
                     if (state.button) state.button.title = 'OCR: ' + value;
                 };
-                const { canvas, width, height } = await pixels(state.image, src, status);
+                const { canvas, width, height } = await pixels(state.image, src, status, localBlob);
+                imageError = false;
                 if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
                 const engine = await getWorker(status);
                 status('recognition');
@@ -8961,7 +9036,7 @@
                 if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };
             } catch (error) {
                 release();
-                if (sourceOf(state.image) === src) state.result = { error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
+                if (sourceOf(state.image) === src) state.result = { imageError, error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
             }
             if (sourceOf(state.image) === src) render(state);
         }).catch(console.warn).finally(() => {
@@ -9027,7 +9102,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.43";
+        const installedVersion = "2026-12-13_1.0.44";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
