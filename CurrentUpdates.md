@@ -1,3 +1,8 @@
+## 2026-12-13 — Prevent viewport reconstruction from freezing reports
+
+- [Web Diagnostics 2026-12-13_1.2.31](src/WebDiagnostics.user.js): remove html2canvas and reconstruct a bounded schematic viewport preview from the existing layout snapshot, on a detached canvas (maximum 180 boxes, 1200-pixel longest edge). No DOM clone, iframe insertion, external assets, or rendering of the live page is performed by the preview renderer. The full DOM/CSS report still uses its normal sanitized collector. Native screenshot attachment remains available; the automatic preview is approximate, not pixel-exact.
+- Edge Dev reports confirmed that lightweight and full DOM/CSS submissions succeed with reconstruction off, but the old reconstruction hangs. Retest with the checkbox enabled on the GitHub Actions page.
+
 ## 2026-12-13 — Lightweight recovery reports
 
 - [Web Diagnostics 2026-12-13_1.2.30](src/WebDiagnostics.user.js): choose 輕量回報 if normal submission freezes. This sends only the URL without query string, browser/version metadata, cached script-version evidence, existing events and long-task timings; no DOM/CSS/layout/screenshot/iframe collection. Full reporting and its default screenshot remain unchanged. Real Edge Dev verification is pending.
