@@ -1,5 +1,10 @@
 ## Fix report controls after automatic desktop-page refit — 2026-12-13
 
+## 2026-12-13 — Unclipped image OCR results
+- [All in One 2026-12-13_1.0.45](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.12](src/ImageTextOCR.user.js)): keep OCR controls and full text outside height-limited media galleries; use normal page scrolling and preserve image dimensions.
+- Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658); translate the image and scroll to its final answer. Chromium fixture reproduces the captured container limits.
+
+
 ## 2026-12-13 — Local image OCR fallback
 - [All in One 2026-12-13_1.0.44](src/SharedMenuAllInOne.user.js) (or [Image Text OCR 2026-12-13_1.0.11](src/ImageTextOCR.user.js)): when an image cannot be read, choose a saved image or cropped screenshot; paste an image when the browser supports clipboard reading. Local OCR uses the selected file without requesting the original URL or uploading the image.
 - Reload [Nitter image thread](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658); if acquisition fails, try the local image controls. Android Edge picker and clipboard require device verification.
