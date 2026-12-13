@@ -610,7 +610,7 @@ test('report includes bounded anonymous long-task timing and the actual script v
     await Promise.resolve();
     await Promise.resolve();
     const report = calls.find(x => x.url.endsWith('/api/report')).data.report;
-    assert.equal(report.diagnosticVersion, '2026-12-13_1.2.28');
+    assert.equal(report.diagnosticVersion, script.match(/^\/\/ @version\s+(\S+)/m)[1]);
     assert.equal(report.longTaskSupported, true);
     assert.equal(report.longTasks.length, 32);
     assert.equal(report.longTasks[0].startMs, 800);
@@ -688,7 +688,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
         put: async (...args) => saved.push(args),
     };
     const base = { deviceId, secret, page: 'https://news.ycombinator.com/item?private=gone#gone',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-13_1.2.28',
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: script.match(/^\/\/ @version\s+(\S+)/m)[1],
         document: 'should not be stored', screenshot: 'should not be stored' };
     const submit = data => handler.fetch(new Request('https://worker.example/api/success', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
@@ -705,7 +705,7 @@ test('success collector authenticates and stores only allowlisted metadata for o
     assert.equal(options.metadata.outcome, 'verified');
     const item = JSON.parse(serialized);
     assert.deepEqual(item.report, { outcome: 'verified', url: 'https://news.ycombinator.com/item',
-        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: '2026-12-13_1.2.28' });
+        publicThreadId: '50797973', relatedReportId: '20261117-ABCDE2345678', scriptVersion: script.match(/^\/\/ @version\s+(\S+)/m)[1] });
     assert.doesNotMatch(serialized, /private=|gone|should not be stored|abababab/);
     await submit({ ...base, page: 'https://example.org/item?id=123' });
     assert.equal(JSON.parse(saved[1][1]).report.publicThreadId, null);
@@ -813,7 +813,7 @@ test('full reports include imported inventory timestamp and default screenshot c
     assert.equal(report.userscriptInventory.status, 'imported-snapshot-not-live');
     assert.deepEqual(report.userscriptInventory.snapshot, snapshot);
     assert.equal(report.userscriptInventory.managerVersion, '5.5.1');
-    assert.equal(report.userscriptInventory.runningDiagnostic.version, '2026-12-13_1.2.28');
+    assert.equal(report.userscriptInventory.runningDiagnostic.version, script.match(/^\/\/ @version\s+(\S+)/m)[1]);
     assert.equal(report.screenshot.status, 'not-opted-in');
     assert.equal(renders, 0);
 });
