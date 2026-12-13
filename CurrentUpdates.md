@@ -1,3 +1,8 @@
+## 2026-12-13 — Urgent: remove OCR model from all-page script storage
+
+- [All in One 2026-12-13_1.0.45](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.12](src/ImageTextOCR.user.js): no longer store multi-megabyte OCR weights in Tampermonkey GM storage; use Tesseract's site-local IndexedDB cache. Automatically remove only the legacy model key. Other OCR functionality and settings are retained.
+- If Edge Dev cannot open pages before the script can run, disable the bundle, remove `tm-ocr-model-eng-best-int-1.0.0-gzip-v1` from that script's Storage tab (if present), update, re-enable, and reload. This is a targeted fix for a plausible startup regression, not yet a verified native Edge fix.
+
 ## Fix report controls after automatic desktop-page refit — 2026-12-13
 
 ## 2026-12-13 — Local image OCR fallback
