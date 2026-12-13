@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.42
+// @version      2026-12-13_1.0.43
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -30,6 +30,8 @@
 // @connect      storage.googleapis.com
 // @connect      substackcdn.com
 // @connect      substack-post-media.s3.amazonaws.com
+// @connect      pbs.twimg.com
+// @connect      cdn.jsdelivr.net
 // @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js
 // ==/UserScript==
 
@@ -43,7 +45,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.42","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.43","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -84,7 +86,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -970,7 +972,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1724,7 +1726,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3576,7 +3578,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.43"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4444,7 +4446,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.42"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.43"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7735,7 +7737,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.42"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.10","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.43"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8766,59 +8768,166 @@
     }
 
     // Only the explicitly requested OCR queue may call this function.
-    function requestImage(src) {
+    function requestBinary(src, maxBytes, responseType, kind) {
         const url = new URL(src, location.href);
-        if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Unsupported image URL');
+        if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Unsupported ' + kind + ' URL');
         return new Promise((resolve, reject) => {
             const request = GM_xmlhttpRequest({
-            method: 'GET', url: url.href, anonymous: true, responseType: 'blob', timeout: 20000,
-            onprogress: event => {
-                if (event.loaded > MAX_BYTES) { request.abort(); reject(new Error('Image too large')); }
-            },
-            onload: response => {
-                if (response.status < 200 || response.status >= 300 || !response.response
-                    || response.response.size > MAX_BYTES) reject(new Error('Image unavailable or too large'));
-                else resolve(response.response);
-            },
-            onerror: () => reject(new Error('Image download failed')),
-            ontimeout: () => reject(new Error('Image download timed out')),
-            onabort: () => reject(new Error('Image download cancelled'))
+                method: 'GET', url: url.href, anonymous: true, responseType, timeout: 30000,
+                onprogress: event => {
+                    if (event.loaded > maxBytes) { reject(new Error(kind + ' too large')); request.abort(); }
+                },
+                onload: response => {
+                    const bytes = response.response?.size ?? response.response?.byteLength;
+                    if (response.status < 200 || response.status >= 300 || !bytes || bytes > maxBytes)
+                        reject(new Error(kind + ' HTTP ' + response.status + ' or invalid size'));
+                    else resolve(response.response);
+                },
+                onerror: () => reject(new Error(kind + ' request failed (' + url.hostname + ')')),
+                ontimeout: () => reject(new Error(kind + ' request timed out')),
+                onabort: () => reject(new Error(kind + ' request cancelled'))
             });
         });
     }
 
-    async function pixels(image, src) {
-        try { return draw(image, image.naturalWidth, image.naturalHeight); }
-        catch (_) {
-            const blob = await requestImage(src);
-            let bitmap;
+    async function cachedImage(src) {
+        const url = new URL(src, location.href);
+        if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Unsupported image URL');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        try {
+            const response = await fetch(url.href, { mode: 'cors', credentials: 'omit', cache: 'force-cache', signal: controller.signal });
+            if (!response.ok) throw new Error('Image HTTP ' + response.status);
+            if (Number(response.headers.get('content-length')) > MAX_BYTES) throw new Error('Image too large');
+            if (!response.body) throw new Error('Image response body unavailable');
+            const reader = response.body.getReader();
+            const chunks = [];
+            let total = 0;
             try {
-                bitmap = await createImageBitmap(blob);
-                return draw(bitmap, bitmap.width, bitmap.height);
-            } finally { bitmap?.close(); }
-        }
+                while (true) {
+                    const {value, done} = await reader.read();
+                    if (done) break;
+                    total += value.byteLength;
+                    if (total > MAX_BYTES) throw new Error('Image too large');
+                    chunks.push(value);
+                }
+            } finally { await reader.cancel().catch(() => {}); }
+            return new Blob(chunks, {type: response.headers.get('content-type') || ''});
+        } finally { clearTimeout(timer); }
     }
 
-    function timeout(promise, ms) {
+    async function drawBlob(blob) {
+        const bitmap = await createImageBitmap(blob);
+        try { return draw(bitmap, bitmap.width, bitmap.height); }
+        finally { bitmap.close(); }
+    }
+
+    async function pixels(image, src, status = () => {}) {
+        try {
+            const result = draw(image, image.naturalWidth, image.naturalHeight);
+            status('image:existing');
+            return result;
+        } catch (_) { /* A cross-origin image may display but taint the canvas. */ }
+        status('image:browser-cache');
+        try { return await drawBlob(await cachedImage(src)); }
+        catch (_) { /* Browser CORS or cache miss: explicit privileged fallback. */ }
+        status('image:anonymous-request');
+        return drawBlob(await requestBinary(src, MAX_BYTES, 'blob', 'Image'));
+    }
+
+    function timeout(promise, ms, stage = 'OCR') {
         let timer;
         return Promise.race([promise, new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error('OCR timed out')), ms);
+            timer = setTimeout(() => reject(new Error(stage + ' timed out')), ms);
         })]).finally(() => clearTimeout(timer));
     }
-    async function getWorker() {
-        if (worker) return worker;
-        if (typeof Tesseract === 'undefined') throw new Error('OCR engine unavailable');
-        const init = Tesseract.createWorker('eng', 1, {
-            workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
-            langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'
-        });
+
+    // The pinned model is shared by all sites within this installed userscript.
+    // Tesseract 6.0.1 uses idb-keyval for its browser cache. Seed its isolated
+    // model key with our compressed bytes, retaining its normal 'eng' API.
+    const MODEL_PATH = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int';
+    const MODEL_KEY = 'tm-ocr-model-eng-best-int-1.0.0-gzip-v1';
+    const MODEL_LIMIT = 8 * 1024 * 1024;
+    function validModel(bytes) {
+        return bytes.length > 1024 && bytes.length <= MODEL_LIMIT && bytes[0] === 31 && bytes[1] === 139;
+    }
+    function encodeModel(bytes) {
+        let raw = '';
+        for (let i = 0; i < bytes.length; i += 16384)
+            raw += String.fromCharCode(...bytes.subarray(i, i + 16384));
+        return btoa(raw);
+    }
+    function decodeModel(value) {
+        if (typeof value !== 'string' || value.length > Math.ceil(MODEL_LIMIT / 3) * 4) return null;
         try {
-            worker = await timeout(init, 90000);
-            await timeout(worker.setParameters({ tessedit_pageseg_mode: '11' }), 10000);
+            const bytes = Uint8Array.from(atob(value), c => c.charCodeAt(0));
+            return validModel(bytes) ? bytes : null;
+        } catch (_) { return null; }
+    }
+    async function sharedModel(status) {
+        let bytes = null;
+        try { bytes = decodeModel(await GM_getValue(MODEL_KEY, '')); } catch (_) {}
+        if (bytes) { status('weights:shared-cache-hit'); return bytes; }
+        status('weights:download');
+        bytes = new Uint8Array(await requestBinary(MODEL_PATH + '/eng.traineddata.gz', MODEL_LIMIT, 'arraybuffer', 'OCR weights'));
+        if (!validModel(bytes)) throw new Error('Invalid OCR weights');
+        try { await GM_setValue(MODEL_KEY, encodeModel(bytes)); }
+        catch (_) { status('weights:storage-unavailable'); }
+        return bytes;
+    }
+    function seedLanguageCache(bytes) {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open('keyval-store');
+            request.onupgradeneeded = () => {
+                if (!request.result.objectStoreNames.contains('keyval')) request.result.createObjectStore('keyval');
+            };
+            request.onerror = () => reject(request.error || new Error('Language cache open failed'));
+            request.onblocked = () => reject(new Error('Language cache blocked'));
+            request.onsuccess = () => {
+                const db = request.result;
+                try {
+                    const tx = db.transaction('keyval', 'readwrite');
+                    tx.oncomplete = () => { db.close(); resolve(); };
+                    tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || new Error('Language cache write failed')); };
+                    tx.objectStore('keyval').put(bytes, MODEL_KEY + '/eng.traineddata');
+                } catch (error) { db.close(); reject(error); }
+            };
+        });
+    }
+    async function getWorker(status = () => {}) {
+        if (worker) { status('engine:reused'); return worker; }
+        if (typeof Tesseract === 'undefined') throw new Error('OCR engine unavailable');
+        let useShared = false;
+        try {
+            const bytes = await sharedModel(status);
+            await timeout(seedLanguageCache(bytes), 5000, 'OCR language cache');
+            useShared = true;
+        } catch (error) {
+            // Keep normal Tesseract caching available if GM storage, permissions
+            // or IndexedDB are unavailable. No privileged requests on page load.
+            status('weights:site-cache-fallback (' + (error?.message || String(error)) + ')');
+        }
+        status('engine:initializing' + (useShared ? ':shared-cache' : ':site-cache'));
+        let init;
+        let rejectWorker;
+        const failure = new Promise((_, reject) => { rejectWorker = reject; });
+        try {
+            init = Tesseract.createWorker('eng', 1, {
+                workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+                corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
+                langPath: MODEL_PATH,
+                ...(useShared ? { cachePath: MODEL_KEY, cacheMethod: 'readOnly' } : {}),
+                errorHandler: error => rejectWorker(new Error('OCR engine: ' + (error?.message || String(error))))
+            });
+            worker = await timeout(Promise.race([init, failure]), 90000, 'OCR engine initialization');
+            await timeout(Promise.race([worker.setParameters({ tessedit_pageseg_mode: '11' }), failure]), 10000, 'OCR engine configuration');
             return worker;
         } catch (error) {
-            init.then(value => value.terminate()).catch(() => {});
+            if (useShared && /traineddata|language|initializ|gzip|inflate/i.test(error?.message || '') && !/timed out/i.test(error?.message || '')) {
+                try { await GM_deleteValue(MODEL_KEY); } catch (_) {}
+            }
+            if (worker) release();
+            else init?.then(value => value.terminate()).catch(() => {});
             worker = null;
             throw error;
         }
@@ -8839,14 +8948,20 @@
         state.job = queue = queue.then(async () => {
             if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
             try {
-                const { canvas, width, height } = await pixels(state.image, src);
+                const status = value => {
+                    // Text/title survive the diagnostic HTML snapshot; no image bytes.
+                    if (state.button) state.button.title = 'OCR: ' + value;
+                };
+                const { canvas, width, height } = await pixels(state.image, src, status);
                 if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
-                const engine = await getWorker();
-                const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000);
+                const engine = await getWorker(status);
+                status('recognition');
+                const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000, 'OCR recognition');
+                status('complete');
                 if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };
             } catch (error) {
                 release();
-                if (sourceOf(state.image) === src) state.result = { error: 'OCR failed: ' + (error?.message || String(error)) };
+                if (sourceOf(state.image) === src) state.result = { error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
             }
             if (sourceOf(state.image) === src) render(state);
         }).catch(console.warn).finally(() => {
@@ -8912,7 +9027,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.42";
+        const installedVersion = "2026-12-13_1.0.43";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
