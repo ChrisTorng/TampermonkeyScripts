@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.18
+// @version      2026-12-13_1.0.19
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -34,7 +34,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.18","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.19","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -918,7 +918,7 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.18)';
+    all.title+=' (OCR 1.0.19)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -1018,15 +1018,35 @@
             if(!candidate(image)||watched.has(image))return;
             watched.add(image);observer.observe(image);
         };
-        // Initial enumeration is sliced. Mutations do not traverse arbitrary
-        // subtrees; capturing image load covers late and lazy-loaded images.
-        let cursor=0;
+        // Some sites insert an already-decoded image: no load event follows.
+        // Coalesce meaningful additions into a sliced live-image scan, rather
+        // than traversing every changed subtree inside the observer callback.
+        let cursor=0, discoveryTimer=null, dirty=false;
+        function scheduleDiscovery(){
+            if(discoveryTimer!==null){dirty=true;return;}
+            cursor=0;dirty=false;discoveryTimer=setTimeout(discover,160);
+        }
         function discover(){
             const images=document.images,end=Math.min(images.length,cursor+32);
             while(cursor<end){const image=images[cursor++];if(image)watch(image);}
-            if(cursor<images.length)setTimeout(discover,50);
+            if(cursor<images.length){discoveryTimer=setTimeout(discover,50);return;}
+            discoveryTimer=null;
+            if(dirty)scheduleDiscovery();
         }
         discover();
+        if(typeof MutationObserver==='function'){
+            const ignored='[data-tm-image-ocr],#tm-shared-floating-menu,#tm-webdiag-host,mjx-container';
+            new MutationObserver(records=>{
+                for(const record of records.slice(0,32)){
+                    if(record.target?.closest?.(ignored))continue;
+                    for(let i=0;i<Math.min(record.addedNodes.length,8);i++){
+                        const node=record.addedNodes[i];
+                        if(node.nodeType===1&&!node.matches?.(ignored)){scheduleDiscovery();return;}
+                    }
+                }
+                if(records.length>32)scheduleDiscovery();
+            }).observe(document.body,{childList:true,subtree:true});
+        }
         document.addEventListener('load',event=>{
             const image=event.target;
             if(image?.tagName!=='IMG'||!candidate(image))return;
