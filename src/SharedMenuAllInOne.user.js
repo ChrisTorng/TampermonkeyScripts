@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.44
+// @version      2026-12-13_1.0.45
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -45,7 +45,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.44","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.45","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -86,7 +86,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -972,7 +972,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1726,7 +1726,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3578,7 +3578,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.44"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.45"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4446,7 +4446,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.44"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.45"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7737,7 +7737,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.11","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.44"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.12","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.45"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8584,7 +8584,7 @@
         'div['+own+'="controls"]{display:flex!important;justify-content:flex-end!important;align-items:center!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:0!important;padding:0!important;clear:both!important;}',
         'button['+own+'="button"]{appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
         '['+own+'][hidden]{display:none!important;}',
-        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
+        'div['+own+'="panel"]{display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
         'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
@@ -8625,7 +8625,43 @@
     function anchor(image){
         let node=image.closest('picture')||image;
         node=node.closest('a')||node;
-        return node.closest('figure,p')||node;
+        node=node.closest('figure,p')||node;
+        // Escape bounded media containers without altering the original crop.
+        // Inspect only at control insertion, never during scrolling.
+        let target=node;
+        for(let parent=node.parentElement;parent&&parent!==document.body&&parent!==document.documentElement;parent=parent.parentElement){
+            const css=getComputedStyle(parent);
+            if(!/^(hidden|clip|auto|scroll)$/.test(css.overflowY))continue;
+            const specifiedHeight=parent.computedStyleMap?.().get('height')?.toString();
+            const fixedClip=/^(hidden|clip)$/.test(css.overflowY)&&specifiedHeight&&specifiedHeight!=='auto';
+            if(css.maxHeight!=='none'||parent.scrollHeight>parent.clientHeight+1||fixedClip)target=parent;
+        }
+        return target;
+    }
+    function insertControls(state, controls){
+        const target=anchor(state.image);
+        state.anchor=target;
+        const peers=[...states.values()].filter(other=>other!==state&&other.anchor===target&&other.controls?.isConnected);
+        // Preserve image order when several controls share a gallery.
+        const following=peers.filter(other=>state.image.compareDocumentPosition(other.image)&Node.DOCUMENT_POSITION_FOLLOWING)
+            .sort((a,b)=>a.image.compareDocumentPosition(b.image)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
+        if(following)following.controls.before(controls);
+        else{
+            let last=target;
+            while(last.nextElementSibling?.hasAttribute(own)&&
+                  /^(controls|panel)$/.test(last.nextElementSibling.getAttribute(own)))last=last.nextElementSibling;
+            last.after(controls);
+        }
+        if(target.contains(state.image)){
+            const images=Array.from(target.querySelectorAll('img')).filter(candidate);
+            if(images.length>1){
+                const label=document.createElement('span');
+                label.setAttribute('translate','no');
+                label.textContent=(images.indexOf(state.image)+1)+'/'+images.length;
+                label.style.cssText='font:12px system-ui;opacity:.65;margin-right:4px;';
+                controls.prepend(label);
+            }
+        }
     }
     function captionSuggestsText(image) {
         const caption=image.closest('figure')?.querySelector('figcaption')?.textContent||'';
@@ -8669,7 +8705,7 @@
             const controls=document.createElement('div');controls.setAttribute(own,'controls');
             const button=makeButton('譯','Recognize image text',()=>void toggle(state));
             button.setAttribute(own,'button');controls.append(button);
-            anchor(image).after(controls);state.controls=controls;state.button=button;
+            insertControls(state,controls);state.controls=controls;state.button=button;
         }
         if(allOpen&&!state.handled){
             // Full-page mode includes heuristic negatives: a heuristic may
@@ -9102,7 +9138,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.44";
+        const installedVersion = "2026-12-13_1.0.45";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
