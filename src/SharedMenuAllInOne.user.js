@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.41
+// @version      2026-12-13_1.0.42
 // @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js
 // @updateURL    https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js
 // @match        *://*/*
+// @exclude      *://challenges.cloudflare.com/*
+// @exclude      *://*.challenges.cloudflare.com/*
 // @run-at       document-start
 // @sandbox      raw
 // @grant        GM_info
@@ -41,11 +43,12 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.41","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.42","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
     'use strict';
+    function runBundle() {
     // Runtime dispatch preserves the exact original userscript scope.
     function matchesPattern(pattern, url) {
         const parts = pattern.split('*');
@@ -81,7 +84,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -967,7 +970,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1721,7 +1724,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3573,7 +3576,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.41"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.42"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4441,7 +4444,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.41"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.42"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7732,7 +7735,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.41"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.9","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.42"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8909,7 +8912,7 @@
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.41";
+        const installedVersion = "2026-12-13_1.0.42";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
@@ -8998,4 +9001,44 @@
         } catch (_) { /* A failed check must not affect the article. */ }
     }
 
+    }
+    (function startWhenSafe(runBundle) {
+    const host = location.hostname.toLowerCase();
+    if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com')) return;
+
+    function challengeTitle() {
+        return /^(?:just a moment|請稍候|請稍等|请稍候|请稍等)[.。…\s]*$/i.test(document.title.trim());
+    }
+    function fullPageChallenge() {
+        // A normal site may embed Turnstile; a widget alone is not a full-page challenge.
+        return (document.querySelector('.main-wrapper .main-content') &&
+            document.querySelector('.footer .ray-id')) ||
+            (challengeTitle() && document.querySelector(
+                'script[src*="/cdn-cgi/challenge-platform/"], #challenge-form, #challenge-running, #challenge-stage, .ray-id'));
+    }
+    let observer;
+    let finished = false;
+    function finish() {
+        if (finished) return;
+        finished = true;
+        observer?.disconnect();
+        document.removeEventListener('DOMContentLoaded', finish);
+        if (!fullPageChallenge()) runBundle();
+    }
+    function check() {
+        if (fullPageChallenge()) {
+            finish();
+        } else if (document.readyState !== 'loading' ||
+            (document.title.trim() && !challengeTitle())) {
+            finish();
+        }
+    }
+    // Usually the title is already available. Otherwise wait only for enough
+    // markup to classify the page, not for images or other external assets.
+    check();
+    if (finished) return;
+    document.addEventListener('DOMContentLoaded', finish, { once: true });
+    observer = new MutationObserver(check);
+    observer.observe(document, { childList: true, subtree: true, characterData: true });
+})(runBundle);
 })();
