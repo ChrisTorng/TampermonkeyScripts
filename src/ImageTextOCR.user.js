@@ -50,7 +50,6 @@
                 && GM_listValues().includes(key)) GM_deleteValue(key);
         } catch (_) { /* Storage cleanup must not prevent page initialization. */ }
     }
-    if (window.top === window.self) removeLegacyModel();
 
     const MAX_EDGE = 3200;
     const MAX_PIXELS = 8000000;
@@ -221,6 +220,7 @@
         return;
     }
     if (window.top !== window.self || document.contentType !== 'text/html') return;
+    removeLegacyModel();
     // The bundle starts early; OCR UI waits for the body. The standalone and
     // bundled entry points share a DOM guard to prevent double initialization.
     function init() {
