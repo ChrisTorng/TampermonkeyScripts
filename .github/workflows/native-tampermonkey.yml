@@ -53,7 +53,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
       - name: Run real Tampermonkey in a disposable profile
-        run: xvfb-run -a python scripts/test-native-tampermonkey.py "$RUNNER_TEMP/candidate.user.js" --output native-tm-result.json
+        run: xvfb-run -a python scripts/test-native-tampermonkey.py "$RUNNER_TEMP/candidate.user.js" --expect-tm 5.5.1 --output native-tm-result.json
       - name: Summarize results
         if: always()
         run: |
@@ -70,5 +70,70 @@ jobs:
         if: always()
         with:
           name: native-tm-${{ strategy.job-index }}
+          path: native-tm-result.json
+          if-no-files-found: warn
+
+  edge-dev:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 'Edge Dev 53 control'
+            ref: 'a981c997e75c5c6f8bc4434317bbf37b32bb5b87'
+            path: 'diagnostics/E-library-only.user.js'
+          - name: 'Edge Dev 55 suspect'
+            ref: 'c985f1f70c17fc48b5a156ee217d4c42023b5c22'
+            path: 'src/SharedMenuAllInOne.user.js'
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install actual Microsoft Edge Dev
+        shell: pwsh
+        run: |
+          python -m pip install playwright
+          python -m playwright install msedge-dev
+          $paths = @("${env:ProgramFiles(x86)}\Microsoft\Edge Dev\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge Dev\Application\msedge.exe", "$env:LOCALAPPDATA\Microsoft\Edge Dev\Application\msedge.exe")
+          $edge = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$edge) { throw 'Edge Dev executable missing' }
+          $version = (Get-Item $edge).VersionInfo.ProductVersion
+          "EDGE_EXE=$edge" >> $env:GITHUB_ENV
+          "EDGE_VERSION=$version" >> $env:GITHUB_ENV
+          Write-Host "Microsoft Edge Dev $version"
+      - name: Install official Edge Add-ons Tampermonkey through supported policy
+        shell: pwsh
+        run: |
+          # This runner is disposable. Never apply these policies to the user's PC.
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name '1' -PropertyType String -Value 'iikmkjmpaadaobahmlepeloendndfphd' -Force | Out-Null
+      - name: Prepare immutable candidate
+        shell: bash
+        env:
+          REF: ${{ matrix.ref }}
+          SCRIPT_PATH: ${{ matrix.path }}
+        run: |
+          if ! git cat-file -e "$REF^{commit}"; then git fetch origin "$REF"; fi
+          git show "$REF:$SCRIPT_PATH" > candidate.user.js
+          python -m py_compile scripts/test-native-tampermonkey.py
+      - name: Reproduce with Edge Dev and other active userscripts
+        shell: pwsh
+        run: |
+          python scripts/test-native-tampermonkey.py candidate.user.js --browser "$env:EDGE_EXE" --browser-version "$env:EDGE_VERSION" --edge-policy --expect-tm 5.5.1 --companion src/FullscreenGameView.user.js --companion src/WebDiagnostics.user.js --companion src/HackerNewsComments.user.js --companion src/RedirectUrls.user.js --companion src/Medium.user.js --companion src/GoogleTranslate.user.js --output native-tm-result.json
+      - name: Remove disposable runner extension policy
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist' -Name '1' -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-dev-tm-${{ strategy.job-index }}
           path: native-tm-result.json
           if-no-files-found: warn
