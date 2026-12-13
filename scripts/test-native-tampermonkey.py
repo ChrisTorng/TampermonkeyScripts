@@ -310,7 +310,7 @@ async def run(args, directory, source, expected, server, companions):
             launch_args += ["--disable-extensions-except="+str(extension),"--load-extension="+str(extension)]
         context=await playwright.chromium.launch_persistent_context(
             str(directory/"profile"),executable_path=executable,headless=False,args=launch_args,
-            ignore_default_args=["--disable-extensions"] if args.edge_policy else None)
+            ignore_default_args=["--disable-extensions","--disable-background-networking","--disable-component-update"] if args.edge_policy else None)
         try:
             if args.edge_policy:
                 # Opening the extension UI also wakes a dormant MV3 service worker.
@@ -318,7 +318,7 @@ async def run(args, directory, source, expected, server, companions):
                 try: await page.goto("edge://extensions/",wait_until="domcontentloaded",timeout=15000)
                 except Exception: pass
             worker=None
-            deadline=time.monotonic()+90
+            deadline=time.monotonic()+(150 if args.edge_policy else 40)
             while time.monotonic()<deadline and worker is None:
                 for w in context.service_workers:
                     if not w.url.startswith("chrome-extension://"): continue
@@ -327,8 +327,37 @@ async def run(args, directory, source, expected, server, companions):
                         if "tampermonkey" in name.lower():
                             worker=w;break
                     except Exception: pass
-                if worker is None: await asyncio.sleep(.5)
-            if worker is None: raise RuntimeError("Tampermonkey extension did not start")
+                if worker is None:
+                    # A policy-installed MV3 extension may already be on disk
+                    # while its service worker is dormant. Open its own UI.
+                    if args.edge_policy and not getattr(args,"woke_extension",False):
+                        installed=directory/"profile"/"Default"/"Extensions"/"iikmkjmpaadaobahmlepeloendndfphd"
+                        if installed.exists() and any(installed.iterdir()):
+                            args.woke_extension=True
+                            try:
+                                ui=await context.new_page()
+                                await ui.goto("chrome-extension://iikmkjmpaadaobahmlepeloendndfphd/options.html",wait_until="domcontentloaded",timeout=8000)
+                            except Exception: pass
+                    await asyncio.sleep(.5)
+            if worker is None:
+                if args.edge_policy:
+                    for url in ("edge://policy/","edge://extensions/"):
+                        try:
+                            diagnostic=await context.new_page()
+                            await diagnostic.goto(url,wait_until="domcontentloaded",timeout=8000)
+                            await asyncio.sleep(1)
+                            details=await diagnostic.evaluate("""() => {
+                                const lines=[];
+                                function visit(root){for(const e of root.querySelectorAll('*')){
+                                    if(e.shadowRoot)visit(e.shadowRoot);
+                                    if(e.children.length===0&&e.innerText)lines.push(e.innerText.trim());
+                                }}
+                                visit(document);return lines.filter(Boolean).join(' | ').slice(0,10000);
+                            }""")
+                            print(url,details,flush=True)
+                            await diagnostic.close()
+                        except Exception as e: print("Policy diagnostics:",str(e)[:300],flush=True)
+                raise RuntimeError("Tampermonkey extension did not start")
             extension_id=urllib.parse.urlsplit(worker.url).hostname
             runtime=await bounded(worker.evaluate("() => ({name: chrome.runtime.getManifest().name.replace(/__MSG_(.+?)__/g, (_, key) => chrome.i18n.getMessage(key)), version: chrome.runtime.getManifest().version})"),8)
             print("Running extension:",extension_id,runtime,flush=True)
