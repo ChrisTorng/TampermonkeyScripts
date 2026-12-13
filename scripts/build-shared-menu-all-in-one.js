@@ -44,6 +44,8 @@ function header(version) {
         '// @downloadURL  ' + raw + 'SharedMenuAllInOne.user.js',
         '// @updateURL    ' + raw + 'SharedMenuAllInOne.meta.js',
         '// @match        *://*/*',
+        '// @exclude      *://challenges.cloudflare.com/*',
+        '// @exclude      *://*.challenges.cloudflare.com/*',
         '// @run-at       document-start',
         '// @sandbox      raw',
         '// @grant        GM_info',
@@ -71,7 +73,48 @@ function header(version) {
 }
 
 function renderMeta(version) {
-    return header(version).replace(/^\/\/ @(?:match|run-at|sandbox|grant|connect|require)\s+[^\n]*\n/gm, '');
+    return header(version).replace(/^\/\/ @(?:match|exclude|run-at|sandbox|grant|connect|require)\s+[^\n]*\n/gm, '');
+}
+
+// Leave browser security checks entirely to the site and the browser.
+function startWhenSafe(runBundle) {
+    const host = location.hostname.toLowerCase();
+    if (host === 'challenges.cloudflare.com' || host.endsWith('.challenges.cloudflare.com')) return;
+
+    function challengeTitle() {
+        return /^(?:just a moment|請稍候|請稍等|请稍候|请稍等)[.。…\s]*$/i.test(document.title.trim());
+    }
+    function fullPageChallenge() {
+        // A normal site may embed Turnstile; a widget alone is not a full-page challenge.
+        return (document.querySelector('.main-wrapper .main-content') &&
+            document.querySelector('.footer .ray-id')) ||
+            (challengeTitle() && document.querySelector(
+                'script[src*="/cdn-cgi/challenge-platform/"], #challenge-form, #challenge-running, #challenge-stage, .ray-id'));
+    }
+    let observer;
+    let finished = false;
+    function finish() {
+        if (finished) return;
+        finished = true;
+        observer?.disconnect();
+        document.removeEventListener('DOMContentLoaded', finish);
+        if (!fullPageChallenge()) runBundle();
+    }
+    function check() {
+        if (fullPageChallenge()) {
+            finish();
+        } else if (document.readyState !== 'loading' ||
+            (document.title.trim() && !challengeTitle())) {
+            finish();
+        }
+    }
+    // Usually the title is already available. Otherwise wait only for enough
+    // markup to classify the page, not for images or other external assets.
+    check();
+    if (finished) return;
+    document.addEventListener('DOMContentLoaded', finish, { once: true });
+    observer = new MutationObserver(check);
+    observer.observe(document, { childList: true, subtree: true, characterData: true });
 }
 
 function renderBundle(version, files, updateRuntime) {
@@ -81,6 +124,7 @@ function renderBundle(version, files, updateRuntime) {
         '',
         '(function () {',
         "    'use strict';",
+        '    function runBundle() {',
         '    // Runtime dispatch preserves the exact original userscript scope.',
         '    function matchesPattern(pattern, url) {',
         "        const parts = pattern.split('*');",
@@ -125,7 +169,7 @@ function renderBundle(version, files, updateRuntime) {
         .replaceAll('__ALL_IN_ONE_VERSION__', JSON.stringify(version))
         .replaceAll('__ALL_IN_ONE_INSTALL_URL__', JSON.stringify(raw + 'SharedMenuAllInOne.user.js'))
         .replaceAll('__ALL_IN_ONE_META_URL__', JSON.stringify(raw + 'SharedMenuAllInOne.meta.js')));
-    out.push('})();', '');
+    out.push('    }', '    (' + startWhenSafe.toString() + ')(runBundle);', '})();', '');
     return out.join('\n');
 }
 
@@ -168,4 +212,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { metadata, renderBundle, renderMeta, bumpedVersion, names };
+module.exports = { metadata, renderBundle, renderMeta, bumpedVersion, names, startWhenSafe };
