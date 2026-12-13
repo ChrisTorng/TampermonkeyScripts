@@ -1,7 +1,7 @@
 'use strict';
 
-// The six standalone files remain canonical; generate one installable bundle.
-// The pinned OCR library is the only external @require; workers are lazy.
+// Generate one bundle from five canonical sources. Keep OCR independent so its
+// observers, pixel classification and external library cannot block ordinary pages.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -13,8 +13,7 @@ const names = [
     'InternetArchive',
     'ForceMobileView',
     'ForceDarkMode',
-    'TranslatePreformattedText',
-    'ImageTextOCR'
+    'TranslatePreformattedText'
 ];
 const bundlePath = path.join(root, 'src', 'SharedMenuAllInOne.user.js');
 const metaPath = path.join(root, 'src', 'SharedMenuAllInOne.meta.js');
@@ -38,7 +37,7 @@ function header(version) {
         '// @name         Shared Floating Menu — All in One',
         '// @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one',
         '// @version      ' + version,
-        '// @description  Bundle six shared floating-menu scripts in one install, with immediate main-version notices.',
+        '// @description  Bundle five shared floating-menu scripts in one install, with immediate main-version notices; OCR is independent.',
         '// @author       ChrisTorng',
         '// @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/',
         '// @downloadURL  ' + raw + 'SharedMenuAllInOne.user.js',
@@ -62,13 +61,6 @@ function header(version) {
         '// @grant        window.focus',
         '// @grant        GM_xmlhttpRequest',
         '// @connect      raw.githubusercontent.com',
-        '// @connect      self',
-        '// @connect      storage.googleapis.com',
-        '// @connect      substackcdn.com',
-        '// @connect      substack-post-media.s3.amazonaws.com',
-        '// @connect      pbs.twimg.com',
-        '// @connect      cdn.jsdelivr.net',
-        '// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js',
         '// ==/UserScript==',
         ''
     ].join('\n');
@@ -167,6 +159,8 @@ function renderBundle(version, files, updateRuntime) {
         out.push('    }');
         out.push('    // END BUNDLED ' + name);
     }
+    // Remove the obsolete OCR model only at the first load of this bundle version.
+    out.push('    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== ' + JSON.stringify(version) + ' && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}');
     out.push(updateRuntime
         .replaceAll('__ALL_IN_ONE_VERSION__', JSON.stringify(version))
         .replaceAll('__ALL_IN_ONE_INSTALL_URL__', JSON.stringify(raw + 'SharedMenuAllInOne.user.js'))
