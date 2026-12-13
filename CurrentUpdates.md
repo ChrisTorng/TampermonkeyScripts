@@ -1,3 +1,8 @@
+## 2026-12-13 — Strict opt-in image OCR (test 1.0.51)
+
+- [All in One 2026-12-13_1.0.51](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.14](src/ImageTextOCR.user.js): Edge Dev still saturates CPU with 1.0.50, whereas 1.0.49 works. Remove OCR's passive image scans, MutationObserver, IntersectionObserver, automatic pixel classification and startup scan timers entirely. Register menu actions only; **選圖** reveals per-image buttons, **圖譯** recognizes all eligible images. Explicit scanning is batched (6 images per task). Late image load handling is installed only after activation and gated to the active session.
+- Keep the existing Tesseract @require for this controlled test. If CPU still saturates before any OCR action, the remaining startup dependency/registration paths must be isolated. Main stays on the verified OCR-free 1.0.49 until device verification. Web Diagnostics 1.2.31 is unchanged.
+
 ## 2026-12-13 — Reintegrate image OCR with bounded background work (test)
 
 - [All in One 2026-12-13_1.0.50](src/SharedMenuAllInOne.user.js) restores [Image Text OCR 2026-12-13_1.0.13](src/ImageTextOCR.user.js). Start after DOM ready, dispatch OCR only in top-level pages, coalesce mutation bursts, discover 32 images per task, prepare 6 per task, screen at most 24 images per document (one per 80 ms; 480-pixel maximum edge), and limit passive reinsertion. Unclassified images remain manually translatable.
