@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.56
+// @version      2026-12-13_1.0.58
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -45,7 +45,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.56","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.58","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -53,7 +53,7 @@
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-13_1.0.56";
+        const id = "tm-shared-menu-build-" + "2026-12-13_1.0.58";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -94,7 +94,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.56"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.58"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -980,7 +980,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.56"});
+})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.58"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1734,7 +1734,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.56"});
+})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.58"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3586,7 +3586,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.56"});
+})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.58"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4454,7 +4454,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.56"});
+})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.58"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7745,7 +7745,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.16","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.56"});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.19","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.58"});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -8600,6 +8600,9 @@
     let allOpen=false, selectionOpen=false, activated=false;
     let scanTimer=null, scanGeneration=0;
     const SCAN_BATCH=6;
+    const passiveQueue=new Set(), watched=new WeakSet();
+    let passiveTimer=null, passiveCount=0;
+    const PASSIVE_LIMIT=24;
     const style=document.createElement('style');
     style.id='tm-image-ocr-style';
     style.textContent = [
@@ -8626,11 +8629,11 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.16)';
+    all.title+=' (OCR 1.0.19)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
-    // Startup: register two ordinary menu actions only. No DOM/image discovery,
-    // observers, canvas readback, OCR-specific timers, or recognition workers.
+    // The normal image buttons return automatically. Passive discovery is
+    // bounded, uses only existing readable pixels, and never starts OCR.
     registerFloatingButton('image-ocr',all,true);
     registerFloatingButton('image-ocr-select',select,true);
     function refreshMenu(){
@@ -8656,7 +8659,7 @@
         node=node.closest('a')||node;
         return node.closest('figure,p')||node;
     }
-    function prepare(image){
+    function prepare(image, passive=false){
         if(!eligible(image))return;
         const state=stateFor(image);
         if(!state.controls?.isConnected){
@@ -8665,14 +8668,102 @@
             button.setAttribute(own,'button');controls.append(button);
             anchor(image).after(controls);state.controls=controls;state.button=button;
         }
+        if(passive&&!allOpen&&!selectionOpen&&!state.open&&!state.result&&state.screened===null){
+            state.screened=screenPhoto(image);
+        }
         if(allOpen&&!state.handled){
             state.handled=true;
             void setOpen(state,true,true);
         }else if(selectionOpen&&!state.open){
             state.controls.hidden=false;
         }else if(!state.result&&!state.open){
-            state.controls.hidden=false;
+            state.controls.hidden=state.screened===true;
         }
+    }
+    function screenPhoto(image){
+        // Unknown (cross-origin, too many images, or failed readback) must
+        // stay manually translatable. Never fetch an image on passive visits.
+        if(passiveCount>=PASSIVE_LIMIT)return false;
+        const caption=image.closest('figure')?.querySelector('figcaption')?.textContent||'';
+        if(/\b(slide|screenshot|diagram|table|document|transcript|presentation)\b|投影片|螢幕截圖|表格/i.test(caption))return false;
+        try{
+            const src=new URL(sourceOf(image),location.href);
+            if(/^https?:$/.test(src.protocol)&&src.origin!==location.origin&&!image.crossOrigin)return false;
+            passiveCount++;
+            const scale=Math.min(1,480/Math.max(image.naturalWidth,image.naturalHeight));
+            const canvas=document.createElement('canvas');
+            canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+            canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.drawImage(image,0,0,canvas.width,canvas.height);
+            return photoLike(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+        }catch(_){return false;}
+    }
+    function queuePassive(image){
+        if(!candidate(image)||!image.complete)return;
+        const state=states.get(image);
+        if(state?.controls?.isConnected&&state.src===sourceOf(image))return;
+        passiveQueue.add(image);
+        if(passiveTimer===null)passiveTimer=setTimeout(drainPassive,80);
+    }
+    function drainPassive(){
+        passiveTimer=null;
+        const image=passiveQueue.values().next().value;
+        if(image){
+            passiveQueue.delete(image);
+            if(image.isConnected&&eligible(image))prepare(image,true);
+        }
+        if(passiveQueue.size)passiveTimer=setTimeout(drainPassive,80);
+    }
+    function startPassive(){
+        if(typeof IntersectionObserver!=='function')return;
+        const observer=new IntersectionObserver(entries=>{
+            for(const entry of entries){
+                if(!entry.isIntersecting||!entry.target.complete)continue;
+                observer.unobserve(entry.target);
+                queuePassive(entry.target);
+            }
+        },{rootMargin:'200px'});
+        const watch=image=>{
+            if(!candidate(image)||watched.has(image))return;
+            watched.add(image);observer.observe(image);
+        };
+        // Some sites insert an already-decoded image: no load event follows.
+        // Coalesce meaningful additions into a sliced live-image scan, rather
+        // than traversing every changed subtree inside the observer callback.
+        let cursor=0, discoveryTimer=null, dirty=false;
+        function scheduleDiscovery(){
+            if(discoveryTimer!==null){dirty=true;return;}
+            cursor=0;dirty=false;discoveryTimer=setTimeout(discover,160);
+        }
+        function discover(){
+            const images=document.images,end=Math.min(images.length,cursor+32);
+            while(cursor<end){const image=images[cursor++];if(image)watch(image);}
+            if(cursor<images.length){discoveryTimer=setTimeout(discover,50);return;}
+            discoveryTimer=null;
+            if(dirty)scheduleDiscovery();
+        }
+        discover();
+        if(typeof MutationObserver==='function'){
+            const ignored='[data-tm-image-ocr],#tm-shared-floating-menu,#tm-webdiag-host,mjx-container';
+            new MutationObserver(records=>{
+                for(const record of records.slice(0,32)){
+                    if(record.target?.closest?.(ignored))continue;
+                    for(let i=0;i<Math.min(record.addedNodes.length,8);i++){
+                        const node=record.addedNodes[i];
+                        if(node.nodeType===1&&!node.matches?.(ignored)){scheduleDiscovery();return;}
+                    }
+                }
+                if(records.length>32)scheduleDiscovery();
+            }).observe(document.body,{childList:true,subtree:true});
+        }
+        document.addEventListener('load',event=>{
+            const image=event.target;
+            if(image?.tagName!=='IMG'||!candidate(image))return;
+            if(watched.has(image))observer.unobserve(image);
+            watched.delete(image);watch(image);
+        },true);
     }
     function activate(){
         if(activated)return;
@@ -8783,6 +8874,68 @@
         panel.append(row, message);
     }
 
+    // Strict site CSP can block a blob worker's remote importScripts. Use an
+    // explicit, separate OCR page on our own origin, without changing the
+    // site's policy, uploading the image, or storing it in GM storage.
+    function isolatedOcr(state){
+        const src=state.src;
+        const nonce=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(18)),b=>b.toString(16).padStart(2,'0')).join('');
+        const address=new URL('https://christorng.idv.tw/TampermonkeyScripts/ImageOCR.html');
+        address.hash=new URLSearchParams({id:nonce,origin:location.origin}).toString();
+        let popup=null, timer=null, finished=false, ready=false, imageBlob=null, sent=false, width=0;
+        const status=value=>{if(state.button)state.button.title='OCR: '+value;};
+        function finish(error,data){
+            if(finished)return;
+            finished=true;clearTimeout(timer);window.removeEventListener('message',receive);
+            state.busy=false;label(state,'譯');
+            if(!state.image.isConnected||sourceOf(state.image)!==src||!state.open)return;
+            state.result=error?{error:'OCR failed: '+error,engineError:true}
+                :hasRecognizedText(data)?{columns:readingColumns(data,width)}:{noText:true,columns:[]};
+            state.panel?.remove();state.panel=null;render(state);
+        }
+        function send(){
+            if(finished||sent||!ready||!imageBlob||!popup)return;
+            sent=true;status('isolated:recognition');
+            popup.postMessage({type:'tm-ocr-image-v1',id:nonce,image:imageBlob},address.origin);
+            imageBlob=null;
+        }
+        function receive(event){
+            if(event.origin!==address.origin||event.source!==popup||event.data?.id!==nonce)return;
+            if(event.data.type==='tm-ocr-ready-v1'){ready=true;send();}
+            else if(event.data.type==='tm-ocr-result-v1'&&sent){
+                const data=event.data;
+                if(data.error)finish(String(data.error).slice(0,500));
+                else if(typeof data.text==='string'&&data.text.length<=200000)
+                    finish(null,{text:data.text,confidence:Number(data.confidence)});
+                else finish('Invalid isolated OCR result');
+            }
+        }
+        window.addEventListener('message',receive);
+        try{popup=window.open(address.href,'_blank');}catch(error){finish(error?.message||String(error));return;}
+        if(!popup){finish('Popup blocked; allow the OCR helper page');return;}
+        state.busy=true;label(state,'…');status('isolated:preparing');
+        timer=setTimeout(()=>finish('Isolated OCR timed out or the browser disconnected the tabs'),220000);
+        void pixels(state.image,src,status).then(({canvas,width:w})=>{
+            width=w;
+            canvas.toBlob(blob=>{
+                if(finished)return;
+                if(!blob||blob.size>MAX_BYTES){finish('Image unavailable or too large');return;}
+                imageBlob=blob;send();
+            },'image/png');
+        }).catch(error=>finish(error?.message||String(error)));
+    }
+    function isolatedAction(state,panel){
+        const button=document.createElement('button');
+        button.type='button';button.textContent='另開本機辨識';
+        button.title='Run OCR in a separate page; image stays in the browser';
+        button.style.cssText='display:block;margin-top:6px;padding:5px 9px;cursor:pointer;';
+        button.addEventListener('click',event=>{
+            event.preventDefault();event.stopPropagation();
+            if(!state.busy&&state.open)isolatedOcr(state);
+        });
+        panel.append(button);
+    }
+
     function render(state){
         if(!state.image.isConnected||!state.result||!state.controls?.isConnected)return;
         if(state.result.noText&&state.automatic){state.controls.hidden=true;state.panel?.remove();state.panel=null;return;}
@@ -8793,6 +8946,7 @@
             if(error) {
                 panel.textContent=error;
                 if(state.result.imageError) localImageActions(state, panel);
+                if(state.result.engineError) isolatedAction(state,panel);
             }
             else if(state.result.noText)panel.textContent='No readable English text found.';
             else {
@@ -8967,7 +9121,7 @@
                 if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };
             } catch (error) {
                 release();
-                if (sourceOf(state.image) === src) state.result = { imageError, error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
+                if (sourceOf(state.image) === src) state.result = { imageError, engineError: !imageError, error: 'OCR failed [' + (state.button?.title || 'OCR') + ']: ' + (error?.message || String(error)) };
             }
             if (sourceOf(state.image) === src) render(state);
         }).catch(console.warn).finally(() => {
@@ -9022,12 +9176,14 @@
         if(selectionOpen)scanOnRequest();
         else if(!allOpen){
             stopScan();
-            for(const state of states.values())if(!state.open&&state.controls)state.controls.hidden=true;
+            for(const state of states.values())if(!state.open&&state.controls)state.controls.hidden=state.screened===true;
         }
         refreshMenu();
     }
 
     refreshMenu();
+    activate();
+    startPassive();
     }
     // Wait until the parser has finished before adding OCR controls.
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
@@ -9037,11 +9193,11 @@
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.56" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.58" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.56";
+        const installedVersion = "2026-12-13_1.0.58";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

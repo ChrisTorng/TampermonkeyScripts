@@ -1,3 +1,8 @@
+## 2026-12-13 — Automatic image controls and restricted-site OCR recovery
+
+- [All in One 2026-12-13_1.0.58](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.19](src/ImageTextOCR.user.js): restore automatic individual controls, including already-decoded late insertions, with viewport-based local-only screening (24 images per document). Keep the GM model cache removed. When a worker fails, **另開本機辨識** opens a separate [OCR helper](ImageOCR.html), transfers the selected image through a one-use browser message, and returns recognized text. No image upload or permanent storage.
+- Reload [Nitter](https://nitter.tiekoetter.is/echinaceous/status/2130878499208724658). The reported 1.0.44 worker import error is distinct from the resolved CPU hang. The helper respects the original site's CSP; actual deployment and browser communication require verification.
+
 ## 2026-12-13 — Restore pinned OCR dependency after duplicate-script diagnosis
 
 - [All in One 2026-12-13_1.0.56](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-13_1.0.16](src/ImageTextOCR.user.js): restore the pinned Tesseract @require rather than a page script tag that may be blocked by CSP. Image discovery and the recognition worker remain strictly opt-in. The user's 1.0.52 and 1.0.55 both recovered after removing standalone Translate Preformatted Text. Disable all six standalone bundle components.

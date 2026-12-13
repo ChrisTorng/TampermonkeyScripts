@@ -11,6 +11,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'IframeViewer.html'
+      - 'ImageOCR.html'
       - 'scripts/generate-index.js'
       - 'package*.json'
 permissions:
@@ -37,10 +38,11 @@ jobs:
       - name: Stage public browser assets and fixtures
         run: |
           mkdir -p dist
-          cp index.html TestCases.html CurrentUpdates.html IframeViewer.html dist/
+          cp index.html TestCases.html CurrentUpdates.html IframeViewer.html ImageOCR.html dist/
           cp -r src tests dist/
           touch dist/.nojekyll
           test -f dist/tests/ControlButtons/index.html
+          test -f dist/ImageOCR.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

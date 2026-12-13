@@ -6,6 +6,7 @@ on:
       - 'src/ImageTextOCR.user.js'
       - 'src/SharedMenuAllInOne.user.js'
       - 'scripts/test-native-ocr.py'
+      - 'ImageOCR.html'
       - '.github/workflows/native-ocr.yml'
   workflow_dispatch:
 
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   recognition:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

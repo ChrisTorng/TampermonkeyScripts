@@ -40,8 +40,8 @@ IMAGE = "data:image/svg+xml," + urllib.parse.quote(SVG)
 
 def fixture(kind):
     body = "<main><h1>Native userscript startup</h1><p>English article content.</p><pre>Example formatted English content.\nSecond line.</pre></main>"
-    if kind == "ocr":
-        body += '<figure><img id="ocr-fixture" width="600" height="300" src="' + IMAGE + '"><figcaption>OCR test image</figcaption></figure>'
+    if kind in ("ocr","ocr-csp"):
+        body += '<figure><img id="ocr-fixture" width="600" height="300" src="' + IMAGE + '"><figcaption>OCR screenshot</figcaption></figure>'
     elif kind == "images":
         body += "".join(f'<figure><img width="300" height="150" src="{IMAGE}"><figcaption>Slide {i}</figcaption></figure>' for i in range(30))
     elif kind == "github":
@@ -104,7 +104,10 @@ def server_for(source, companions):
                 self.send_error(404); return
             self.send_response(200); self.send_header("Content-Type",mime)
             self.send_header("Content-Length",str(len(content)))
-            self.send_header("Cache-Control","no-store"); self.end_headers()
+            self.send_header("Cache-Control","no-store")
+            if path=="/fixture/ocr-csp":
+                self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; worker-src blob:; connect-src 'self'")
+            self.end_headers()
             self.wfile.write(content)
         def log_message(self,*args): pass
     server = http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
@@ -245,9 +248,9 @@ async def recognition_test(context, base, expected):
         await asyncio.sleep(.25)
     else:
         raise RuntimeError("Bundle or OCR module not active: "+repr(state))
-    if await page.locator('[data-tm-image-ocr="controls"]').count():
-        raise RuntimeError("Unexpected passive image processing")
-    await page.locator("#tm-image-ocr-select").evaluate("(el)=>el.click()")
+    # The automatic control must appear without the selection action.
+    if await page.locator('[data-tm-image-ocr="panel"]').count():
+        raise RuntimeError("Unexpected passive recognition")
     button=page.locator('[data-tm-image-ocr="controls"] button').first
     await button.wait_for(timeout=10000)
     await button.click()
@@ -269,6 +272,26 @@ async def recognition_test(context, base, expected):
     result2=await panel.inner_text()
     if result2!=result:raise RuntimeError("Full-page recognition result changed")
     return {"status":"PASS","version":expected,"recognized":result,"collapseReopen":"PASS","fullPage":"PASS","pageErrors":errors}
+
+async def isolated_test(context,base):
+    helper_url="https://christorng.idv.tw/TampermonkeyScripts/ImageOCR.html"
+    helper=pathlib.Path(__file__).resolve().parent.parent.joinpath("ImageOCR.html").read_bytes()
+    await context.route(helper_url+"*",lambda route:route.fulfill(status=200,content_type="text/html",body=helper))
+    page=await context.new_page()
+    await page.goto(base+"/fixture/ocr-csp",wait_until="load",timeout=20000)
+    button=page.locator('[data-tm-image-ocr="controls"] button').first
+    await button.wait_for(timeout=15000)
+    await button.click()
+    fallback=page.get_by_role("button",name="另開本機辨識")
+    await fallback.wait_for(timeout=110000)
+    print("Restricted fixture error:",await page.locator('[data-tm-image-ocr="panel"]').inner_text(),flush=True)
+    async with page.expect_popup(timeout=15000) as popup:
+        await fallback.click()
+    helper_page=await popup.value
+    await page.locator('[data-tm-image-ocr="panel"]').get_by_text(re.compile(r"OCR\s+REGRESSION\s+TEST",re.I)).wait_for(timeout=220000)
+    print("Isolated OCR result:",await page.locator('[data-tm-image-ocr="panel"]').inner_text(),flush=True)
+    await helper_page.close()
+    return "PASS"
 
 async def run_ocr(args,source,expected,server):
     async with async_playwright() as playwright:
@@ -300,6 +323,7 @@ async def run_ocr(args,source,expected,server):
                 base="http://127.0.0.1:"+str(server.server_port)
                 await install(context,base,extension_id)
                 result=await recognition_test(context,base,expected)
+                result["restrictedCspFallback"]=await isolated_test(context,base)
                 result.update({"browser":version_text,"tampermonkey":runtime})
                 return result
             finally:
