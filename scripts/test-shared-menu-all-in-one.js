@@ -26,7 +26,9 @@ test('the bundle and metadata match all canonical source files', () => {
     assert.match(meta, new RegExp('^// @version\\s+' + version.replace(/\./g, '\\.') + '$', 'm'));
     assert(names.includes('ImageTextOCR'));
     assert.match(bundle, /BEGIN BUNDLED ImageTextOCR\n    if \(window\.top === window\.self && applies/);
-    assert.match(bundle, /@require\s+https:\/\/cdn\.jsdelivr\.net\/npm\/tesseract\.js@6\.0\.1\/dist\/tesseract\.min\.js/);
+    assert.doesNotMatch(bundle, /^\/\/ @require\s/m);
+    assert.match(bundle, /tm-shared-menu-build-/);
+    assert.match(bundle, /function loadOcrEngine\(/);
     const connect = text => [...text.matchAll(/^\/\/ @connect\s+(\S+)$/gm)].map(m => m[1]);
     assert.deepEqual(connect(bundle), ['raw.githubusercontent.com', ...connect(files.ImageTextOCR)]);
     assert(!connect(bundle).includes('*'));
