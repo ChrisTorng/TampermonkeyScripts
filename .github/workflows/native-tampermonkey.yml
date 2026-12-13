@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'scripts/test-native-tampermonkey.py'
+      - 'scripts/bootstrap-edge-extension.cjs'
       - '.github/workflows/native-tampermonkey.yml'
       - 'src/SharedMenuAllInOne.user.js'
       - 'src/ImageTextOCR.user.js'
@@ -106,13 +107,11 @@ jobs:
           "EDGE_EXE=$edge" >> $env:GITHUB_ENV
           "EDGE_VERSION=$version" >> $env:GITHUB_ENV
           Write-Host "Microsoft Edge Dev $version"
-      - name: Install official Edge Add-ons Tampermonkey through supported policy
-        shell: pwsh
-        run: |
-          # This runner is disposable. Never apply these policies to the user's PC.
-          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist'
-          New-Item $key -Force | Out-Null
-          New-ItemProperty $key -Name '1' -PropertyType String -Value 'iikmkjmpaadaobahmlepeloendndfphd;https://edge.microsoft.com/extensionwebstorebase/v1/crx' -Force | Out-Null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install documented extension testing client
+        run: npm install --no-save --package-lock=false puppeteer-core@25.10.0
       - name: Prepare immutable candidate
         shell: bash
         env:
@@ -125,12 +124,7 @@ jobs:
       - name: Reproduce with Edge Dev and other active userscripts
         shell: pwsh
         run: |
-          python scripts/test-native-tampermonkey.py candidate.user.js --browser "$env:EDGE_EXE" --browser-version "$env:EDGE_VERSION" --edge-policy --expect-tm 5.5.1 --companion src/FullscreenGameView.user.js --companion src/WebDiagnostics.user.js --companion src/HackerNewsComments.user.js --companion src/RedirectUrls.user.js --companion src/Medium.user.js --companion src/GoogleTranslate.user.js --output native-tm-result.json
-      - name: Remove disposable runner extension policy
-        if: always()
-        shell: pwsh
-        run: |
-          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist' -Name '1' -ErrorAction SilentlyContinue
+          python scripts/test-native-tampermonkey.py candidate.user.js --browser "$env:EDGE_EXE" --browser-version "$env:EDGE_VERSION" --edge-bootstrap --expect-tm 5.5.1 --companion src/FullscreenGameView.user.js --companion src/WebDiagnostics.user.js --companion src/HackerNewsComments.user.js --companion src/RedirectUrls.user.js --companion src/Medium.user.js --companion src/GoogleTranslate.user.js --output native-tm-result.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
