@@ -59,11 +59,13 @@ if(++n>=100)clearInterval(t);},40);
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Startup fixture</title>'
             + HEARTBEAT + '</head><body>' + body + '</body></html>').encode()
 
-def download_extension(directory, browser_version):
+def download_extension(directory, browser_version, edge=False):
     # Official Chrome Web Store update service, never a third-party CRX mirror.
+    store_id="iikmkjmpaadaobahmlepeloendndfphd" if edge else STORE_ID
+    endpoint="https://edge.microsoft.com/extensionwebstorebase/v1/crx" if edge else "https://clients2.google.com/service/update2/crx"
     query = urllib.parse.urlencode({"response":"redirect","prodversion":browser_version,
-        "acceptformat":"crx3","x":"id="+STORE_ID+"&uc"})
-    req = urllib.request.Request("https://clients2.google.com/service/update2/crx?"+query,
+        "acceptformat":"crx3","x":"id="+store_id+"&uc"})
+    req = urllib.request.Request(endpoint+"?"+query,
         headers={"User-Agent":"Mozilla/5.0 Chrome/"+browser_version+" Safari/537.36"})
     with urllib.request.urlopen(req, timeout=35) as response:
         data = response.read(40_000_001)
@@ -106,7 +108,7 @@ async def bounded(awaitable, seconds=8):
 async def enable_user_scripts(context, worker, extension_id):
     # Public browser settings UI, not extension internal storage mutation.
     settings = await context.new_page()
-    scheme = "edge" if extension_id == "iikmkjmpaadaobahmlepeloendndfphd" else "chrome"
+    scheme = "edge" if getattr(context,"_tm_edge",False) or extension_id == "iikmkjmpaadaobahmlepeloendndfphd" else "chrome"
     await settings.goto(scheme+"://extensions/?id="+extension_id, wait_until="domcontentloaded")
     try:
         await settings.locator("#allow-user-scripts, #allowUserScripts").first.wait_for(timeout=5000)
@@ -298,20 +300,31 @@ async def run(args, directory, source, expected, server, companions):
         executable=args.browser or playwright.chromium.executable_path
         version_text=args.browser_version or subprocess.check_output([executable,"--version"],text=True).strip()
         browser_version=re.search(r"\d+\.\d+\.\d+\.\d+",version_text).group()
-        extension=pathlib.Path(args.extension_dir).resolve() if args.extension_dir else (None if args.edge_policy else download_extension(directory/"extension",browser_version))
+        extension=pathlib.Path(args.extension_dir).resolve() if args.extension_dir else (None if args.edge_policy else download_extension(directory/"extension",browser_version,edge=args.edge_bootstrap))
         manifest=json.loads((extension/"manifest.json").read_text(encoding="utf-8")) if extension else {}
         print(json.dumps({"browser":version_text,"extensionManifestVersion":manifest.get("version"),"extensionName":manifest.get("name"),"candidate":expected,"sha256":hashlib.sha256(source).hexdigest()}),flush=True)
         if args.expect_tm and extension and manifest.get("version")!=args.expect_tm:
             raise RuntimeError("Wrong Tampermonkey release: "+str(manifest.get("version")))
         launch_args=["--no-first-run","--lang=en-US"]
-        if args.edge_policy:
+        bootstrapped_id=None
+        if args.edge_bootstrap:
+            helper=pathlib.Path(__file__).with_name("bootstrap-edge-extension.cjs")
+            completed=subprocess.run(["node",str(helper),executable,str(directory/"profile"),str(extension)],
+                check=True,capture_output=True,text=True,timeout=100)
+            print(completed.stdout,flush=True)
+            bootstrapped_id=json.loads(completed.stdout.strip().splitlines()[-1])["extensionId"]
+        if args.edge_policy or args.edge_bootstrap:
             launch_args += ["--no-default-browser-check"]
         else:
             launch_args += ["--disable-extensions-except="+str(extension),"--load-extension="+str(extension)]
         context=await playwright.chromium.launch_persistent_context(
             str(directory/"profile"),executable_path=executable,headless=False,args=launch_args,
-            ignore_default_args=["--disable-extensions","--disable-background-networking","--disable-component-update"] if args.edge_policy else None)
+            ignore_default_args=["--disable-extensions","--disable-background-networking","--disable-component-update"] if (args.edge_policy or args.edge_bootstrap) else None)
+        context._tm_edge=args.edge_policy or args.edge_bootstrap
         try:
+            if bootstrapped_id:
+                ui=await context.new_page()
+                await ui.goto("chrome-extension://"+bootstrapped_id+"/options.html",wait_until="domcontentloaded",timeout=15000)
             if args.edge_policy:
                 # Opening the extension UI also wakes a dormant MV3 service worker.
                 page=await context.new_page()
@@ -390,6 +403,7 @@ def main():
     parser.add_argument("--expect-tm",help="Require an exact Tampermonkey version")
     parser.add_argument("--companion",type=pathlib.Path,action="append",default=[])
     parser.add_argument("--edge-policy",action="store_true",help="Use the Edge extension preinstalled by the test runner enterprise policy")
+    parser.add_argument("--edge-bootstrap",action="store_true",help="Install official Edge extension with the developer-tools API in a fresh test profile")
     parser.add_argument("--output",default="native-tm-result.json")
     args=parser.parse_args()
     source=args.script.read_bytes()
@@ -397,7 +411,7 @@ def main():
     companions={p.name:p.read_bytes() for p in args.companion}
     server=server_for(source,companions)
     try:
-        with tempfile.TemporaryDirectory(prefix="native-tm-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="native-tm-",ignore_cleanup_errors=True) as tmp:
             return asyncio.run(run(args,pathlib.Path(tmp),source,expected,server,companions))
     except Exception as error:
         result={"status":"SETUP_BLOCKED","candidate":expected,"error":f"{type(error).__name__}: {error}"}
