@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.0.14
+// @version      2026-12-13_1.0.15
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -21,7 +21,6 @@
 // @connect      substack-post-media.s3.amazonaws.com
 // @connect      pbs.twimg.com
 // @connect      cdn.jsdelivr.net
-// @require      https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js
 // ==/UserScript==
 
 // BEGIN TM SCRIPT VERSION REGISTRY
@@ -34,7 +33,7 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.14","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-13_1.0.15","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -915,6 +914,7 @@
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
+    all.title+=' (OCR 1.0.15)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // Startup: register two ordinary menu actions only. No DOM/image discovery,
@@ -1196,16 +1196,50 @@
     }
 
     const MODEL_PATH = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int';
+    const ENGINE_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+    let enginePromise;
+    // Load the existing, version-pinned browser library only after actual
+    // recognition is requested. Do not eval remote text or bypass page CSP.
+    function loadOcrEngine() {
+        if(enginePromise)return enginePromise;
+        enginePromise=new Promise((resolve,reject)=>{
+            const script=document.createElement('script');
+            let timer,done=false;
+            const previous=window.Tesseract;
+            function finish(error){
+                if(done)return;
+                done=true;clearTimeout(timer);script.remove();
+                if(error){reject(error);return;}
+                const engine=window.Tesseract;
+                if(!engine||engine===previous||typeof engine.createWorker!=='function'){
+                    reject(new Error('OCR engine did not expose its browser API'));return;
+                }
+                resolve(engine);
+            }
+            script.async=true;
+            script.crossOrigin='anonymous';
+            script.referrerPolicy='no-referrer';
+            script.onload=()=>finish();
+            script.onerror=()=>finish(new Error('OCR engine blocked by site policy or unavailable'));
+            timer=setTimeout(()=>finish(new Error('OCR library load timed out')),15000);
+            try{
+                script.src=ENGINE_URL;
+                (document.head||document.documentElement).appendChild(script);
+            }catch(error){finish(error);}
+        }).catch(error=>{enginePromise=null;throw error;});
+        return enginePromise;
+    }
     async function getWorker(status = () => {}) {
         if (worker) { status('engine:reused'); return worker; }
         removeLegacyModel();
-        if (typeof Tesseract === 'undefined') throw new Error('OCR engine unavailable');
+        status('engine:loading-library');
+        const engine=await loadOcrEngine();
         status('engine:initializing');
         let init;
         let rejectWorker;
         const failure = new Promise((_, reject) => { rejectWorker = reject; });
         try {
-            init = Tesseract.createWorker('eng', 1, {
+            init = engine.createWorker('eng', 1, {
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
                 corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
                 langPath: MODEL_PATH,
