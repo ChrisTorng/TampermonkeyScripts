@@ -2,7 +2,7 @@ name: Real Tampermonkey browser tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'test/real-tampermonkey-playwright']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,6 @@ jobs:
     timeout-minutes: 20
     env:
       TM_E2E_REQUIRED: '1'
-      TM_EXTENSION_DIR: ${{ runner.temp }}/tampermonkey-extension
       TM_ARTIFACT_DIR: test-results/tampermonkey
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +28,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export TM_EXTENSION_DIR="$RUNNER_TEMP/tampermonkey-extension"
+          echo "TM_EXTENSION_DIR=$TM_EXTENSION_DIR" >> "$GITHUB_ENV"
           VERSION=$(node -p "require('child_process').execFileSync(require('playwright').chromium.executablePath(), ['--version'], {encoding:'utf8'}).match(/\\d+\\.\\d+\\.\\d+\\.\\d+/)[0]")
           curl --fail --location --retry 3 --get 'https://clients2.google.com/service/update2/crx' \
             --data-urlencode 'response=redirect' --data-urlencode "prodversion=$VERSION" \
