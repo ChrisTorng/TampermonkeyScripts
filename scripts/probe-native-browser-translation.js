@@ -133,22 +133,43 @@ async function runCases(context,expected,evidence,capture,save){
       const page=await context.newPage();
       const result={...c,status:'BLOCKED'};evidence.cases.push(result);
       try{
-        await page.goto(c.url,{waitUntil:'domcontentloaded',timeout:30000});
+        const response=await page.goto(c.url,{waitUntil:'domcontentloaded',timeout:30000});
         await page.waitForSelector(c.selector,{timeout:10000});
         result.initial=await snapshot(page,c.selector);
+        if(!response||!response.ok())throw Error('Unexpected HTTP status '+response?.status());
+        // Capture response evidence without routing, translating or rewriting the page.
+        const original=await response.text();
+        result.sourceLang=original.match(/<html\b[^>]*?\slang\s*=\s*["']([^"']+)/i)?.[1]||'';
+        const prose=original.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ');
+        result.sourceLatin=(prose.match(/[a-z]/gi)||[]).length;
+        result.sourceHan=(prose.match(/\p{Script=Han}/gu)||[]).length;
         if(expected) result.registry=await managedTools.verifyRegistry(page,expected.filter(e=>e.name!=='Coding Diff Optimizer'||c.label==='github-issue-1641'));
-        if(result.initial.latin<100)throw Error('English source not established');
+        if(result.initial.latin<100&&result.sourceLatin<100)throw Error('English source not established');
         // Require substantial newly translated visible prose, not just a lang change.
-        const translated=await until(async()=>{
+        const early=/^en(?:-|$)/i.test(result.sourceLang)&&result.sourceLatin>=100&&
+          /^zh-(TW|Hant)/i.test(result.initial.lang)&&result.initial.han>=result.sourceHan+40;
+        result.alreadyTranslatedAtFirstSample=early;
+        const translated=early?result.initial:await until(async()=>{
           const v=await snapshot(page,c.selector);
           return v.han>=Math.max(40,result.initial.han+40) ? v : null;
         },45000);
         if(translated){result.firstObserved=translated;result.status='NATIVE_TRANSLATION_OBSERVED';}
         else result.error='No substantial Han text observed in 45 seconds';
+        if(c.label==='math-article'){
+          // A translated paragraph may still contain visible, unrendered TeX.
+          await page.evaluate(async()=>{await Promise.race([window.MathJax?.startup?.promise,new Promise(r=>setTimeout(r,5000))]);}).catch(()=>{});
+          result.math=await page.evaluate(()=>{
+            const text=document.body.innerText;
+            return {rawTex:(text.match(/\\(?:mathrm|mathbb|frac|mathbf)\s*\{/g)||[]).length,
+              damagedDelimiters:(text.match(/\\[（）［］]/g)||[]).length,
+              containers:document.querySelectorAll('mjx-container,.katex').length};
+          });
+          console.log('MATH_ARTICLE',JSON.stringify(result.math));
+        }
         await capture(page,c.label);
         result.final=await snapshot(page,c.selector);
       }catch(e){result.error=String(e);await capture(page,c.label+'-error');}
-      finally{console.log(c.label,result.status,result.error||'');save();await page.close();}
+      finally{console.log(c.label,result.status,result.alreadyTranslatedAtFirstSample?'EARLY':'',result.error||'');save();await page.close();}
     }
     const internals=await context.newPage();
     await internals.goto(scheme+'://translate-internals/').catch(e=>evidence.errors.push(String(e)));
