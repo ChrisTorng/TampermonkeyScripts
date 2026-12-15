@@ -293,6 +293,61 @@ async def isolated_test(context,base):
     await helper_page.close()
     return "PASS"
 
+async def script_gate_test(context, base, expected):
+    """Exercise the real TM sandbox, registry events and native reload storage.
+
+    The VM panel test exercises trusted clicks and draft saving. Seed precisely
+    the same local record here rather than contact the diagnostics pairing API.
+    """
+    url=base+"/fixture/ocr"
+    key="tm-webdiag:execution:v1"
+    page=await context.new_page()
+    other=None
+    async def wait_state(tab, enabled):
+        for _ in range(60):
+            state=await probe(tab)
+            bundles=[r for r in state["rows"] if r.get("name")==NAME and not r.get("bundledIn")]
+            diagnostics=[r for r in state["rows"] if r.get("name")=="Web Diagnostics"]
+            if (len(bundles)==1 and bundles[0].get("version")==expected
+                and bundles[0].get("control")=={"protocol":1,"enabled":enabled,"scope":"top"}
+                and len(diagnostics)==1 and diagnostics[0].get("control",{}).get("enabled") is True
+                and state["ocr"] is enabled):
+                if not enabled and (state["marker"] or any(r.get("bundledIn") for r in state["rows"])):
+                    raise RuntimeError("Gated bundle performed feature initialization: "+repr(state))
+                if not await tab.locator("#tm-webdiag-toggle").count():
+                    await asyncio.sleep(.25);continue
+                return state
+            await asyncio.sleep(.25)
+        raise RuntimeError("Native script gate did not reach expected state: "+repr(state))
+    try:
+        await page.goto(url,wait_until="load",timeout=20000)
+        initial=await wait_state(page,True)
+        known=[json.dumps([r["namespace"],r["name"],r.get("bundledIn") is not None],ensure_ascii=False,separators=(",",":")) for r in initial["rows"]]
+        await page.evaluate("([key,state])=>sessionStorage.setItem(key, JSON.stringify(state))",
+                            [key,{"url":url,"all":True,"overrides":[],"known":known}])
+        await page.reload(wait_until="load",timeout=20000)
+        await wait_state(page,False)
+        other=await context.new_page()
+        await other.goto(url,wait_until="load",timeout=20000)
+        await wait_state(other,True)
+        overrides=[[json.dumps([r["namespace"],r["name"],r.get("bundledIn") is not None],ensure_ascii=False,separators=(",",":")),True]
+                   for r in initial["rows"] if r.get("name") in (NAME,"Image Text OCR")]
+        await page.evaluate("([key,state])=>sessionStorage.setItem(key, JSON.stringify(state))",
+                            [key,{"url":url,"all":True,"overrides":overrides,"known":known}])
+        await page.reload(wait_until="load",timeout=20000)
+        selective=await wait_state(page,True)
+        siblings=[r for r in selective["rows"] if r.get("bundledIn") and r.get("name")!="Image Text OCR"]
+        if not siblings or any(r.get("control",{}).get("enabled") is not False for r in siblings):
+            raise RuntimeError("Selective bundle restore did not gate sibling modules: "+repr(selective))
+        await page.evaluate("key=>sessionStorage.removeItem(key)",key)
+        await page.reload(wait_until="load",timeout=20000)
+        await wait_state(page,True)
+        return "PASS"
+    finally:
+        await page.close()
+        if other:await other.close()
+
+
 async def run_ocr(args,source,expected,server):
     async with async_playwright() as playwright:
         executable=playwright.chromium.executable_path
@@ -322,8 +377,11 @@ async def run_ocr(args,source,expected,server):
                 await enable_user_scripts(context,worker,extension_id)
                 base="http://127.0.0.1:"+str(server.server_port)
                 await install(context,base,extension_id)
+                await install(context,base,extension_id,"WebDiagnostics.user.js")
+                gate=await script_gate_test(context,base,expected)
                 result=await recognition_test(context,base,expected)
                 result["restrictedCspFallback"]=await isolated_test(context,base)
+                result["nativeScriptGate"]=gate
                 result.update({"browser":version_text,"tampermonkey":runtime})
                 return result
             finally:
@@ -337,7 +395,8 @@ def main():
     args=parser.parse_args()
     source=args.script.read_bytes()
     expected=re.search(rb"^// @version\s+(\S+)",source,re.M).group(1).decode()
-    server=server_for(source,{})
+    diagnostics=pathlib.Path(__file__).resolve().parent.parent.joinpath("src/WebDiagnostics.user.js").read_bytes()
+    server=server_for(source,{"WebDiagnostics.user.js":diagnostics})
     try:
         result=asyncio.run(run_ocr(args,source,expected,server))
     except Exception as error:
