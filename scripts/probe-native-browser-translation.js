@@ -106,6 +106,23 @@ async function main(){
   }
 }
 async function runCases(context,expected,evidence,capture,save){
+    // Chromium settings/languages_page/languages.ts. Query the browser's actual
+    // settings because first-run migration may clear preferences written on disk.
+    const settings=await context.newPage();
+    try{
+      await settings.goto(scheme+'://settings/languages',{timeout:15000});
+      evidence.languageSettings=await settings.evaluate(async()=>{
+        const api=globalThis.chrome?.languageSettingsPrivate;
+        if(!api?.setLanguageAlwaysTranslateState||!api?.getAlwaysTranslateLanguages)
+          return {available:false};
+        const before=await api.getAlwaysTranslateLanguages();
+        await api.setTranslateTargetLanguage?.('zh-TW');
+        await api.setLanguageAlwaysTranslateState('en',true);
+        return {available:true,before,after:await api.getAlwaysTranslateLanguages(),
+          target:await api.getTranslateTargetLanguage?.()};
+      });
+    }catch(e){evidence.languageSettings={error:String(e)};}
+    finally{await settings.close();console.log('LANGUAGE_SETTINGS',JSON.stringify(evidence.languageSettings));save();}
     // Real live HTTPS pages; avoid localhost, fake origins, and routed documents.
     const cases=[
       {label:'english-control',url:'https://www.iana.org/help/example-domains',selector:'main'},
