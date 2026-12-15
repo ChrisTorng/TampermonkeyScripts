@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const http = require('node:http');
+const { install } = require('./tm-dashboard');
 const { test } = require('node:test');
 const { meta } = require('./userscript-registry');
 const root = path.resolve(__dirname, '..');
@@ -31,18 +31,6 @@ async function run(t, names, viewport, callback) {
     fs.mkdirSync(output, { recursive: true });
     const manifest = JSON.parse(fs.readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
     assert(manifest.manifest_version === 3, 'Expected official MV3 Tampermonkey');
-    const server = http.createServer((req, res) => {
-        const name = names.find(n => req.url === '/' + n + '.user.js');
-        if (name) {
-            res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
-            return res.end(source(name));
-        }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end('<!doctype html><title>Local userscript installer</title>' +
-            names.map(n => '<p><a href="/' + n + '.user.js">' + n + '</a></p>').join(''));
-    });
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const origin = 'http://127.0.0.1:' + server.address().port;
     let context;
     const log = [];
     try {
@@ -74,27 +62,11 @@ async function run(t, names, viewport, callback) {
         await settings.screenshot({ path: path.join(output, 'extension-settings.png') });
         await settings.close();
 
-        for (const name of names) {
-            const installer = await context.newPage();
-            await installer.goto(origin);
-            // Browser navigation through a real .user.js link, not a storage import.
-            await installer.getByRole('link', { name, exact: true }).click({ noWaitAfter: true });
-            const ask = await eventually(async () => {
-                for (const page of context.pages()) {
-                    if (page.url().startsWith('chrome-extension://' + id + '/') &&
-                        await page.locator('input.install, button.install, input[value="Install"], button:has-text("Install")').first().isVisible().catch(() => false)) {
-                        return page;
-                    }
-                }
-                return null;
-            }, 'Tampermonkey install UI for ' + name, 60000);
-            const button = ask.locator('input.install, button.install, input[value="Install"], button:has-text("Install")').first();
-            await ask.screenshot({ path: path.join(output, 'install-' + name + '.png') });
-            await button.click({ noWaitAfter: true, timeout: 30000 });
-            await eventually(async () => ask.isClosed() ||
-                !await button.isVisible().catch(() => false), 'installation completed for ' + name, 60000);
-            if (!installer.isClosed() && installer !== ask) await installer.close();
-        }
+        const dashboard = await context.newPage();
+        await dashboard.goto('chrome-extension://' + id + '/options.html#nav=dashboard');
+        await dashboard.evaluate(async () => { await chrome.userScripts.getScripts(); });
+        for (const name of names) await install(dashboard, source(name));
+        await dashboard.close();
         const page = await context.newPage();
         // Saved/synthetic fixtures retain their real origin via Playwright routing.
         // No production page data, user credentials, or diagnostic reports are sent.
@@ -112,7 +84,6 @@ async function run(t, names, viewport, callback) {
             await context.close();
         }
         fs.writeFileSync(path.join(output, 'console.json'), JSON.stringify(log, null, 2));
-        await new Promise(resolve => server.close(resolve));
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }

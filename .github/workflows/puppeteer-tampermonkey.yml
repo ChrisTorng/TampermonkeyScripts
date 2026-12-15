@@ -2,7 +2,7 @@ name: Puppeteer real Tampermonkey bootstrap
 on:
   push:
     branches: ['test/real-tampermonkey-playwright']
-    paths: ['scripts/probe-puppeteer-tampermonkey.js', '.github/workflows/puppeteer-tampermonkey.yml']
+    paths: ['scripts/tm-dashboard.js', 'scripts/probe-native-browser-translation.js', 'scripts/probe-puppeteer-tampermonkey.js', '.github/workflows/puppeteer-tampermonkey.yml']
   workflow_dispatch:
 permissions:
   contents: read

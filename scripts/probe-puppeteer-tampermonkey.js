@@ -6,7 +6,6 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {buildPayload}=require('./managed-tampermonkey');
-const {meta}=require('./userscript-registry');
 const root=path.resolve(__dirname,'..');
 const out=path.resolve(process.env.TM_BOOTSTRAP_ARTIFACTS||'test-results/puppeteer-tm');
 const profile=path.resolve(process.env.TM_TEST_PROFILE||fs.mkdtempSync(path.join(os.tmpdir(),'tm-puppeteer-')));
@@ -54,59 +53,43 @@ async function registry(page,expected){
     return actual;
   },'Exact version registry not observed',30000);
 }
-// SourceMonkey docs/sm-dev-tampermonkey.md, tested upstream with TM 5.5.1.
-// Use only TM's own dashboard in the isolated profile. Verify persisted source.
-async function install(dashboard,source){
-  const name=meta(source,'name'),version=meta(source,'version'),namespace=meta(source,'namespace');
-  const result=await dashboard.evaluate(async ({name,namespace,source})=>{
-    const call=async(method,args)=>{
-      let timer;
-      try{return await Promise.race([chrome.runtime.sendMessage({method,...args}),
-        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(method+' timed out for '+name)),30000);})]);}
-      finally{clearTimeout(timer);}
-    };
-    const list=async()=>{
-      const {items}=await call('loadTree',{referrer:'options.scripts.userscripts',complete:true});
-      return items.filter(x=>x.uuid&&x.name===name&&x.namespace===namespace);
-    };
-    const old=await list();
-    if(old.length>1)throw Error('Duplicate '+name);
-    const saved=await call('saveScript',{...(old.length?{uuid:old[0].uuid}:{uuid:'new',new_script:true}),code:source,reload:false});
-    if(!saved?.uuid)throw Error('No saveScript uuid for '+name);
-    const rows=await list(),row=rows[0];
-    const normalize=s=>s.replace(/\r\n/g,'\n');
-    return {unique:rows.length===1&&row.uuid===saved.uuid,enabled:row?.enabled,version:row?.version,
-      exact:!!row&&normalize(row.code)===normalize(source)};
-  },{name,namespace,source});
-  stage('TM_READBACK',{name,...result});
-  assert(result.unique&&result.enabled&&result.exact&&result.version===version,'TM save mismatch: '+name);
-  evidence.installed.push({name,version});save();
-}
-function controls(){
-  const elements=[];
-  function walk(root){
-    for(const e of root.querySelectorAll('*')){
-      if(e.shadowRoot)walk(e.shadowRoot);
-      if(e.matches('cr-toggle,input[type=checkbox],[role=switch],[role=checkbox],#allow-user-scripts')&&e.getBoundingClientRect().width)elements.push(e);
-    }
-  }
-  walk(document);
-  return elements.map(e=>({id:e.id,tag:e.localName,label:e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.parentElement?.innerText?.slice(0,120),checked:e.checked??e.getAttribute('aria-checked')}));
-}
+const {install}=require('./tm-dashboard');
 async function enable(settings){
   await settings.bringToFront();
-  if(channel==='msedge'){
+  {
     // Edge renders extension details inside a closed root-app shadow tree.
     const cdp=await settings.createCDPSession();
     const switches=async()=>{
       const {nodes}=await cdp.send('Accessibility.getFullAXTree');
-      return nodes.filter(n=>['switch','checkbox','togglebutton'].includes(n.role?.value))
-        .map(n=>({name:n.name?.value,id:n.backendDOMNodeId,checked:n.properties?.find(p=>p.name==='checked')?.value.value}));
+      const byId=new Map(nodes.map(n=>[n.nodeId,n]));
+      const toggles=nodes.filter(n=>['switch','checkbox','togglebutton','button'].includes(n.role?.value)&&n.properties?.some(p=>p.name==='checked'));
+      const ancestors=node=>{
+        const ids=[];
+        for(let n=node;n;n=byId.get(n.parentId))ids.push(n.nodeId);
+        return ids;
+      };
+      const label=nodes.find(n=>/^allow user scripts$/i.test(n.name?.value?.trim()));
+      // Edge may expose a separate StaticText label and an unnamed switch.
+      // Select only a unique control in the nearest common accessibility group.
+      const row=label&&ancestors(label).map(id=>toggles.filter(t=>ancestors(t).includes(id))).find(a=>a.length);
+      const entries=await Promise.all(toggles.map(async n=>{
+        const id=n.backendDOMNodeId;
+        const box=await cdp.send('DOM.getBoxModel',{backendNodeId:id}).catch(()=>null);
+        return {name:n.name?.value||((row?.length===1&&row[0]===n)?label.name.value:''),id,
+          checked:n.properties?.find(p=>p.name==='checked')?.value.value,y:box?.model.border[1]};
+      }));
+
+      if(label&&!entries.some(e=>/allow user scripts/i.test(e.name))){
+        const box=await cdp.send('DOM.getBoxModel',{backendNodeId:label.backendDOMNodeId}).catch(()=>null);
+        const aligned=entries.filter(e=>box&&Math.abs(e.y-box.model.border[1])<16);
+        if(aligned.length===1)aligned[0].name=label.name.value;
+      }
+      return entries;
     };
     const find=async()=>(await switches()).find(n=>/allow user scripts/i.test(n.name));
     let toggle;
-    try{toggle=await wait(find,'Edge Allow User Scripts switch',12000);}
-    finally{stage('EDGE_SWITCHES',{switches:await switches()});}
+    try{toggle=await wait(find,'Allow User Scripts switch',12000);}
+    finally{stage('BROWSER_SWITCHES',{switches:await switches()});}
     if(String(toggle.checked)==='false'){
       const backendNodeId=toggle.id;
       await cdp.send('DOM.scrollIntoViewIfNeeded',{backendNodeId});
@@ -114,30 +97,9 @@ async function enable(settings){
       const [x,y,,,right,bottom]=model.border;
       await settings.mouse.click((x+right)/2,(y+bottom)/2);
     }
-    await wait(async()=>String((await find())?.checked)==='true','Edge switch not enabled',8000);
-    return stage('EDGE_USER_SCRIPTS_ENABLED');
+    await wait(async()=>String((await find())?.checked)==='true','Browser switch not enabled',8000);
+    return stage('USER_SCRIPTS_ENABLED');
   }
-  await sleep(1800);
-  stage('SETTINGS',{controls:await settings.evaluate(controls),text:await settings.evaluate(()=>document.body.innerText.slice(0,1200))});
-  const handle=await settings.evaluateHandle(()=>{
-    const candidates=[];
-    function walk(root){
-      for(const e of root.querySelectorAll('*')){
-        if(e.shadowRoot)walk(e.shadowRoot);
-        if(!e.getBoundingClientRect().width)continue;
-        if(e.id==='allow-user-scripts'||(e.matches('cr-toggle,input,[role=switch],[role=checkbox],button')&&
-          /allow user scripts/i.test([e.getAttribute('aria-label'),e.labels?.[0]?.innerText,e.parentElement?.innerText?.slice(0,100)].join(' '))))candidates.push(e);
-      }
-    }
-    walk(document);
-    const row=candidates.find(e=>e.id==='allow-user-scripts')||candidates[0];
-    return row?.shadowRoot?.querySelector('cr-toggle')||row;
-  });
-  if(!handle.asElement())return stage('NO_TOGGLE_CHECK_API');
-  const before=await handle.evaluate(e=>e.checked??e.getAttribute('aria-checked')==='true');
-  if(!before)await handle.asElement().click();
-  await sleep(800);
-  stage('SETTINGS_AFTER',{before,controls:await settings.evaluate(controls)});
 }
 async function main(){
   assert(process.env.TM_EXTENSION_DIR,'Set TM_EXTENSION_DIR to an unpacked official CRX');
@@ -169,7 +131,7 @@ async function main(){
   try{
     // Google official extension testing API. The debugging pipe is local only.
     // Unsafe extension debugging is restricted to this dedicated isolated profile.
-    browser=await puppeteer.launch({executablePath:executable,userDataDir:profile,headless:false,pipe:true,enableExtensions:true,
+    browser=await puppeteer.launch({executablePath:executable,userDataDir:profile,headless:false,protocolTimeout:45000,pipe:true,enableExtensions:true,
       ignoreDefaultArgs:['--disable-background-networking','--disable-component-extensions-with-background-pages','--enable-automation','--disable-features=Translate'],
       args:['--enable-unsafe-extension-debugging','--no-first-run','--no-default-browser-check','--lang=en-US']});
     const id=await browser.installExtension(extension);
@@ -190,13 +152,13 @@ async function main(){
     // Canary first; separate environment failure from production script failures.
     const page=await browser.newPage();
     try{
-      await install(dashboard,sources[0]);
+      evidence.installed.push(await install(dashboard,sources[0],stage));
       const first=await canary(page,origin),second=await canary(page,origin);
       assert.match(first.manager,/Tampermonkey/i);assert.equal(first.version,manifest.version);
       assert.equal(second.count,first.count+1);
       evidence.canary={first,second};
       stage('REAL_TM_EXECUTION_CONFIRMED',evidence.canary);
-      for(let i=1;i<sources.length;i++)await install(dashboard,sources[i]);
+      for(let i=1;i<sources.length;i++)evidence.installed.push(await install(dashboard,sources[i],stage));
       const last=await canary(page,origin);
       evidence.registry=await registry(page,payload.expected.filter(e=>e.name!=='Coding Diff Optimizer'));
       stage('PRODUCTION_REGISTRY_CONFIRMED',{count:evidence.registry.length,last});
@@ -220,7 +182,7 @@ async function main(){
     stage('NATIVE_TRANSLATION_PASSED');
   }finally{
     if(browser)await browser.close().catch(()=>{});
-    await new Promise(r=>server.close(r));save();
+    server.closeAllConnections();await new Promise(r=>server.close(r));save();
   }
 }
 main().catch(e=>{evidence.errors.push(String(e));save();console.error(e);process.exitCode=1;});
