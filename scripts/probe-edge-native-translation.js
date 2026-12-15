@@ -143,6 +143,24 @@ async function main() {
         await version.close();
         await context.tracing.start({screenshots:true,snapshots:true,sources:false});
         const installed = withTM ? await install(context, origin) : [];
+        await runMath(context,installed||[],evidence,out,capture,false);
+        const internals = await context.newPage();
+        await internals.goto('edge://translate-internals/').catch(()=>{});
+        await capture(internals,'translate-internals');
+        assert(evidence.cases.some(x=>x.status!=='BLOCKED'),'Native Edge translation was not demonstrated in any math case');
+        assert(!evidence.cases.some(x=>x.status==='BLOCKED'),'Some cases blocked; inspect artifacts');
+    } finally {
+        if(context) {
+            for(const [i,p] of context.pages().entries()) if(!p.isClosed()) await capture(p,'final-'+i);
+            await context.tracing.stop({path:path.join(out,'trace.zip')}).catch(()=>{});
+            await context.close();
+        }
+        fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(evidence,null,2));
+        await new Promise(r=>server.close(r));
+        fs.rmSync(dir,{recursive:true,force:true});
+    }
+}
+async function runMath(context,installed,evidence,out,capture,puppeteer){
         // Route only the checked-in public fixture document. Real library assets and
         // native Microsoft Translator requests are not mocked or intercepted.
         const base = 'https://christorng.idv.tw/TampermonkeyScripts/tests/MathTranslationStrategies/';
@@ -155,7 +173,17 @@ async function main() {
                 page.on('console', m=>evidence.console.push({label,type:m.type(),text:m.text()}));
                 page.on('pageerror', e=>evidence.errors.push({label,error:String(e)}));
                 const filename = 'inline-' + engine + '.html';
-                await page.route(testBase + filename + '*', route => route.fulfill({
+                if(puppeteer){
+                    await page.setViewport({width:390,height:844});
+                    const session=await page.createCDPSession();
+                    const body=fs.readFileSync(path.join(root,'tests','MathTranslationStrategies',filename),'base64');
+                    session.on('Fetch.requestPaused',async({requestId})=>{
+                        await session.send('Fetch.fulfillRequest',{requestId,responseCode:200,
+                            responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],body})
+                            .catch(e=>evidence.errors.push(String(e)));
+                    });
+                    await session.send('Fetch.enable',{patterns:[{urlPattern:testBase+filename+'*',resourceType:'Document'}]});
+                }else await page.route(testBase + filename + '*', route => route.fulfill({
                     contentType:'text/html; charset=utf-8',
                     body:fs.readFileSync(path.join(root,'tests','MathTranslationStrategies',filename),'utf8')
                 }));
@@ -163,7 +191,7 @@ async function main() {
                 evidence.cases.push(result);
                 try {
                     await page.goto(testBase+filename+'?mode=focus&method='+method, {waitUntil:'domcontentloaded'});
-                    if (withTM) {
+                    if (installed.length) {
                         // Check actual script identity, not just extension installation.
                         for (const name of installed) {
                             const src = fs.readFileSync(path.join(root,'src',name+'.user.js'),'utf8');
@@ -184,7 +212,7 @@ async function main() {
                     await sleep(1500);
                     result.first = await snapshot(page,method,'first');
                     await capture(page,label+'-translated-first');
-                    await page.locator('#'+method+'-second').scrollIntoViewIfNeeded();
+                    await page.evaluate(id=>document.getElementById(id).scrollIntoView({block:'center'}),method+'-second');
                     await until(async () => chinese((await snapshot(page,method,'second')).control),
                         'below-fold native Edge translation not confirmed',45000);
                     await sleep(1500);
@@ -204,20 +232,6 @@ async function main() {
                 }
             }
         }
-        const internals = await context.newPage();
-        await internals.goto('edge://translate-internals/').catch(()=>{});
-        await capture(internals,'translate-internals');
-        assert(evidence.cases.some(x=>x.status!=='BLOCKED'),'Native Edge translation was not demonstrated in any math case');
-        assert(!evidence.cases.some(x=>x.status==='BLOCKED'),'Some cases blocked; inspect artifacts');
-    } finally {
-        if(context) {
-            for(const [i,p] of context.pages().entries()) if(!p.isClosed()) await capture(p,'final-'+i);
-            await context.tracing.stop({path:path.join(out,'trace.zip')}).catch(()=>{});
-            await context.close();
-        }
-        fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(evidence,null,2));
-        await new Promise(r=>server.close(r));
-        fs.rmSync(dir,{recursive:true,force:true});
-    }
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={runMath};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -66,6 +66,26 @@ async function run(t, names, viewport, callback) {
         await dashboard.goto('chrome-extension://' + id + '/options.html#nav=dashboard');
         await dashboard.evaluate(async () => { await chrome.userScripts.getScripts(); });
         for (const name of names) await install(dashboard, source(name));
+        // Saving is asynchronous with respect to userScripts registration.
+        // Exercise a separate document before testing the first real navigation.
+        const payload = require('./managed-tampermonkey').buildPayload(root);
+        const probe = Buffer.from(JSON.parse(payload.bytes).scripts[0].source, 'base64').toString('utf8');
+        await install(dashboard, probe);
+        const ready = await context.newPage();
+        await ready.route('http://127.0.0.1/ready', route => route.fulfill({
+            contentType: 'text/html', body: '<!doctype html><title>Extension readiness</title>'
+        }));
+        await eventually(async () => {
+            await ready.goto('http://127.0.0.1/ready');
+            return ready.waitForFunction(() => {
+                const data = document.documentElement.dataset.tmManagedCanary;
+                return data && JSON.parse(data).manager === 'Tampermonkey';
+            }, null, { timeout: 1200 }).catch(error => {
+                if (error.name !== 'TimeoutError') throw error;
+                return false;
+            });
+        }, 'TM registration before fixture navigation');
+        await ready.close();
         await dashboard.close();
         const page = await context.newPage();
         // Saved/synthetic fixtures retain their real origin via Playwright routing.

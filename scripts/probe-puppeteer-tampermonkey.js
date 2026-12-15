@@ -188,6 +188,14 @@ async function main(){
       await require('./probe-native-browser-translation').runCases(browser,payload.expected,evidence.live,capture,save);
       stage('IN_SESSION_NATIVE_PASSED');
     }catch(error){stage('IN_SESSION_NATIVE_FAILED',{error:String(error)});}
+    if(channel==='msedge'&&process.env.TM_EDITION==='stable'){
+      const math=path.join(out,'math');
+      fs.mkdirSync(math,{recursive:true});
+      evidence.math={cases:[],console:[],errors:[]};
+      await require('./probe-edge-native-translation').runMath(browser,
+        ['SharedMenuAllInOne','TranslationCrashGuard','FullscreenGameView'],evidence.math,math,capture,true);
+      stage('MATH_RESULTS',{statuses:evidence.math.cases.map(x=>x.status)});
+    }
     await browser.close();browser=null;
     // Reopen the same dedicated profile as a normal browser and attach via Playwright CDP.
     // This is an independent restart check: no Puppeteer extension loading or reinstallation.
@@ -222,6 +230,7 @@ async function main(){
     }
     assert.equal(result,0,'Native translation or unassisted restart did not pass');
     assert(evidence.stages.some(x=>x.name==='IN_SESSION_NATIVE_PASSED'),'In-session translation failed');
+    if(evidence.math)assert(evidence.math.cases.length===6&&evidence.math.cases.every(x=>x.status==='VISIBLE_AND_TRANSLATED'),'Math regression or incomplete math test');
     stage('NATIVE_TRANSLATION_PASSED');
   }finally{
     if(browser)await browser.close().catch(()=>{});
