@@ -1,3 +1,37 @@
+## 2026-12-16 — Temporary page script isolation
+
+Update all installed participating scripts together (Tampermonkey → Check for userscript updates; do not enable duplicate standalone bundle components). Open Web Diagnostics → 腳本除錯設定, uncheck scripts or disable all, then apply and reload. Diagnostics remains enabled; all settings are local to this tab and exact page. Old scripts, cross-origin frames and @require cannot be gated.
+
+- [All Go InternetArchive Redirect 2026-12-16_1.3.29](src/AllGoInternetArchive.user.js)
+- [ArchiveToday Redirect 2026-12-16_1.2.13](src/ArchiveToday.user.js)
+- [Articles External Links New Tab 2026-12-16_2.1.10](src/ArticlesExternalNewTab.user.js)
+- [Auto Open New Articles 2026-12-16_1.9.8](src/AutoOpenNewArticles.user.js)
+- [Better Discord 2026-12-16_1.0.13](src/BetterDiscord.user.js)
+- [Coding Diff Optimizer 2026-12-16_1.0.9](src/CodingOptimizer.user.js)
+- [Fix Floating Elements 2026-12-16_1.0.5](src/FixFloating.user.js)
+- [Force Dark Mode 2026-12-16_2.0.28](src/ForceDarkMode.user.js)
+- [Force Mobile View 2026-12-16_2.1.38](src/ForceMobileView.user.js)
+- [Fullscreen Game View 2026-12-16_1.3.9](src/FullscreenGameView.user.js)
+- [Google Translate Page Toggle 2026-12-16_1.0.8](src/GoogleTranslate.user.js)
+- [Hacker News Comments 2026-12-16_1.5.7](src/HackerNewsComments.user.js)
+- [Hide Banner script 2026-12-16_1.5.8](src/HideBanner.user.js)
+- [Image Text OCR 2026-12-16_1.0.22](src/ImageTextOCR.user.js)
+- [InternetArchive Redirect 2026-12-16_1.5.27](src/InternetArchive.user.js)
+- [Medium Auto Reload Once 2026-12-16_3.2.4](src/Medium.user.js)
+- [Native Keyboard Viewport 2026-12-16_1.0.2](src/NativeKeyboardViewport.user.js)
+- [Reddit Hide App Popup 2026-12-16_1.0.2](src/RedditHideAppPopup.user.js)
+- [RedirectUrls 2026-12-16_1.6.5](src/RedirectUrls.user.js)
+- [Responsive Scroll Position Indicator 2026-12-16_1.4.9](src/ResponsiveScrollIndicator.user.js)
+- [Shared Floating Menu — All in One 2026-12-16_1.0.61](src/SharedMenuAllInOne.user.js)
+- [The Neuron Daily script 2026-12-16_1.0.3](src/TheNeuronDaily.user.js)
+- [Translate Preformatted Text 2026-12-16_1.5.68](src/TranslatePreformattedText.user.js)
+- [Translation Crash Guard 2026-12-16_1.0.2](src/TranslationCrashGuard.user.js)
+- [Web Diagnostics 2026-12-16_1.2.32](src/WebDiagnostics.user.js)
+- [YouTube Tools 2026-12-16_1.8.9](src/YouTubeTools.user.js)
+- [Blog Bookmarks 0.5.61](https://raw.githubusercontent.com/ChrisTorng/blog-bookmarks/main/tampermonkey/BlogBookmarks.user.js) (companion repo).
+
+Test: [Hacker News comments](https://news.ycombinator.com/item?id=50797973) — disable menu/comment scripts, reload, restore individually; [BetaCat](https://hackernews.betacat.io/) — disable Blog Bookmarks, reload, then restore. Open a new tab to confirm isolation.
+
 ## 2026-12-13 — Automatic image controls and restricted-site OCR recovery
 
 ## 2026-12-13 — Image OCR buttons on clickable cards

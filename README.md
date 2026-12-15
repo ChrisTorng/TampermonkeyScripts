@@ -67,7 +67,7 @@ Update each script below separately as needed.
 
 ### [Web Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js)
 
-Universal opt-in web diagnostics with automatic running-script and bundled-module versions, a local 30-day recent-version history, optional imported installed-script inventory, default viewport reconstruction, sanitized DOM/CSS, and private paired Cloudflare reporting (one-day retention). Replaces Translation Diagnostics; disable the old script before installing the new one, and pair again if required.
+Universal opt-in web diagnostics with automatic running-script and bundled-module versions, a local 30-day recent-version history, optional imported installed-script inventory, temporary per-tab/page script execution controls (apply and reload), default viewport reconstruction, sanitized DOM/CSS, and private paired Cloudflare reporting (one-day retention). Replaces Translation Diagnostics; disable the old script before installing the new one, and pair again if required.
 
 
 
