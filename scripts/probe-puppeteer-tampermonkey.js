@@ -147,10 +147,10 @@ async function main(){
   try{
     // Google official extension testing API. The debugging pipe is local only.
     // Unsafe extension debugging is restricted to this dedicated isolated profile.
-    const ignored=puppeteer.defaultArgs().filter(x=>x.startsWith('--disable-features=')&&x.includes('Translate'));
+    const ignored=(await puppeteer.defaultArgs({headless:false,enableExtensions:true})).filter(x=>x.startsWith('--disable-features=')&&x.includes('Translate'));
     browser=await puppeteer.launch({executablePath:executable,userDataDir:profile,headless:false,protocolTimeout:45000,pipe:true,enableExtensions:true,
       ignoreDefaultArgs:['--disable-background-networking','--disable-component-extensions-with-background-pages','--enable-automation',...ignored],
-      args:['--enable-unsafe-extension-debugging','--no-first-run','--no-default-browser-check','--lang=en-US',...ignored.map(x=>x.replace(/Translate,?/g,''))]});
+      args:['--enable-unsafe-extension-debugging','--no-first-run','--no-default-browser-check','--lang=en-US',...ignored.map(x=>'--disable-features='+x.replace('--disable-features=','').split(',').filter(v=>v!=='Translate').join(','))]});
     const id=await browser.installExtension(extension);
     stage('EXTENSION_LOADED',{id,packageVersion:manifest.version,browser:await browser.version()});
     const settings=await browser.newPage();
