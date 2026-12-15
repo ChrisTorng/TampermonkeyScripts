@@ -30,7 +30,7 @@ jobs:
       - name: Select browser and fetch official Chrome Web Store CRX
         shell: pwsh
         run: |
-          $exe = if ($env:BROWSER_VARIANT -eq 'cft') { node -p "require('puppeteer').executablePath()" } elseif ($env:NATIVE_BROWSER -eq 'msedge') { "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" } else { "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
+          $exe = if ($env:BROWSER_VARIANT -eq 'cft') { node -e "require('puppeteer').executablePath().then(console.log)" } elseif ($env:NATIVE_BROWSER -eq 'msedge') { "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" } else { "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
           if (!(Test-Path $exe)) { throw "Browser executable missing: $exe" }
           $v = (Get-Item $exe).VersionInfo.ProductVersion
           $id = if ($env:TM_EDITION -eq 'beta') { 'gcalenpjmijncebpfijmoaglllgpjagf' } else { 'dhdgffkkebhmkfjojejmpbldmpobfkfo' }

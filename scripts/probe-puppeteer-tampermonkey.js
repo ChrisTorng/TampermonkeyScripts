@@ -54,42 +54,62 @@ async function registry(page,expected){
     return actual;
   },'Exact version registry not observed',30000);
 }
-async function installViaEditor(browser,id,source,index){
-  const page=await browser.newPage();
-  const base='chrome-extension://'+id+'/options.html';
-  const name=meta(source,'name');
-  try{
-    // SourceMonkey uses this editor navigation, paste event and Ctrl+S,
-    // rather than the unstable .user.js URL interception or managed storage.
-    await page.goto(base+'#nav=dashboard',{waitUntil:'domcontentloaded'});
-    await page.waitForSelector('body');
-    const existing=await page.evaluate(name=>[...document.querySelectorAll('td.script_name')].find(e=>e.innerText.trim()===name)?.innerText,name);
-    if(existing){
-      await page.evaluate(name=>[...document.querySelectorAll('td.script_name')].find(e=>e.innerText.trim()===name).click(),name);
-    }else{
-      await page.goto(base+'#nav=new-user-script+editor',{waitUntil:'domcontentloaded'});
+// SourceMonkey docs/sm-dev-tampermonkey.md, tested upstream with TM 5.5.1.
+// Use only TM's own dashboard in the isolated profile. Verify persisted source.
+async function install(dashboard,source){
+  const name=meta(source,'name'),version=meta(source,'version'),namespace=meta(source,'namespace');
+  const result=await dashboard.evaluate(async ({name,namespace,source})=>{
+    const call=async(method,args)=>chrome.runtime.sendMessage({method,...args});
+    const list=async()=>{
+      const {items}=await call('loadTree',{referrer:'options.scripts.userscripts',complete:true});
+      return items.filter(x=>x.uuid&&x.name===name&&x.namespace===namespace);
+    };
+    const old=await list();
+    if(old.length>1)throw Error('Duplicate '+name);
+    const saved=await call('saveScript',{...(old.length?{uuid:old[0].uuid}:{uuid:'new',new_script:true}),code:source,reload:false});
+    if(!saved?.uuid)throw Error('No saveScript uuid for '+name);
+    const rows=await list(),row=rows[0];
+    const normalize=s=>s.replace(/\r\n/g,'\n');
+    return {unique:rows.length===1&&row.uuid===saved.uuid,enabled:row?.enabled,version:row?.version,
+      exact:!!row&&normalize(row.code)===normalize(source)};
+  },{name,namespace,source});
+  stage('TM_READBACK',{name,...result});
+  assert(result.unique&&result.enabled&&result.exact&&result.version===version,'TM save mismatch: '+name);
+  evidence.installed.push({name,version});save();
+}
+function controls(){
+  const elements=[];
+  function walk(root){
+    for(const e of root.querySelectorAll('*')){
+      if(e.shadowRoot)walk(e.shadowRoot);
+      if(e.matches('cr-toggle,input[type=checkbox],[role=switch],[role=checkbox],#allow-user-scripts')&&e.getBoundingClientRect().width)elements.push(e);
     }
-    await page.waitForFunction(()=>[...document.querySelectorAll('.CodeMirror')].some(e=>e.getBoundingClientRect().width>0),{timeout:25000});
-    const editor=await page.$('.CodeMirror');
-    await editor.click();
-    await page.keyboard.down('Control');await page.keyboard.press('A');await page.keyboard.up('Control');
-    await page.evaluate(pasted=>{
-      const clipboardData=new DataTransfer();
-      clipboardData.setData('text/plain',pasted);
-      document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
-    },source);
-    // Read the editor through CodeMirror's public instance, only to verify exact source.
-    const current=await page.evaluate(()=>[...document.querySelectorAll('.CodeMirror')].find(e=>e.getBoundingClientRect().width>0)?.CodeMirror?.getValue());
-    assert.equal(current?.replace(/\r\n/g,'\n'),source.replace(/\r\n/g,'\n'),'Editor paste did not preserve checkout source');
-    await page.keyboard.down('Control');await page.keyboard.press('S');await page.keyboard.up('Control');
-    await sleep(1500);
-    await page.goto(base+'#nav=dashboard',{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(name=>[...document.querySelectorAll('td.script_name')].filter(e=>e.innerText.trim()===name).length===1,{timeout:30000},name);
-    await capture(page,'installed-'+index);
-    evidence.installed.push({name,version:meta(source,'version')});
-    stage('DASHBOARD_INSTALL_CONFIRMED',{name,version:meta(source,'version')});
-  }catch(e){await capture(page,'editor-blocked-'+index);throw e;}
-  finally{await page.close();}
+  }
+  walk(document);
+  return elements.map(e=>({id:e.id,tag:e.localName,label:e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.parentElement?.innerText?.slice(0,120),checked:e.checked??e.getAttribute('aria-checked')}));
+}
+async function enable(settings){
+  await sleep(1800);
+  stage('SETTINGS',{controls:await settings.evaluate(controls),text:await settings.evaluate(()=>document.body.innerText.slice(0,1200))});
+  const handle=await settings.evaluateHandle(()=>{
+    const candidates=[];
+    function walk(root){
+      for(const e of root.querySelectorAll('*')){
+        if(e.shadowRoot)walk(e.shadowRoot);
+        if(!e.getBoundingClientRect().width)continue;
+        if(e.id==='allow-user-scripts'||(e.matches('cr-toggle,input,[role=switch],[role=checkbox],button')&&
+          /allow user scripts/i.test([e.getAttribute('aria-label'),e.labels?.[0]?.innerText,e.parentElement?.innerText?.slice(0,100)].join(' '))))candidates.push(e);
+      }
+    }
+    walk(document);
+    const row=candidates.find(e=>e.id==='allow-user-scripts')||candidates[0];
+    return row?.shadowRoot?.querySelector('cr-toggle')||row;
+  });
+  if(!handle.asElement())return stage('NO_TOGGLE_CHECK_API');
+  const before=await handle.evaluate(e=>e.checked??e.getAttribute('aria-checked')==='true');
+  if(!before)await handle.asElement().click();
+  await sleep(800);
+  stage('SETTINGS_AFTER',{before,controls:await settings.evaluate(controls)});
 }
 async function main(){
   assert(process.env.TM_EXTENSION_DIR,'Set TM_EXTENSION_DIR to an unpacked official CRX');
@@ -107,7 +127,7 @@ async function main(){
     fs.writeFileSync(pref,JSON.stringify({intl:{accept_languages:'zh-TW,zh',selected_languages:'zh-TW,zh'},translate:{enabled:true},translate_blocked_languages:['zh-TW','zh'],translate_allowlists:{en:'zh-TW'},translate_whitelists:{en:'zh-TW'},translate_recent_target:'zh-TW',translate_recent_targets:['zh-TW']}));
   }
   const puppeteer=require('puppeteer');
-  const executable=process.env.NATIVE_BROWSER_EXE||puppeteer.executablePath();
+  const executable=process.env.NATIVE_BROWSER_EXE||await puppeteer.executablePath();
   evidence.packageVersion=manifest.version;evidence.executable=executable;
   const payload=buildPayload(root);
   const sources=JSON.parse(payload.bytes).scripts.map(x=>Buffer.from(x.source,'base64').toString('utf8'));
@@ -129,39 +149,26 @@ async function main(){
     const settings=await browser.newPage();
     try{
       await settings.goto(scheme+'://extensions/?id='+id);
-      // Traverse only browser UI shadow roots; click the real toggle, never modify preferences to bypass consent.
-      await settings.waitForFunction(()=>{
-        function find(root){if(root.querySelector('#allow-user-scripts'))return root.querySelector('#allow-user-scripts');for(const el of root.querySelectorAll('*'))if(el.shadowRoot){const v=find(el.shadowRoot);if(v)return v;}return null;}
-        return !!find(document);
-      },{timeout:30000});
-      const before=await settings.evaluate(()=>{
-        function find(root){const own=root.querySelector('#allow-user-scripts');if(own)return own;for(const el of root.querySelectorAll('*'))if(el.shadowRoot){const v=find(el.shadowRoot);if(v)return v;}return null;}
-        const el=find(document);const checked=Boolean(el.checked);if(!checked)el.click();return checked;
-      });
-      await settings.waitForFunction(()=>{
-        function find(root){const own=root.querySelector('#allow-user-scripts');if(own)return own;for(const el of root.querySelectorAll('*'))if(el.shadowRoot){const v=find(el.shadowRoot);if(v)return v;}return null;}
-        return !!find(document)?.checked;
-      },{timeout:15000});
-      stage('ALLOW_USER_SCRIPTS_CONFIRMED',{alreadyEnabled:before});
+      await enable(settings);
     }finally{await capture(settings,'extension-settings');await settings.close();}
     const dashboard=await browser.newPage();
     try{
       await dashboard.goto('chrome-extension://'+id+'/options.html#nav=dashboard');
-      const info=await dashboard.evaluate(()=>({id:chrome.runtime.id,version:chrome.runtime.getManifest().version,userScripts:typeof chrome.userScripts}));
+      const info=await dashboard.evaluate(()=>({id:chrome.runtime.id,version:chrome.runtime.getManifest().version,userScripts:typeof chrome.userScripts?.getScripts}));
       assert.equal(info.id,id);assert.equal(info.version,manifest.version);
-      assert.notEqual(info.userScripts,'undefined','userScripts API unavailable');
+      await dashboard.evaluate(async()=>{await chrome.userScripts.getScripts();});
       stage('REAL_EXTENSION_API_CONFIRMED',info);
-    }finally{await capture(dashboard,'dashboard-before');await dashboard.close();}
+    }finally{await capture(dashboard,'dashboard-before');}
     // Canary first; separate environment failure from production script failures.
     const page=await browser.newPage();
     try{
-      await installViaEditor(browser,id,sources[0],0);
+      await install(dashboard,sources[0]);
       const first=await canary(page,origin),second=await canary(page,origin);
       assert.match(first.manager,/Tampermonkey/i);assert.equal(first.version,manifest.version);
       assert.equal(second.count,first.count+1);
       evidence.canary={first,second};
       stage('REAL_TM_EXECUTION_CONFIRMED',evidence.canary);
-      for(let i=1;i<sources.length;i++)await installViaEditor(browser,id,sources[i],i);
+      for(let i=1;i<sources.length;i++)await install(dashboard,sources[i]);
       const last=await canary(page,origin);
       evidence.registry=await registry(page,payload.expected.filter(e=>e.name!=='Coding Diff Optimizer'));
       stage('PRODUCTION_REGISTRY_CONFIRMED',{count:evidence.registry.length,last});
