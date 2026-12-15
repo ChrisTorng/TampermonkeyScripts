@@ -2,6 +2,9 @@
 // Native full-page translation only. No translator API, DOM rewrite or request interception.
 const managedTools=require('./managed-tampermonkey');
 const withTM=process.env.NATIVE_WITH_TM==='1';
+const reusedProfile=process.env.NATIVE_REUSE_TM_PROFILE;
+assertProfile();
+function assertProfile(){if(reusedProfile&&!require('node:fs').existsSync(require('node:path').join(reusedProfile,'.tm-test-profile')))throw Error('Refusing non-test profile');}
 // Branded browser launched as a normal process, then attached via CDP.
 const { chromium } = require('playwright');
 const fs = require('node:fs');
@@ -11,10 +14,10 @@ const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 const channel = process.env.NATIVE_BROWSER || 'msedge';
 const scheme = channel === 'msedge' ? 'edge' : 'chrome';
-const out = path.resolve('test-results/native-translation', channel+(withTM?'-managed':'-baseline'));
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), channel+'-native-'));
+const out = path.resolve(process.env.NATIVE_ARTIFACT_DIR||path.join('test-results/native-translation', channel+(withTM?'-managed':'-baseline')));
+const dir = reusedProfile||fs.mkdtempSync(path.join(os.tmpdir(), channel+'-native-'));
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
-const evidence = {channel, withTM, cases:[], errors:[], managedStatus:withTM?'BLOCKED':'NOT_REQUESTED'};
+const evidence = {channel, withTM:withTM||!!reusedProfile, reusedProfile:!!reusedProfile, cases:[], errors:[], managedStatus:withTM?'BLOCKED':'NOT_REQUESTED'};
 fs.mkdirSync(out,{recursive:true});
 const candidates = channel === 'msedge'
   ? [path.join(process.env['ProgramFiles(x86)']||'C:\\Program Files (x86)','Microsoft','Edge','Application','msedge.exe'),path.join(process.env.ProgramFiles||'C:\\Program Files','Microsoft','Edge','Application','msedge.exe')]
@@ -44,7 +47,7 @@ async function snapshot(page,selector) {
 async function main(){
   assert(executable && fs.existsSync(executable),'Branded browser executable missing: '+channel);
   fs.mkdirSync(path.join(dir,'Default'),{recursive:true});
-  fs.writeFileSync(path.join(dir,'Default','Preferences'),JSON.stringify({
+  if(!reusedProfile)fs.writeFileSync(path.join(dir,'Default','Preferences'),JSON.stringify({
     intl:{accept_languages:'zh-TW,zh',selected_languages:'zh-TW,zh'},
     translate:{enabled:true},translate_blocked_languages:['zh-TW','zh'],
     translate_allowlists:{en:'zh-TW'},translate_whitelists:{en:'zh-TW'},
@@ -55,6 +58,8 @@ async function main(){
   const args=['--remote-debugging-port=0','--user-data-dir='+dir,'--lang=zh-TW',
     '--no-first-run','--no-default-browser-check','--window-size=1280,900','about:blank'];
   evidence.executable=executable;evidence.args=args;
+  // Clear only the stale debugging port marker in this isolated profile.
+  fs.rmSync(path.join(dir,'DevToolsActivePort'),{force:true});
   let managed;
   if(withTM)managed=await managedTools.provision(path.resolve(__dirname,'..'),channel,evidence);
   const child=spawn(executable,args,{stdio:'ignore',windowsHide:false});
@@ -78,6 +83,21 @@ async function main(){
     evidence.browser=await version.locator('body').innerText();
     await capture(version,'version');await version.close();
     if(managed)await managedTools.verifyManaged(context,scheme,managed,evidence,capture);
+    let expected=managed?.expected;
+    if(reusedProfile){
+      expected=managedTools.buildPayload(path.resolve(__dirname,'..')).expected;
+      const p=await context.newPage();
+      try{
+        await p.goto(process.env.NATIVE_PROBE_ORIGIN+'/probe');
+        const value=await until(()=>p.evaluate(()=>{const v=document.documentElement.dataset.tmManagedCanary;return v&&JSON.parse(v);}),30000);
+        assert(value,'BLOCKED: Tampermonkey canary missing after ordinary browser restart');
+        assert.match(value.manager,/Tampermonkey/i);
+        assert.equal(value.version,process.env.NATIVE_EXPECTED_TM_VERSION);
+        assert(value.count>=3,'GM storage not preserved across restart');
+        evidence.restart={canary:value,registry:await managedTools.verifyRegistry(p,expected.filter(e=>e.name!=='Coding Diff Optimizer'))};
+        console.log('REAL_TM_RESTART_CONFIRMED',JSON.stringify(value));
+      }finally{await capture(p,'restart-canary');await p.close();}
+    }
     save();
     // Real live HTTPS pages; avoid localhost, fake origins, and routed documents.
     const cases=[
@@ -91,7 +111,7 @@ async function main(){
       try{
         await page.goto(c.url,{waitUntil:'domcontentloaded',timeout:30000});
         await page.locator(c.selector).first().waitFor({state:'visible',timeout:10000});
-        if(managed) result.registry=await managedTools.verifyRegistry(page,managed.expected.filter(e=>e.name!=='Coding Diff Optimizer'||c.label==='github-issue-1641'));
+        if(expected) result.registry=await managedTools.verifyRegistry(page,expected.filter(e=>e.name!=='Coding Diff Optimizer'||c.label==='github-issue-1641'));
         result.initial=await snapshot(page,c.selector);
         if(result.initial.latin<100)throw Error('English source not established');
         // Require substantial newly translated visible prose, not just a lang change.
