@@ -1,0 +1,45 @@
+name: Native Edge math translation experiment
+on:
+  pull_request:
+  push:
+    branches: ['test/real-tampermonkey-playwright']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  edge:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        with-tm: ['0', '1']
+    env:
+      EDGE_WITH_TM: ${{ matrix.with-tm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright
+      - name: Enable native translation and install official extension on disposable runner only
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name TranslateEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+          if ($env:EDGE_WITH_TM -eq '1') {
+            $extensions = Join-Path $key 'ExtensionInstallForcelist'
+            New-Item -Path $extensions -Force | Out-Null
+            New-ItemProperty -Path $extensions -Name '1' -Value 'iikmkjmpaadaobahmlepeloendndfphd' -PropertyType String -Force | Out-Null
+          }
+      - name: Real Microsoft Edge native translation (not Chromium)
+        run: node scripts/probe-edge-native-translation.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-native-translation-tm-${{ matrix.with-tm }}
+          path: test-results/edge-translation
+          if-no-files-found: warn
+          retention-days: 7

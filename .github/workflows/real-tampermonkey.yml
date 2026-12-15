@@ -1,0 +1,61 @@
+name: Real Tampermonkey browser tests
+on:
+  pull_request:
+  push:
+    branches: [main, 'test/real-tampermonkey-playwright']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tampermonkey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TM_E2E_REQUIRED: '1'
+      TM_ARTIFACT_DIR: test-results/tampermonkey
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install Playwright and its Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright --version
+          npx playwright install --with-deps chromium
+      - name: Download official Tampermonkey CRX from Chrome Web Store
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TM_EXTENSION_DIR="$RUNNER_TEMP/tampermonkey-extension"
+          echo "TM_EXTENSION_DIR=$TM_EXTENSION_DIR" >> "$GITHUB_ENV"
+          VERSION=$(node -p "require('child_process').execFileSync(require('playwright').chromium.executablePath(), ['--version'], {encoding:'utf8'}).match(/\\d+\\.\\d+\\.\\d+\\.\\d+/)[0]")
+          curl --fail --location --retry 3 --get 'https://clients2.google.com/service/update2/crx' \
+            --data-urlencode 'response=redirect' --data-urlencode "prodversion=$VERSION" \
+            --data-urlencode 'acceptformat=crx3' \
+            --data-urlencode 'x=id=dhdgffkkebhmkfjojejmpbldmpobfkfo&uc' \
+            --output "$RUNNER_TEMP/tampermonkey.crx"
+          sha256sum "$RUNNER_TEMP/tampermonkey.crx"
+          python3 - <<'PY'
+          import io, json, os, pathlib, struct, zipfile
+          data = pathlib.Path(os.environ['RUNNER_TEMP'], 'tampermonkey.crx').read_bytes()
+          magic, version, length = struct.unpack_from('<4sII', data)
+          assert magic == b'Cr24' and version == 3, 'Expected CRX3'
+          target = pathlib.Path(os.environ['TM_EXTENSION_DIR'])
+          target.mkdir()
+          with zipfile.ZipFile(io.BytesIO(data[12+length:])) as archive:
+              archive.extractall(target)
+          manifest = json.loads((target / 'manifest.json').read_text())
+          assert manifest['manifest_version'] == 3
+          print('Tampermonkey:', manifest['version'])
+          PY
+      - name: Run real extension tests in headed Chromium
+        run: xvfb-run -a node --test --test-concurrency=1 scripts/test-real-tampermonkey.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tampermonkey-browser-evidence
+          path: test-results/tampermonkey
+          if-no-files-found: warn
+          retention-days: 7
