@@ -99,6 +99,13 @@ async function main(){
       }finally{await capture(p,'restart-canary');await p.close();}
     }
     save();
+    await runCases(context,expected,evidence,capture,save);
+  }finally{
+    if(browser)await browser.close().catch(()=>{});
+    child.kill();if(managed)await managed.cleanup();save();
+  }
+}
+async function runCases(context,expected,evidence,capture,save){
     // Real live HTTPS pages; avoid localhost, fake origins, and routed documents.
     const cases=[
       {label:'english-control',url:'https://www.iana.org/help/example-domains',selector:'main'},
@@ -110,9 +117,9 @@ async function main(){
       const result={...c,status:'BLOCKED'};evidence.cases.push(result);
       try{
         await page.goto(c.url,{waitUntil:'domcontentloaded',timeout:30000});
-        await page.locator(c.selector).first().waitFor({state:'visible',timeout:10000});
-        if(expected) result.registry=await managedTools.verifyRegistry(page,expected.filter(e=>e.name!=='Coding Diff Optimizer'||c.label==='github-issue-1641'));
+        await page.waitForSelector(c.selector,{timeout:10000});
         result.initial=await snapshot(page,c.selector);
+        if(expected) result.registry=await managedTools.verifyRegistry(page,expected.filter(e=>e.name!=='Coding Diff Optimizer'||c.label==='github-issue-1641'));
         if(result.initial.latin<100)throw Error('English source not established');
         // Require substantial newly translated visible prose, not just a lang change.
         const translated=await until(async()=>{
@@ -129,13 +136,10 @@ async function main(){
     const internals=await context.newPage();
     await internals.goto(scheme+'://translate-internals/').catch(e=>evidence.errors.push(String(e)));
     await capture(internals,'translate-internals');
-    evidence.internals=await internals.locator('body').innerText({timeout:5000}).catch(()=>null);
-    save();
+    evidence.internals=await internals.evaluate(()=>document.body.innerText).catch(()=>null);
+    await internals.close();save();
     assert(evidence.cases[0].status==='NATIVE_TRANSLATION_OBSERVED','Native translation not proven in English control');
     assert(evidence.cases.every(c=>c.status==='NATIVE_TRANSLATION_OBSERVED'),'One or more live cases blocked');
-  }finally{
-    if(browser)await browser.close().catch(()=>{});
-    child.kill();if(managed)await managed.cleanup();save();
-  }
 }
-main().catch(e=>{evidence.errors.push(String(e));save();console.error(e);process.exitCode=1;});
+module.exports={runCases};
+if(require.main===module)main().catch(e=>{evidence.errors.push(String(e));save();console.error(e);process.exitCode=1;});

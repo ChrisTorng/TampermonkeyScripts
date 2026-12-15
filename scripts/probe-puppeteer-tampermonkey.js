@@ -28,10 +28,13 @@ async function capture(page,label){
 }
 async function canary(page,origin){
   await page.goto(origin+'/probe',{waitUntil:'load'});
-  return wait(()=>page.evaluate(()=>{
+  let last=Date.now();
+  return wait(async()=>{
+    if(Date.now()-last>4500){await page.reload({waitUntil:'load'});last=Date.now();}
+    return page.evaluate(()=>{
     const v=document.documentElement.dataset.tmManagedCanary;
     return v&&JSON.parse(v);
-  }),'canary not executing through real Tampermonkey',25000);
+  });},'canary not executing through real Tampermonkey',25000);
 }
 async function registry(page,expected){
   return wait(async()=>{
@@ -56,6 +59,19 @@ async function registry(page,expected){
 const {install}=require('./tm-dashboard');
 async function enable(settings){
   await settings.bringToFront();
+  if(process.env.BROWSER_VARIANT==='cft'){
+    const locate=()=>settings.evaluate(()=>{
+      const row=document.querySelector('extensions-manager')?.shadowRoot?.querySelector('extensions-detail-view')?.shadowRoot?.querySelector('#allow-user-scripts');
+      if(!row||!row.getBoundingClientRect().width)return null;
+      row.scrollIntoView({block:'center'});
+      const rect=row.getBoundingClientRect();
+      return {checked:row.checked,x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    });
+    const row=await wait(locate,'Chrome extension details');
+    if(!row.checked)await settings.mouse.click(row.x,row.y);
+    await wait(async()=>(await locate())?.checked,'Chrome user scripts');
+    return stage('USER_SCRIPTS_ENABLED');
+  }
   {
     // Edge renders extension details inside a closed root-app shadow tree.
     const cdp=await settings.createCDPSession();
@@ -131,9 +147,10 @@ async function main(){
   try{
     // Google official extension testing API. The debugging pipe is local only.
     // Unsafe extension debugging is restricted to this dedicated isolated profile.
+    const ignored=puppeteer.defaultArgs().filter(x=>x.startsWith('--disable-features=')&&x.includes('Translate'));
     browser=await puppeteer.launch({executablePath:executable,userDataDir:profile,headless:false,protocolTimeout:45000,pipe:true,enableExtensions:true,
-      ignoreDefaultArgs:['--disable-background-networking','--disable-component-extensions-with-background-pages','--enable-automation','--disable-features=Translate'],
-      args:['--enable-unsafe-extension-debugging','--no-first-run','--no-default-browser-check','--lang=en-US']});
+      ignoreDefaultArgs:['--disable-background-networking','--disable-component-extensions-with-background-pages','--enable-automation',...ignored],
+      args:['--enable-unsafe-extension-debugging','--no-first-run','--no-default-browser-check','--lang=en-US',...ignored.map(x=>x.replace(/Translate,?/g,''))]});
     const id=await browser.installExtension(extension);
     stage('EXTENSION_LOADED',{id,packageVersion:manifest.version,browser:await browser.version()});
     const settings=await browser.newPage();
@@ -153,6 +170,7 @@ async function main(){
     const page=await browser.newPage();
     try{
       evidence.installed.push(await install(dashboard,sources[0],stage));
+      stage('TM_REGISTERED',{scripts:await dashboard.evaluate(async()=>(await chrome.userScripts.getScripts()).map(x=>x.id))});
       const first=await canary(page,origin),second=await canary(page,origin);
       assert.match(first.manager,/Tampermonkey/i);assert.equal(first.version,manifest.version);
       assert.equal(second.count,first.count+1);
@@ -164,6 +182,11 @@ async function main(){
       stage('PRODUCTION_REGISTRY_CONFIRMED',{count:evidence.registry.length,last});
       await capture(page,'registry');
     }finally{await capture(page,'canary-final');await page.close();}
+    evidence.live={cases:[],errors:[]};
+    try{
+      await require('./probe-native-browser-translation').runCases(browser,payload.expected,evidence.live,capture,save);
+      stage('IN_SESSION_NATIVE_PASSED');
+    }catch(error){stage('IN_SESSION_NATIVE_FAILED',{error:String(error)});}
     await browser.close();browser=null;
     // Reopen the same dedicated profile as a normal browser and attach via Playwright CDP.
     // This is an independent restart check: no Puppeteer extension loading or reinstallation.
@@ -179,6 +202,7 @@ async function main(){
     });
     evidence.nativeExit=result;
     assert.equal(result,0,'Native translation or restart validation did not pass');
+    assert(evidence.stages.some(x=>x.name==='IN_SESSION_NATIVE_PASSED'),'In-session translation failed');
     stage('NATIVE_TRANSLATION_PASSED');
   }finally{
     if(browser)await browser.close().catch(()=>{});
