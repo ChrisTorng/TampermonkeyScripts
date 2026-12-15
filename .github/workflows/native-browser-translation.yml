@@ -1,0 +1,39 @@
+name: Native Edge and Chrome translation baseline
+on:
+  push:
+    branches: ['test/real-tampermonkey-playwright']
+    paths: ['scripts/probe-native-browser-translation.js', '.github/workflows/native-browser-translation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [msedge, chrome]
+    env:
+      NATIVE_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright
+      - name: Enable browser native translation on disposable runner
+        shell: pwsh
+        run: |
+          $key = if ($env:NATIVE_BROWSER -eq 'msedge') { 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' } else { 'HKLM:\SOFTWARE\Policies\Google\Chrome' }
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name TranslateEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+      - run: node --check scripts/probe-native-browser-translation.js
+      - run: node scripts/probe-native-browser-translation.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-translation-${{ matrix.browser }}
+          path: test-results/native-translation
+          retention-days: 7
