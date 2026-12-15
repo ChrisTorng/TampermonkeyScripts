@@ -1,5 +1,7 @@
 'use strict';
-// Native full-page translation only. No translator API, extension, DOM rewrite or request interception.
+// Native full-page translation only. No translator API, DOM rewrite or request interception.
+const managedTools=require('./managed-tampermonkey');
+const withTM=process.env.NATIVE_WITH_TM==='1';
 // Branded browser launched as a normal process, then attached via CDP.
 const { chromium } = require('playwright');
 const fs = require('node:fs');
@@ -9,10 +11,10 @@ const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 const channel = process.env.NATIVE_BROWSER || 'msedge';
 const scheme = channel === 'msedge' ? 'edge' : 'chrome';
-const out = path.resolve('test-results/native-translation', channel);
+const out = path.resolve('test-results/native-translation', channel+(withTM?'-managed':'-baseline'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), channel+'-native-'));
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
-const evidence = {channel, cases:[], errors:[]};
+const evidence = {channel, withTM, cases:[], errors:[], managedStatus:withTM?'BLOCKED':'NOT_REQUESTED'};
 fs.mkdirSync(out,{recursive:true});
 const candidates = channel === 'msedge'
   ? [path.join(process.env['ProgramFiles(x86)']||'C:\\Program Files (x86)','Microsoft','Edge','Application','msedge.exe'),path.join(process.env.ProgramFiles||'C:\\Program Files','Microsoft','Edge','Application','msedge.exe')]
@@ -53,6 +55,8 @@ async function main(){
   const args=['--remote-debugging-port=0','--user-data-dir='+dir,'--lang=zh-TW',
     '--no-first-run','--no-default-browser-check','--window-size=1280,900','about:blank'];
   evidence.executable=executable;evidence.args=args;
+  let managed;
+  if(withTM)managed=await managedTools.provision(path.resolve(__dirname,'..'),channel,evidence);
   const child=spawn(executable,args,{stdio:'ignore',windowsHide:false});
   child.on('error',e=>evidence.errors.push(String(e)));
   let browser;
@@ -73,6 +77,8 @@ async function main(){
     await version.goto(scheme+'://version/');
     evidence.browser=await version.locator('body').innerText();
     await capture(version,'version');await version.close();
+    if(managed)await managedTools.verifyManaged(context,scheme,managed,evidence,capture);
+    save();
     // Real live HTTPS pages; avoid localhost, fake origins, and routed documents.
     const cases=[
       {label:'english-control',url:'https://www.iana.org/help/example-domains',selector:'main'},
@@ -85,6 +91,7 @@ async function main(){
       try{
         await page.goto(c.url,{waitUntil:'domcontentloaded',timeout:30000});
         await page.locator(c.selector).first().waitFor({state:'visible',timeout:10000});
+        if(managed) result.registry=await managedTools.verifyRegistry(page,managed.expected.filter(e=>e.name!=='Coding Diff Optimizer'||c.label==='github-issue-1641'));
         result.initial=await snapshot(page,c.selector);
         if(result.initial.latin<100)throw Error('English source not established');
         // Require substantial newly translated visible prose, not just a lang change.
@@ -108,7 +115,7 @@ async function main(){
     assert(evidence.cases.every(c=>c.status==='NATIVE_TRANSLATION_OBSERVED'),'One or more live cases blocked');
   }finally{
     if(browser)await browser.close().catch(()=>{});
-    child.kill();save();
+    child.kill();if(managed)await managed.cleanup();save();
   }
 }
 main().catch(e=>{evidence.errors.push(String(e));save();console.error(e);process.exitCode=1;});
