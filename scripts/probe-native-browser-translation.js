@@ -139,7 +139,7 @@ async function runCases(context,expected,evidence,capture,save){
         if(!response||!response.ok())throw Error('Unexpected HTTP status '+response?.status());
         // Capture response evidence without routing, translating or rewriting the page.
         const original=await response.text();
-        result.sourceLang=original.match(/<html\b[^>]*?\slang\s*=\s*["']([^"']+)/i)?.[1]||'';
+        result.sourceLang=original.match(/<html\b[^>]*?\slang\s*=\s*["']([^"']+)/i)?.[1]?.trim()||'';
         const prose=original.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ');
         result.sourceLatin=(prose.match(/[a-z]/gi)||[]).length;
         result.sourceHan=(prose.match(/\p{Script=Han}/gu)||[]).length;
