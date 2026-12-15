@@ -7,8 +7,8 @@ const { createHarness } = require('./dom-harness');
 
 const script = fs.readFileSync(path.join(__dirname, '../src/WebDiagnostics.user.js'), 'utf8');
 
-function run(url, setup = () => {}, seededValues = null) {
-    const h = createHarness({ url });
+function run(url, setup = () => {}, seededValues = null, options = {}) {
+    const h = createHarness({ url, ...options });
     const values = seededValues instanceof Map ? seededValues : new Map(seededValues || []);
     const clock = { now: Date.now() };
     h.context.Date = class extends Date { static now() { return clock.now; } };
@@ -833,13 +833,13 @@ test('full reports include imported inventory timestamp and default screenshot c
 
 
 test('running versions are collected through shared document events and preserve standalone/bundle duplicates', async () => {
-    const { render } = require('./userscript-registry');
+    const { inject } = require('./userscript-registry');
     const { h, calls } = run('https://example.org/', h => {
         h.context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options.detail; } };
     });
     const header = '// ==UserScript==\n// @name Example Script\n// @namespace example\n// @version 2026-12-13_1.0.1\n// ==/UserScript==';
-    vm.runInNewContext(render(header), h.context);
-    vm.runInNewContext(render(header, '2026-12-13_1.0.39'), h.context);
+    vm.runInNewContext(inject(header), h.context);
+    vm.runInNewContext(inject(header, '2026-12-13_1.0.39'), h.context);
     h.document.getElementById('tm-webdiag-toggle').click();
     await Promise.resolve();
     h.document.getElementById('tm-webdiag-submit').click();
@@ -873,13 +873,13 @@ test('recent version registry retains observations across pages, accepts plain s
 });
 
 test('existing delayed snapshot observes versions without uploading and avoids repeated writes', () => {
-    const { render } = require('./userscript-registry');
+    const { inject } = require('./userscript-registry');
     const seed = new Map();
     const { h, calls, values } = run('https://example.org/', h => {
         h.context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options.detail; } };
     }, seed);
     const header = '// ==UserScript==\n// @name Blog Bookmarks\n// @namespace example\n// @version 0.5.57\n// ==/UserScript==';
-    vm.runInNewContext(render(header), h.context);
+    vm.runInNewContext(inject(header), h.context);
     h.runAllTimeouts();
     const recent = values.get('tm-webdiag-recent-versions-v1');
     assert(recent.some(item => item.name === 'Blog Bookmarks'));
@@ -933,4 +933,62 @@ test('lightweight recovery report skips expensive capture and does not claim a f
     assert.equal(report.userscriptInventory.running.status, 'skipped-lightweight');
     assert.equal(clones, 0);
     assert.equal(renders, 0);
+});
+
+test('script control panel stages trusted changes, reloads, keeps protected diagnostic and restores bundle modules', () => {
+    const { inject } = require('./userscript-registry');
+    const key = 'tm-webdiag:execution:v1';
+    const url = 'https://example.org/article?q=1#section';
+    const bundleId = ['https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one','Shared Floating Menu — All in One',false];
+    const moduleId = ['http://tampermonkey.net/','Force Dark Mode',true];
+    const legacyId = ['test','Legacy',false];
+    const setup = h => { h.context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options.detail; } }; };
+    const header = ([ns, name]) => '// ==UserScript==\n// @namespace ' + ns + '\n// @name ' + name + '\n// @version 1.0.0\n// ==/UserScript==';
+    function register(h, id) {
+        vm.runInNewContext(inject(header(id), id[2] ? '2026-12-16_1.0.61' : null), h.context);
+    }
+    const trusted = (h, id) => h.document.getElementById(id).dispatchEvent({type:'click', isTrusted:true});
+    const find = (h,id) => h.document.getElementById('tm-webdiag-script-list').children
+        .map(row => row.children[0]).find(input => input.getAttribute('data-script-id') === JSON.stringify(id));
+    function open(h) {
+        trusted(h,'tm-webdiag-toggle');
+        trusted(h,'tm-webdiag-script-toggle');
+    }
+    const {h} = run(url,setup);
+    register(h,bundleId); register(h,moduleId);
+    h.document.addEventListener('tm-webdiag:versions:request:v1', event => {
+        h.document.dispatchEvent(new h.context.CustomEvent('tm-webdiag:versions:response:v1', {detail:JSON.stringify({
+            request:event.detail,name:legacyId[1],namespace:legacyId[0],version:'1.0.0',bundledIn:null
+        })}));
+    });
+    open(h);
+    const diag = find(h,['https://github.com/ChrisTorng/TampermonkeyScripts','Web Diagnostics',false]);
+    assert(diag.checked && diag.disabled);
+    assert(find(h,legacyId).disabled);
+    assert(find(h,moduleId).checked);
+    // Untrusted page event must not disable scripts or reload.
+    h.document.getElementById('tm-webdiag-disable-all').dispatchEvent({type:'click',isTrusted:false});
+    assert(find(h,moduleId).checked);
+    trusted(h,'tm-webdiag-disable-all');
+    assert.equal(find(h,moduleId).checked,false);
+    assert.equal(h.sessionStorage.getItem(key),null, 'draft must not affect storage before Apply');
+    trusted(h,'tm-webdiag-apply-scripts');
+    assert.equal(h.location.reloadCallCount,1);
+    const saved = h.sessionStorage.getItem(key);
+    assert(JSON.parse(saved).all);
+    const next = run(url,setup,null,{navigationType:'reload',sessionStorageSeed:{[key]:saved}}).h;
+    register(next,bundleId); // A gated bundle never starts its children.
+    open(next);
+    assert.equal(find(next,moduleId).checked,false);
+    const restore = find(next,moduleId);
+    restore.checked = true;
+    restore.dispatchEvent({type:'change',isTrusted:true});
+    assert(find(next,bundleId).checked, 'enabling a child must enable the containing bundle');
+    trusted(next,'tm-webdiag-apply-scripts');
+    const state = JSON.parse(next.sessionStorage.getItem(key));
+    assert(state.overrides.some(a => a[0] === JSON.stringify(bundleId) && a[1]));
+    assert(state.overrides.some(a => a[0] === JSON.stringify(moduleId) && a[1]));
+    trusted(next,'tm-webdiag-enable-all');
+    trusted(next,'tm-webdiag-apply-scripts');
+    assert.equal(next.sessionStorage.getItem(key), null);
 });

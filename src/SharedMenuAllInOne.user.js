@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-13_1.0.60
+// @version      2026-12-16_1.0.61
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -36,16 +36,84 @@
 // ==/UserScript==
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-13_1.0.60","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-16_1.0.61","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -53,7 +121,7 @@
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-13_1.0.60";
+        const id = "tm-shared-menu-build-" + "2026-12-16_1.0.61";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -85,16 +153,84 @@
 
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-13_1.3.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.60"});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-16_1.3.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-16_1.0.61"});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
@@ -961,6 +1097,9 @@
     onDocumentReady(createFloatingGoButton);
 })();
 
+})();
+// END TM SCRIPT EXECUTION GATE
+
         } catch (error) { console.error("SharedMenuAllInOne: AllGoInternetArchive failed", error); }
     }
     // END BUNDLED AllGoInternetArchive
@@ -971,16 +1110,84 @@
 
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"InternetArchive Redirect","version":"2026-12-13_1.5.26","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.60"});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"InternetArchive Redirect","version":"2026-12-16_1.5.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-16_1.0.61"});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -1715,6 +1922,9 @@
     window.location.replace(archiveUrl);
 })();
 
+})();
+// END TM SCRIPT EXECUTION GATE
+
         } catch (error) { console.error("SharedMenuAllInOne: InternetArchive failed", error); }
     }
     // END BUNDLED InternetArchive
@@ -1725,16 +1935,84 @@
 
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Mobile View","version":"2026-12-13_2.1.37","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.60"});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"Force Mobile View","version":"2026-12-16_2.1.38","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-16_1.0.61"});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -3567,6 +3845,9 @@
     onDocumentReady(createFloatingToggleButton);
 })();
 
+})();
+// END TM SCRIPT EXECUTION GATE
+
         } catch (error) { console.error("SharedMenuAllInOne: ForceMobileView failed", error); }
     }
     // END BUNDLED ForceMobileView
@@ -3577,16 +3858,84 @@
 
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Force Dark Mode","version":"2026-12-13_2.0.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-13_1.0.60"});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"Force Dark Mode","version":"2026-12-16_2.0.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-16_1.0.61"});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -4435,6 +4784,9 @@
     }
 })();
 
+})();
+// END TM SCRIPT EXECUTION GATE
+
         } catch (error) { console.error("SharedMenuAllInOne: ForceDarkMode failed", error); }
     }
     // END BUNDLED ForceDarkMode
@@ -4445,16 +4797,84 @@
 
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Translate Preformatted Text","version":"2026-12-13_1.5.67","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.60"});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"Translate Preformatted Text","version":"2026-12-16_1.5.68","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-16_1.0.61"});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -7726,6 +8146,9 @@
     });
 })();
 
+})();
+// END TM SCRIPT EXECUTION GATE
+
         } catch (error) { console.error("SharedMenuAllInOne: TranslatePreformattedText failed", error); }
     }
     // END BUNDLED TranslatePreformattedText
@@ -7736,16 +8159,84 @@
 
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Image Text OCR","version":"2026-12-13_1.0.21","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-13_1.0.60"});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"Image Text OCR","version":"2026-12-16_1.0.22","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-16_1.0.61"});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -9230,14 +9721,17 @@
     else if(document.body)init();
 })();
 
+})();
+// END TM SCRIPT EXECUTION GATE
+
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-13_1.0.60" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-16_1.0.61" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-13_1.0.60";
+        const installedVersion = "2026-12-16_1.0.61";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
@@ -9367,3 +9861,5 @@
     observer.observe(document, { childList: true, subtree: true, characterData: true });
 })(runBundle);
 })();
+})();
+// END TM SCRIPT EXECUTION GATE

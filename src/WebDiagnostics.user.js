@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-13_1.2.31
+// @version      2026-12-16_1.2.32
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -17,16 +17,84 @@
 // ==/UserScript==
 
 // BEGIN TM SCRIPT VERSION REGISTRY
-;(function register(record) {
+;(function () {
+const tmWebdiagControl = (function register(record) {
+    const key = 'tm-webdiag:execution:v1';
+    const identity = item => JSON.stringify([item.namespace, item.name, item.bundledIn !== null]);
+    const protectedId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts', 'Web Diagnostics', false]);
+    const validId = id => {
+        try {
+            if (typeof id !== 'string' || id.length > 1100) return false;
+            const a = JSON.parse(id);
+            return Array.isArray(a) && a.length === 3 && typeof a[0] === 'string' && a[0].length <= 300
+                && typeof a[1] === 'string' && a[1].length > 0 && a[1].length <= 200 && typeof a[2] === 'boolean'
+                && JSON.stringify(a) === id;
+        } catch (_) { return false; }
+    };
+    const fresh = () => ({ all: false, overrides: [], known: [] });
+    let scope = 'unavailable', storage, page, navigationType;
+    try {
+        const root = window.top || window;
+        const topLevel = root === window;
+        // Accessing a cross-origin top URL throws; never guess its policy.
+        page = topLevel ? location.href : root.location.href;
+        storage = topLevel ? sessionStorage : root.sessionStorage;
+        navigationType = (topLevel ? window.performance : root.performance)?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (storage && typeof page === 'string') scope = topLevel ? 'top' : 'same-origin-frame';
+    } catch (_) { scope = 'unavailable'; }
+    function read() {
+        if (!storage || scope === 'unavailable') return { ...fresh(), available: false };
+        try {
+            const raw = storage.getItem(key);
+            if (!raw) return { ...fresh(), available: true };
+            if (raw.length > 300000) return { ...fresh(), available: true };
+            const value = JSON.parse(raw);
+            // Re-read the current top URL, including query and fragment, for SPA changes.
+            const url = scope === 'top' ? location.href : window.top.location.href;
+            if (value?.url !== url || typeof value.all !== 'boolean' || !Array.isArray(value.overrides) ||
+                !Array.isArray(value.known)) return { ...fresh(), available: true };
+            return { available: true, all: value.all,
+                overrides: value.overrides.slice(0, 200).filter(a => Array.isArray(a) && a.length === 2 &&
+                    validId(a[0]) && a[0] !== protectedId && typeof a[1] === 'boolean'),
+                known: [...new Set(value.known.slice(0, 200).filter(validId))] };
+        } catch (_) { return { ...fresh(), available: false }; }
+    }
+    function choice(state, id) {
+        return id === protectedId || (state.overrides.find(a => a[0] === id)?.[1] ?? !state.all);
+    }
+    function save(state) {
+        // Only the diagnostic panel/menu invokes this, after a trusted user action.
+        if (scope !== 'top' || !storage) return false;
+        try {
+            const overrides = state.overrides.filter(a => validId(a[0]) && a[0] !== protectedId &&
+                typeof a[1] === 'boolean' && a[1] === state.all).slice(0, 200);
+            if (!state.all && !overrides.length) storage.removeItem(key);
+            else storage.setItem(key, JSON.stringify({ url: location.href, all: state.all, overrides,
+                known: [...new Set(state.known.filter(validId))].slice(0, 200) }));
+            return true;
+        } catch (_) { return false; }
+    }
+    const id = identity(record);
+    // Fresh navigation (including opener-created tabs) starts normally. Only
+    // a reload may apply a saved setting. The diagnostic clears inherited state.
+    const reload = !navigationType || navigationType === 'reload';
+    if (!reload && scope === 'top' && id === protectedId) {
+        try { if (storage.getItem(key)) storage.removeItem(key); } catch (_) {}
+    }
+    const state = reload ? read() : { ...fresh(), available: scope !== 'unavailable' };
+    const enabled = choice(state, id);
+    const control = { protocol: 1, enabled, scope: state.available ? scope : 'unavailable' };
     try {
         document.addEventListener('tm-webdiag:versions:request:v1', event => {
             if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
             document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
-                detail: JSON.stringify({ request: event.detail, ...record })
+                detail: JSON.stringify({ request: event.detail, ...record, control })
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"Web Diagnostics","version":"2026-12-13_1.2.31","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+    return { enabled, read, save, choice, identity, validId, protectedId, fresh };
+})({"name":"Web Diagnostics","version":"2026-12-16_1.2.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
 (function () {
@@ -34,7 +102,7 @@
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-13_1.2.31';
+    const VERSION = '2026-12-16_1.2.32';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -224,6 +292,7 @@
     let latestResult = '';
     let onResult = () => {};
     let openReportPanel = () => {};
+    let openScriptControls = () => {};
     function showResult(message) { latestResult = message; onResult(message); }
     const snapshots = [];
     const events = [];
@@ -813,7 +882,10 @@
                     !(data.bundledIn === null || (typeof data.bundledIn === 'string' &&
                         /^\d{4}-\d{2}-\d{2}_\d+\.\d+\.\d+$/.test(data.bundledIn)))) return;
                 scripts.push({ name: data.name, namespace: data.namespace, version: data.version,
-                    bundledIn: data.bundledIn });
+                    bundledIn: data.bundledIn,
+                    control: data.control?.protocol === 1 && typeof data.control.enabled === 'boolean'
+                        && ['top', 'same-origin-frame', 'unavailable'].includes(data.control.scope)
+                        ? { protocol: 1, enabled: data.control.enabled, scope: data.control.scope } : null });
             } catch (_) { /* Ignore malformed page events. */ }
         };
         if (typeof CustomEvent !== 'function') return { status: 'unavailable', scripts };
@@ -862,6 +934,13 @@
             return { status: 'observed-recently-not-installed-inventory', retentionDays: RECENT_VERSION_DAYS, scripts: recent };
         } catch (_) { return { status: 'storage-unavailable', scripts: [] }; }
     }
+    function debugControlReport() {
+        const state = tmWebdiagControl.read();
+        // Only script identities, never the page URL or raw storage.
+        return { protocol: 1, available: state.available, defaultEnabled: !state.all,
+            overrides: state.overrides };
+    }
+
     function scriptInventory() {
         const saved = GM_getValue(INVENTORY_KEY, null);
         const info = typeof GM_info === 'object' && GM_info ? GM_info : {};
@@ -871,6 +950,7 @@
             managerVersion: typeof info.version === 'string' ? info.version : null,
             runningDiagnostic: { name: 'Web Diagnostics', version: VERSION, enabled: true },
             running,
+            debugControl: debugControlReport(),
             recent: rememberRunningVersions(running),
             status: saved && Array.isArray(saved.scripts) ? 'imported-snapshot-not-live' : 'not-imported',
             snapshot: saved && Array.isArray(saved.scripts) ? saved : null
@@ -893,6 +973,7 @@
             userscriptInventory: {
                 runningDiagnostic: { name: 'Web Diagnostics', version: VERSION, enabled: true },
                 running: { status: 'skipped-lightweight', scripts: [] },
+                debugControl: debugControlReport(),
                 recent: { status: 'cached-only', scripts: Array.isArray(recent) ? recent.slice(0, RECENT_VERSION_LIMIT) : [] }
             },
             snapshots: [], longTasks: longTasks.slice(),
@@ -1178,6 +1259,146 @@
             clearInventory.hidden = !saved;
         };
         refreshInventory();
+        const debugSection = document.createElement('div');
+        debugSection.id = 'tm-webdiag-script-controls';
+        const debugToggle = document.createElement('button');
+        debugToggle.id = 'tm-webdiag-script-toggle';
+        debugToggle.type = 'button';
+        debugToggle.textContent = '腳本除錯設定';
+        const debugContent = document.createElement('div');
+        debugContent.id = 'tm-webdiag-script-content';
+        debugContent.hidden = true;
+        debugContent.style.setProperty('display', 'none', 'important');
+        debugToggle.setAttribute('aria-expanded', 'false');
+        const debugHelp = document.createElement('p');
+        debugHelp.textContent = '僅限本分頁與網址；需套用重整。不支援舊版、跨來源 iframe 或 TM 預先載入的 @require。';
+        const debugList = document.createElement('div');
+        debugList.id = 'tm-webdiag-script-list';
+        const debugStatus = document.createElement('p');
+        debugStatus.setAttribute('aria-live', 'polite');
+        const debugButtons = document.createElement('div');
+        debugButtons.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px';
+        const debugButton = (id, text) => {
+            const button = document.createElement('button');
+            button.type = 'button'; button.id = id; button.textContent = text;
+            debugButtons.appendChild(button);
+            return button;
+        };
+        const enableAll = debugButton('tm-webdiag-enable-all', '全部啟用');
+        const disableAll = debugButton('tm-webdiag-disable-all', '全部停用');
+        const applyDebug = debugButton('tm-webdiag-apply-scripts', '套用並重整');
+        debugContent.appendChild(debugHelp);
+        debugContent.appendChild(debugButtons);
+        debugContent.appendChild(debugStatus);
+        debugContent.appendChild(debugList);
+        debugSection.appendChild(debugToggle);
+        debugSection.appendChild(debugContent);
+        let draft = null, observedRows = [], draftUrl = '', initial = '';
+        const bundleId = JSON.stringify(['https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one',
+            'Shared Floating Menu — All in One', false]);
+        const isModule = id => { const [ns, , bundled] = JSON.parse(id); return bundled && ['http://tampermonkey.net/', 'https://github.com/ChrisTorng/TampermonkeyScripts'].includes(ns); };
+        const toKey = item => tmWebdiagControl.identity(item);
+        function setChoice(id, checked) {
+            draft.overrides = draft.overrides.filter(a => a[0] !== id);
+            if (checked === draft.all) draft.overrides.push([id, checked]);
+        }
+        function signature(state) {
+            return JSON.stringify([state.all, state.overrides.slice().sort((a,b) => a[0].localeCompare(b[0]))]);
+        }
+        function renderDebug() {
+            while (debugList.firstChild) debugList.removeChild(debugList.firstChild);
+            const rows = new Map();
+            for (const item of observedRows) {
+                const id = toKey(item);
+                if (!rows.has(id)) rows.set(id, item);
+            }
+            // A gated-off bundle cannot register its children. Keep previously
+            // observed identities visible so a module can be re-enabled directly.
+            for (const id of draft.known) {
+                if (rows.has(id)) continue;
+                const [namespace, name, bundled] = JSON.parse(id);
+                rows.set(id, { namespace, name, bundledIn: bundled ? 'previous' : null,
+                    missing: true, control: null });
+            }
+            for (const [id, item] of rows) {
+                const protectedScript = id === tmWebdiagControl.protectedId;
+                const supported = protectedScript || item.missing || item.control?.scope === 'top';
+                const checked = supported ? tmWebdiagControl.choice(draft,id) : true;
+                const row = document.createElement('label');
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = checked;
+                checkbox.disabled = protectedScript || !supported || !draft.available;
+                checkbox.setAttribute('data-script-id', id);
+                const description = protectedScript ? '固定啟用' : !supported ? '舊版／無法控制'
+                    : item.missing ? '本頁未觀察' : item.control.enabled ? '目前啟用' : '目前除錯停用';
+                const pending = !protectedScript && supported && !item.missing && item.control.enabled !== checked
+                    ? ' → 重整後' + (checked ? '啟用' : '停用') : '';
+                const text = document.createElement('span');
+                text.textContent = ' ' + item.name + (item.bundledIn ? '（整合版模組）' : '')
+                    + (item.version ? ' · ' + item.version : '') + ' · ' + description + pending;
+                row.appendChild(checkbox); row.appendChild(text);
+                checkbox.addEventListener('change', event => {
+                    if (event.isTrusted !== true || checkbox.disabled || location.href !== draftUrl) {
+                        checkbox.checked = checked; return;
+                    }
+                    setChoice(id, checkbox.checked);
+                    if (id === bundleId) {
+                        for (const child of draft.known.filter(isModule)) setChoice(child, checkbox.checked);
+                    } else if (isModule(id) && checkbox.checked) setChoice(bundleId, true);
+                    renderDebug();
+                });
+                debugList.appendChild(row);
+            }
+            const dirty = signature(draft) !== initial;
+            debugStatus.textContent = !draft.available ? '無法存取 sessionStorage，未變更任何腳本。'
+                : dirty ? '尚未套用，請重整。'
+                : draft.all || draft.overrides.length ? '本頁使用暫時除錯設定。' : '本頁未設定暫時停用。';
+            enableAll.disabled = disableAll.disabled = !draft.available;
+            applyDebug.disabled = !draft.available || !dirty;
+            debugToggle.textContent = '腳本除錯設定' + (draft.all || draft.overrides.length ? '（有停用）' : '');
+        }
+        function refreshDebug(observed) {
+            if (!draft || draftUrl !== location.href) {
+                draft = tmWebdiagControl.read();
+                draftUrl = location.href;
+                initial = signature(draft);
+            }
+            observedRows = observed.scripts;
+            draft.known = [...new Set([...draft.known,
+                ...observedRows.filter(item => item.control?.scope === 'top').map(toKey)])].slice(0, 200);
+            renderDebug();
+        }
+        function showDebug(open, observed) {
+            debugContent.hidden = !open;
+            debugContent.style.setProperty('display', open ? 'block' : 'none', 'important');
+            debugToggle.setAttribute('aria-expanded', String(open));
+            if (open) refreshDebug(observed || collectRunningScripts());
+        }
+        debugToggle.addEventListener('click', event => {
+            if (event.isTrusted !== true) return;
+            showDebug(debugContent.hidden);
+        });
+        enableAll.addEventListener('click', event => {
+            if (event.isTrusted !== true || !draft?.available) return;
+            draft.all = false; draft.overrides = []; renderDebug();
+        });
+        disableAll.addEventListener('click', event => {
+            if (event.isTrusted !== true || !draft?.available) return;
+            draft.all = true; draft.overrides = []; renderDebug();
+        });
+        applyDebug.addEventListener('click', event => {
+            if (event.isTrusted !== true || !draft || applyDebug.disabled) return;
+            if (location.href !== draftUrl) {
+                draft = null; refreshDebug(collectRunningScripts());
+                debugStatus.textContent = '網址已變更，請重新選擇。'; return;
+            }
+            if (!tmWebdiagControl.save(draft)) {
+                debugStatus.textContent = '無法儲存，未重新整理。'; return;
+            }
+            window.location.reload();
+        });
+        openScriptControls = () => { openReportPanel(); showDebug(true); };
         inventoryButton.addEventListener('click', event => {
             if (event.isTrusted !== true) return;
             // Keep the backup picker detached from the host page's DOM.
@@ -1254,7 +1475,7 @@
         }
         window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [next, monitor, label, screenshotLabel, imageLabel, inventoryButton, clearInventory, inventoryStatus, quick, exportButton, exportLink]) body.appendChild(element);
+        for (const element of [next, monitor, label, screenshotLabel, imageLabel, debugSection, inventoryButton, clearInventory, inventoryStatus, quick, exportButton, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
@@ -1331,6 +1552,11 @@
             result.dataset.visible = 'false';
             if (open) { const observed = collectRunningScripts(); refreshInventory();
                 inventoryStatus.textContent = '本頁已觀察 ' + observed.scripts.length + ' 支腳本／模組；' + inventoryStatus.textContent;
+                if (!debugContent.hidden) refreshDebug(observed);
+                else {
+                    const state = tmWebdiagControl.read();
+                    debugToggle.textContent = '腳本除錯設定' + (state.all || state.overrides.length ? '（有停用）' : '');
+                }
                 toggle.textContent = '回報'; fitDiagnosticViewport(); }
             else toggle.textContent = latestResult.startsWith('已送出') ? '已送出' : '回報';
         };
@@ -1560,6 +1786,13 @@
     installUI();
     // Recovery does not submit or collect content.
     if (typeof GM_registerMenuCommand === 'function') {
+        GM_registerMenuCommand('網頁回報：腳本除錯設定', () => {
+            installUI(); openScriptControls();
+        });
+        GM_registerMenuCommand('網頁回報：重設腳本除錯並重整', () => {
+            if (tmWebdiagControl.save(tmWebdiagControl.fresh())) window.location.reload();
+            else { installUI(); openScriptControls(); showResult('無法清除本頁的除錯設定。'); }
+        });
         GM_registerMenuCommand('網頁回報：顯示／恢復', () => {
             measureReportInteraction('menu-recovery-before');
             installUI();
@@ -1712,3 +1945,6 @@
     else document.addEventListener('DOMContentLoaded', install, { once: true });
 })();
 // END EDGE SCROLL CONTROLS
+
+})();
+// END TM SCRIPT EXECUTION GATE

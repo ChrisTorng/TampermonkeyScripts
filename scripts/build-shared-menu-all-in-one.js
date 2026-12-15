@@ -181,7 +181,7 @@ function renderBundle(version, files, updateRuntime) {
         .replaceAll('__ALL_IN_ONE_VERSION__', JSON.stringify(version))
         .replaceAll('__ALL_IN_ONE_INSTALL_URL__', JSON.stringify(raw + 'SharedMenuAllInOne.user.js'))
         .replaceAll('__ALL_IN_ONE_META_URL__', JSON.stringify(raw + 'SharedMenuAllInOne.meta.js')));
-    out.push('    }', '    (' + startWhenSafe.toString() + ')(runBundle);', '})();', '');
+    out.push('    }', '    (' + startWhenSafe.toString() + ')(runBundle);', '})();', registry.close(), '');
     return out.join('\n');
 }
 
@@ -193,7 +193,7 @@ function versionFromExisting() {
 }
 
 function bumpedVersion(previous) {
-    const now = new Date().toISOString().slice(0, 10);
+    const now = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
     const parts = previous.match(/^(\d{4}-\d{2}-\d{2})_(\d+)\.(\d+)\.(\d+)$/);
     assert(parts, 'Invalid current @version');
     const date = now > parts[1] ? now : parts[1];

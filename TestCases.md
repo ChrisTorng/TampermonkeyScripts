@@ -211,3 +211,9 @@ Section note: local DOM tests run the four main userscripts together, exercise t
 ## HN native translation stall regression
 
 - [260-comment HN thread](https://news.ycombinator.com/item?id=50805617) — captured diagnostic: 117.12s long task; synthetic DOM regression tests cover reduced scans and report recovery. Native Android Edge timing requires manual validation.
+
+### Temporary script isolation (Web Diagnostics)
+
+- [Hacker News comments](https://news.ycombinator.com/item?id=50797973) — disable individual scripts or all, apply and reload, restore a bundle module, and verify a fresh tab stays enabled.
+- [BetaCat](https://hackernews.betacat.io/) — disable/re-enable the separate Blog Bookmarks userscript.
+- Automated: registry gate checks every installable body, exact URL/tab behavior, protected diagnostics, and staged panel/bundle restoration in the Node DOM harness. Actual Tampermonkey/Android Edge integration requires device verification.
