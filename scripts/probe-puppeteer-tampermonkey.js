@@ -59,7 +59,12 @@ async function registry(page,expected){
 async function install(dashboard,source){
   const name=meta(source,'name'),version=meta(source,'version'),namespace=meta(source,'namespace');
   const result=await dashboard.evaluate(async ({name,namespace,source})=>{
-    const call=async(method,args)=>chrome.runtime.sendMessage({method,...args});
+    const call=async(method,args)=>{
+      let timer;
+      try{return await Promise.race([chrome.runtime.sendMessage({method,...args}),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(method+' timed out for '+name)),30000);})]);}
+      finally{clearTimeout(timer);}
+    };
     const list=async()=>{
       const {items}=await call('loadTree',{referrer:'options.scripts.userscripts',complete:true});
       return items.filter(x=>x.uuid&&x.name===name&&x.namespace===namespace);
@@ -89,6 +94,29 @@ function controls(){
   return elements.map(e=>({id:e.id,tag:e.localName,label:e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.parentElement?.innerText?.slice(0,120),checked:e.checked??e.getAttribute('aria-checked')}));
 }
 async function enable(settings){
+  await settings.bringToFront();
+  if(channel==='msedge'){
+    // Edge renders extension details inside a closed root-app shadow tree.
+    const cdp=await settings.createCDPSession();
+    const switches=async()=>{
+      const {nodes}=await cdp.send('Accessibility.getFullAXTree');
+      return nodes.filter(n=>['switch','checkbox','togglebutton'].includes(n.role?.value))
+        .map(n=>({name:n.name?.value,id:n.backendDOMNodeId,checked:n.properties?.find(p=>p.name==='checked')?.value.value}));
+    };
+    const find=async()=>(await switches()).find(n=>/allow user scripts/i.test(n.name));
+    let toggle;
+    try{toggle=await wait(find,'Edge Allow User Scripts switch',12000);}
+    finally{stage('EDGE_SWITCHES',{switches:await switches()});}
+    if(String(toggle.checked)==='false'){
+      const backendNodeId=toggle.id;
+      await cdp.send('DOM.scrollIntoViewIfNeeded',{backendNodeId});
+      const {model}=await cdp.send('DOM.getBoxModel',{backendNodeId});
+      const [x,y,,,right,bottom]=model.border;
+      await settings.mouse.click((x+right)/2,(y+bottom)/2);
+    }
+    await wait(async()=>String((await find())?.checked)==='true','Edge switch not enabled',8000);
+    return stage('EDGE_USER_SCRIPTS_ENABLED');
+  }
   await sleep(1800);
   stage('SETTINGS',{controls:await settings.evaluate(controls),text:await settings.evaluate(()=>document.body.innerText.slice(0,1200))});
   const handle=await settings.evaluateHandle(()=>{
