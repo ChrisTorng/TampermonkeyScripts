@@ -339,6 +339,59 @@ test('explicit report requests a child frame and includes its private GM respons
     assert.equal([...shared.keys()].some(k => k.startsWith('tm-webdiag-frame-once:')), false);
 });
 
+test('explicit reports count readable srcdoc translation segments without sending content or child requests', async () => {
+    const source = 'English sentence should not appear verbatim outside the frame.';
+    const texts = ['這裡是已經翻譯的中文段落', source, source, source, source];
+    let accesses = 0;
+    const parent = run('https://example.org/story', h => {
+        const frame = h.document.createElement('iframe');
+        frame.setAttribute('srcdoc', '<p>raw-secret-srcdoc-not-sent</p>');
+        frame.setAttribute('sandbox', 'allow-same-origin');
+        const element = { closest: () => null };
+        const doc = {
+            URL: 'about:srcdoc', body: {},
+            documentElement: { getAttribute: name => name === 'lang' ? 'zh-TW' : null },
+            querySelector: () => null,
+            createTreeWalker() {
+                accesses++;
+                const nodes = texts.map(nodeValue => ({ nodeValue, parentElement: element }));
+                nodes.push({nodeValue:'secret editable data',parentElement:{closest:()=>({})}});
+                return {nextNode:()=>nodes.shift() || null};
+            }
+        };
+        Object.defineProperty(frame,'contentDocument',{get:()=>doc});
+        frame.contentWindow = { postMessage() { throw new Error('srcdoc must not require a child script'); } };
+        h.appendToBody(frame);
+        const blocked = h.document.createElement('iframe');
+        blocked.setAttribute('srcdoc','<p>secret-inaccessible</p>');
+        Object.defineProperty(blocked,'contentDocument',{get(){throw new Error('denied');}});
+        h.appendToBody(blocked);
+    });
+    assert.equal(accesses,0);
+    assert.equal(parent.calls.length,0);
+    parent.h.document.getElementById('tm-webdiag-toggle').click();
+    await Promise.resolve();
+    parent.h.document.getElementById('tm-webdiag-submit').click();
+    for(let i=0;i<10;i++)await Promise.resolve();
+    const report=parent.calls.find(c=>c.url.endsWith('/api/report')).data.report;
+    assert.equal(accesses,1);
+    assert.equal(report.embeddedFrames.total,2);
+    const [frame,blocked]=report.embeddedFrames.frames;
+    assert.equal(frame.source,'srcdoc');
+    assert.equal(frame.status,'captured-translation-summary');
+    assert.equal(frame.translation.lang,'zh-TW');
+    assert.equal(frame.translation.substantialTextNodes,5);
+    assert(frame.translation.segments[0].han>=4);
+    assert(frame.translation.segments[4].latin>=12);
+    assert.equal(blocked.status,'srcdoc-unavailable');
+    const payload=JSON.stringify(report.embeddedFrames);
+    assert(!payload.includes(source));
+    assert(!payload.includes('raw-secret-srcdoc'));
+    assert(!payload.includes('secret editable data'));
+    assert(!payload.includes('secret-inaccessible'));
+    assert.equal([...parent.values.keys()].some(k=>k.startsWith('tm-webdiag-frame-once:')),false);
+});
+
 test('unapproved and wrong-origin frame requests cannot extract content', () => {
     const shared = new Map();
     const parentWindow = {};
