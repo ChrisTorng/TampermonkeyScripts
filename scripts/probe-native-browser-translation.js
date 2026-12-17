@@ -117,6 +117,7 @@ async function runCases(context,expected,evidence,capture,save){
           return {available:false};
         const before=await api.getAlwaysTranslateLanguages();
         await api.setTranslateTargetLanguage?.('zh-TW');
+        if(location.protocol && before.includes('en'))await api.setLanguageAlwaysTranslateState('en',false);
         await api.setLanguageAlwaysTranslateState('en',true);
         return {available:true,before,after:await api.getAlwaysTranslateLanguages(),
           target:await api.getTranslateTargetLanguage?.()};
