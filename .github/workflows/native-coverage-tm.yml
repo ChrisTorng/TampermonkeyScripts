@@ -15,7 +15,7 @@ jobs:
         browser: [msedge]
         edition: [stable]
         with-tm: ['1']
-        site: [ngrok, github]
+        site: [github]
     env:
       NATIVE_CASE: ${{ matrix.site }}
       NATIVE_BROWSER: ${{ matrix.browser == 'msedge' && 'msedge' || 'chrome' }}

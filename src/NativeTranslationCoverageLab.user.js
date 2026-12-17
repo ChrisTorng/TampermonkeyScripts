@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Native Translation Coverage Lab
 // @namespace https://github.com/ChrisTorng/TampermonkeyScripts
-// @version 0.0.1
+// @version 0.0.2
 // @match *://*/*
 // @run-at document-start
 // @noframes
@@ -10,15 +10,16 @@
 (() => {
   'use strict';
   // TEST ONLY. Deliberately restricted to experiment sites; no network calls.
-  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.1',bundledIn:null};
+  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.2',bundledIn:null};
   document.addEventListener('tm-webdiag:versions:request:v1',e=>document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1',{detail:JSON.stringify({request:e.detail,...record})})));
   const mirror=location.hostname==='community.wolfram.com', compact=['ngrok.com','github.com'].includes(location.hostname);
   if(!mirror&&!compact)return;
-  const start=performance.now();
+  const start=performance.now();let readyAt=document.readyState==='loading'?0:performance.now();document.addEventListener('DOMContentLoaded',()=>{readyAt=performance.now();},{once:true});
+  const timedOut=()=>performance.now()-start>90000||(readyAt>0&&performance.now()-readyAt>45000);
   let stage,sourceTexts=[],observer,style,translatedAt=0,restored=false,currentDoc;
   const translated=()=>/^zh-(TW|Hant)/i.test(document.documentElement?.lang||'');
   function prepare(){
-    if(restored||performance.now()-start>35000)return;
+    if(restored||timedOut())return;
     if(compact){
       if(!document.head||style?.isConnected)return;
       style=document.createElement('style');style.id='tm-coverage-lab-style';style.textContent='html { zoom: 0.008 !important; }';document.head.append(style);
@@ -62,7 +63,7 @@
     if(translated()){translatedAt ||= performance.now(); if(mirror&&performance.now()-translatedAt>3500&&transfer()){restore();clearInterval(timer);return;}
       if(compact&&performance.now()-translatedAt>20000){restore();clearInterval(timer);return;}
     }else translatedAt=0;
-    if(performance.now()-start>=35000){if(mirror&&translated())transfer();restore();clearInterval(timer);}
+    if(timedOut()){if(mirror&&translated())transfer();restore();clearInterval(timer);}
   },500);
   // Restore original view when the user switches the original language. Only
   // appended companions are removed; no original cell, formula or link is changed.
