@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ad8ad990dcec5e0c9905567dc4c2a9758223f073
+          ref: 91f44a37f5f4ff380388701b0089ce6c0e13b70a
           path: production
       - name: Test exact current main userscripts
         shell: pwsh
