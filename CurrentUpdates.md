@@ -1,5 +1,6 @@
 ## 2026-12-18 — Embedded translation diagnostics
 
+- [Web Diagnostics 2026-12-18_1.2.34](src/WebDiagnostics.user.js): retain ordered translation counts for readable same-origin URL iframes even if the child userscript does not respond; no additional raw frame content or new permissions. This is a diagnostic fix, not a translation fix.
 - [Web Diagnostics 2026-12-18_1.2.33](src/WebDiagnostics.user.js): include bounded, text-count-only translation summaries for accessible `srcdoc` frames in explicitly submitted reports; no passive capture or new permissions.
 - Test: [Wolfram notebook](https://community.wolfram.com/t/2027-is-prime-year/28811) — reload after updating; report partial translation and inspect frame language and ordered Han/Latin segment counts. This is a diagnostic fix, not a native translation fix.
 

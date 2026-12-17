@@ -392,6 +392,57 @@ test('explicit reports count readable srcdoc translation segments without sendin
     assert.equal([...parent.values.keys()].some(k=>k.startsWith('tm-webdiag-frame-once:')),false);
 });
 
+test('same-origin interactive iframe keeps bounded translation counts without a child response', async () => {
+    const prose = 'Original English sentence must not be copied by the direct frame fallback.';
+    let readable = 0, crossOriginReads = 0, passwordReads = 0;
+    const parent = run('https://example.org/story', h => {
+        function add(src, url, password = false) {
+            const frame = h.document.createElement('iframe');
+            frame.setAttribute('src', src);
+            Object.defineProperty(frame, 'contentDocument', {get() {
+                if (url.startsWith('https://elsewhere.example')) crossOriginReads++;
+                return {
+                    URL: url, body: {},
+                    documentElement: {getAttribute: () => 'zh-TW'},
+                    querySelector: () => password ? {} : null,
+                    createTreeWalker() {
+                        if (password) passwordReads++;
+                        else readable++;
+                        const nodes = ['第一段已經翻譯成中文', prose, prose, prose, prose].map(nodeValue => ({nodeValue,parentElement:{closest:()=>null}}));
+                        return {nextNode: () => nodes.shift() || null};
+                    }
+                };
+            }});
+            frame.contentWindow = {postMessage() { /* child does not respond */ }};
+            h.appendToBody(frame);
+        }
+        add('/interactive-frame.html?notebook=private', 'https://example.org/interactive-frame.html?notebook=private');
+        add('https://elsewhere.example/frame', 'https://elsewhere.example/frame');
+        add('/password-frame', 'https://example.org/password-frame', true);
+    });
+    assert.equal(readable, 0);
+    parent.h.document.getElementById('tm-webdiag-toggle').click();
+    await Promise.resolve();
+    parent.h.document.getElementById('tm-webdiag-submit').click();
+    for(let i=0;i<35;i++){parent.h.runAllTimeouts();await Promise.resolve();}
+    const report=parent.calls.find(c=>c.url.endsWith('/api/report')).data.report;
+    const [same,cross,password] = report.embeddedFrames.frames;
+    assert.equal(readable,1);
+    assert.equal(crossOriginReads,0);
+    assert.equal(passwordReads,0);
+    assert.equal(same.status,'captured-translation-summary');
+    assert.equal(same.childStatus,'no-response');
+    assert.equal(same.url,'https://example.org/interactive-frame.html');
+    assert(same.translation.segments[0].han>=4);
+    assert(same.translation.segments[4].latin>=12);
+    assert.equal(cross.status,'no-response');
+    assert.equal(cross.translation,undefined);
+    assert.equal(password.status,'password-form-excluded');
+    assert(!JSON.stringify(report.embeddedFrames).includes(prose));
+    assert(!JSON.stringify(report.embeddedFrames).includes('notebook=private'));
+    assert.equal([...parent.values.keys()].some(k=>k.startsWith('tm-webdiag-frame-once:')),false);
+});
+
 test('unapproved and wrong-origin frame requests cannot extract content', () => {
     const shared = new Map();
     const parentWindow = {};
