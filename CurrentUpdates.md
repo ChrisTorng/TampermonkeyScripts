@@ -1,3 +1,8 @@
+## 2026-12-18 — Embedded translation diagnostics
+
+- [Web Diagnostics 2026-12-18_1.2.33](src/WebDiagnostics.user.js): include bounded, text-count-only translation summaries for accessible `srcdoc` frames in explicitly submitted reports; no passive capture or new permissions.
+- Test: [Wolfram notebook](https://community.wolfram.com/t/2027-is-prime-year/28811) — reload after updating; report partial translation and inspect frame language and ordered Han/Latin segment counts. This is a diagnostic fix, not a native translation fix.
+
 ## 2026-12-16 — Temporary page script isolation
 
 Update all installed participating scripts together (Tampermonkey → Check for userscript updates; do not enable duplicate standalone bundle components). Open Web Diagnostics → 腳本除錯設定, uncheck scripts or disable all, then apply and reload. Diagnostics remains enabled; all settings are local to this tab and exact page. Old scripts, cross-origin frames and @require cannot be gated.

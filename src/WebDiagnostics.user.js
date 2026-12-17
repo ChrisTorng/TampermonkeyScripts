@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-16_1.2.32
-// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
+// @version      2026-12-18_1.2.33
+// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded srcdoc translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
 // @run-at       document-start
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-16_1.2.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-18_1.2.33","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-16_1.2.32';
+    const VERSION = '2026-12-18_1.2.33';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -208,12 +208,62 @@ if (!tmWebdiagControl.enabled) return;
         }
     }
 
+    // srcdoc frames can lack a runnable child userscript (e.g. a sandbox
+    // with allow-same-origin but no allow-scripts). Read only bounded counts
+    // from their accessible DOM during explicit reports. Never copy srcdoc,
+    // frame text, form content, or cross-origin frame data.
+    function summarizeSrcdocTranslation(frame) {
+        try {
+            const doc = frame.contentDocument;
+            if (!doc?.body || !doc.documentElement || doc.URL !== 'about:srcdoc') {
+                return { status: 'srcdoc-unavailable' };
+            }
+            if (doc.querySelector('input[type="password"]')) return { status: 'password-form-excluded' };
+            const walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+            const samples = [];
+            let scanned = 0, node, truncated = false, characters = 0;
+            const excluded = 'script,style,noscript,template,textarea,input,select,option,[contenteditable],[hidden],[aria-hidden="true"]';
+            while ((node = walker.nextNode())) {
+                if (++scanned > 12000 || characters >= 400000) { truncated = true; break; }
+                const element = node.parentElement;
+                if (!element || element.closest(excluded)) continue;
+                const raw = node.nodeValue || '';
+                const text = raw.slice(0, 8192);
+                if (raw.length > text.length) truncated = true;
+                characters += text.length;
+                const han = (text.match(/[\u3400-\u9fff]/g) || []).length;
+                const latin = (text.match(/[A-Za-z]/g) || []).length;
+                if (han < 4 && latin < 12) continue; // Ignore fragmented formula tokens.
+                samples.push({ han, latin, optOut: Boolean(element.closest('[translate="no"],.notranslate')) });
+            }
+            const segments = Array.from({ length: 5 }, () => ({ textNodes: 0, han: 0, latin: 0, optedOutNodes: 0 }));
+            samples.forEach((sample, i) => {
+                const segment = segments[Math.min(4, Math.floor(i * 5 / samples.length))];
+                segment.textNodes++;
+                segment.han += sample.han;
+                segment.latin += sample.latin;
+                if (sample.optOut) segment.optedOutNodes++;
+            });
+            const lang = doc.documentElement.getAttribute('lang') || '';
+            return { status: 'captured-translation-summary', translation: {
+                lang: /^[a-z0-9-]{1,35}$/i.test(lang) ? lang : null,
+                scannedTextNodes: Math.min(scanned, 12000), substantialTextNodes: samples.length,
+                truncated, segments
+            }};
+        } catch (_) { return { status: 'srcdoc-unavailable' }; }
+    }
+
     function collectFrameReports(includeText) {
-        const all = Array.from(document.querySelectorAll('iframe[src]'));
+        const all = Array.from(document.querySelectorAll('iframe[src], iframe[srcdoc]'));
         if (!all.length) return null;
         const frames = all.slice(0, 6);
         const entries = [];
         for (const frame of frames) {
+            if (frame.hasAttribute('srcdoc')) {
+                entries.push({ source: 'srcdoc', url: null, sandbox: frame.getAttribute('sandbox'),
+                    ...summarizeSrcdocTranslation(frame) });
+                continue;
+            }
             const frameUrl = safeFrameUrl(frame.getAttribute('src'), document.baseURI || location.href);
             const item = {
                 url: frameUrl, sandbox: frame.getAttribute('sandbox'),
