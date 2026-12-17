@@ -37,7 +37,9 @@ foreach($window in $windows){
 }
 $pattern=switch($Action){
   'Open' {'^(Translate$|Translate (this |the )?page|Translation|Translated page|Show translation|Page translated|This page has been translated)([ .:]|$)'}
-  'More' {'^More
+  'More' {'^More$'}
+  'Always' {'(?i)^Always translate(?: from)? English(?:\b|$)'}
+  'Original' {'^Show original$'}
   'Translate' {'^Translate$'}
   default {'^$'}
 }
@@ -54,66 +56,6 @@ if($Action -eq 'Always'){
   ConvertTo-Json -Compress -Depth 4 @{action=$Action;name=$targets[0].name;ok=$true;toggled=$true;buttons=$summary};exit 0
  }catch{}
 }
-try {
-  $invoke=$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-  $invoke.Invoke()
-} catch {
-  # Use the accessible button's click point, never a guessed screen coordinate.
-  Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class NativeInput {
- [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
- [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
-}
-'@
-  $point=$e.GetClickablePoint()
-  [NativeInput]::SetCursorPos([int]$point.X,[int]$point.Y)|Out-Null
-  [NativeInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-  [NativeInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-}
-ConvertTo-Json -Compress -Depth 4 @{action=$Action;name=$targets[0].name;ok=$true;buttons=$summary}
-}
-  'Always' {'(?i)^Always translate(?: from)? English(?:\b|$)'}
-  'Original' {'^Show original
-  'Translate' {'^Translate$'}
-  default {'^$'}
-}
-$visible=@($elements|Where-Object{$_.enabled -and !$_.offscreen})
-$summary=@($visible|Select-Object -First 100 name,id)
-if($Action -eq 'Inspect'){ConvertTo-Json -Compress -Depth 4 @{action=$Action;buttons=$summary};exit 0}
-$targets=@($visible|Where-Object{$_.name -match $pattern -and ($Action -ne 'Translate' -or $_.id -ne '') -and ($Action -ne 'Open' -or $_.name -ne 'Translate' -or $_.id -eq '')})
-if($targets.Count -ne 1){ConvertTo-Json -Compress -Depth 4 @{action=$Action;matches=@($targets|Select-Object name,id);buttons=$summary;ok=$false};exit 2}
-$e=$targets[0].el
-try {
-  $invoke=$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-  $invoke.Invoke()
-} catch {
-  # Use the accessible button's click point, never a guessed screen coordinate.
-  Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class NativeInput {
- [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
- [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
-}
-'@
-  $point=$e.GetClickablePoint()
-  [NativeInput]::SetCursorPos([int]$point.X,[int]$point.Y)|Out-Null
-  [NativeInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-  [NativeInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-}
-ConvertTo-Json -Compress -Depth 4 @{action=$Action;name=$targets[0].name;ok=$true;buttons=$summary}
-}
-  'Translate' {'^Translate$'}
-  default {'^$'}
-}
-$visible=@($elements|Where-Object{$_.enabled -and !$_.offscreen})
-$summary=@($visible|Select-Object -First 100 name,id)
-if($Action -eq 'Inspect'){ConvertTo-Json -Compress -Depth 4 @{action=$Action;buttons=$summary};exit 0}
-$targets=@($visible|Where-Object{$_.name -match $pattern -and ($Action -ne 'Translate' -or $_.id -ne '') -and ($Action -ne 'Open' -or $_.name -ne 'Translate' -or $_.id -eq '')})
-if($targets.Count -ne 1){ConvertTo-Json -Compress -Depth 4 @{action=$Action;matches=@($targets|Select-Object name,id);buttons=$summary;ok=$false};exit 2}
-$e=$targets[0].el
 try {
   $invoke=$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
   $invoke.Invoke()
