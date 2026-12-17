@@ -1,0 +1,40 @@
+name: Native Edge historic cross-site baseline
+on:
+  push:
+    branches: ['test/native-cross-site-20261218']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-lab:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ngrok, github, hn, bluesky]
+    env:
+      NATIVE_CASE: ${{ matrix.variant }}
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false puppeteer@25.5.0 playwright
+      - run: node --check scripts/probe-native-cross-site.js
+      - name: Enable native translation on disposable runner
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name TranslateEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+      - run: node scripts/probe-native-cross-site.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-site-${{ matrix.variant }}
+          path: test-results/native-cross-site/
+          retention-days: 7

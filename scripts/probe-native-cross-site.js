@@ -1,0 +1,32 @@
+'use strict';
+// Real no-extension Edge with Playwright CDP and native UI. Site-specific
+// selectors are only measurement boundaries, never translation workarounds.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {spawnSync}=require('node:child_process');
+const puppeteer=require('puppeteer'); const {chromium}=require('playwright');
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const scenarios={
+  ngrok:{url:'https://ngrok.com/blog/open-weight-models',root:'article,main',selector:'p,h2,h3,li'},
+  github:{url:'https://github.com/google-antigravity/antigravity-cli/issues/1641',root:'main',selector:'.markdown-body p,.markdown-body li,.markdown-body h2,.markdown-body h3,[data-testid="issue-body"] p'},
+  hn:{url:'https://news.ycombinator.com/item?id=50797973',root:'body',selector:'.commtext'},
+  bluesky:{url:'https://bsky.app/profile/steverattner.bsky.social/post/3n3txzafd7s2j',root:'main,body',selector:'[data-testid="postText"], [data-testid="postThreadItem"] [dir="auto"]'},
+};
+const name=process.env.NATIVE_CASE||'ngrok';const test=scenarios[name];if(!test)throw Error('Unknown case');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'native-cross-site-')), out=path.resolve('test-results/native-cross-site',name);
+fs.mkdirSync(out,{recursive:true});const result={name,test,events:[],actions:[]};const save=()=>fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(result,null,2));
+const pref=path.join(profile,'Default','Preferences');fs.mkdirSync(path.dirname(pref));fs.writeFileSync(pref,JSON.stringify({intl:{accept_languages:'zh-TW,zh',selected_languages:'zh-TW,zh'},translate:{enabled:true},translate_blocked_languages:['zh-TW','zh'],translate_allowlists:{en:'zh-TW'},translate_whitelists:{en:'zh-TW'},translate_recent_target:'zh-TW',translate_recent_targets:['zh-TW']}));
+function ui(pid,action){const p=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(__dirname,'wolfram-translate-uia.ps1'),'-BrowserPid',String(pid),'-Action',action],{encoding:'utf8',timeout:25000,windowsHide:true});let x;try{x=JSON.parse(p.stdout)}catch{x={stdout:p.stdout,stderr:p.stderr}}result.actions.push({action,exit:p.status,...x});save();return p.status===0;}
+async function click(pid,action){if(ui(pid,action))return true;if(ui(pid,'Open')){await delay(800);if(ui(pid,action))return true;}return false;}
+async function main(){const ignored=(await puppeteer.defaultArgs({headless:false,enableExtensions:true})).filter(x=>x.startsWith('--disable-features=')&&x.includes('Translate'));
+ const launcher=await puppeteer.launch({executablePath:path.join(process.env['ProgramFiles(x86)'],'Microsoft','Edge','Application','msedge.exe'),userDataDir:profile,headless:false,pipe:false,enableExtensions:true,ignoreDefaultArgs:['--disable-background-networking','--disable-component-extensions-with-background-pages','--enable-automation',...ignored],args:['--no-first-run','--no-default-browser-check','--lang=en-US',...ignored.map(x=>'--disable-features='+x.replace('--disable-features=','').split(',').filter(v=>v!=='Translate').join(','))]});
+ try{result.browser=await launcher.version();const pid=launcher.process().pid;const browser=await chromium.connectOverCDP(launcher.wsEndpoint());const context=browser.contexts()[0];
+ const settings=await context.newPage();try{await settings.goto('edge://settings/languages',{timeout:20000});result.settings=await settings.evaluate(async()=>{const a=globalThis.chrome?.languageSettingsPrivate;if(!a)return null;const b=await a.getAlwaysTranslateLanguages();await a.setTranslateTargetLanguage?.('zh-TW');if(!b.includes('en'))await a.setLanguageAlwaysTranslateState('en',true);return {before:b,after:await a.getAlwaysTranslateLanguages(),target:await a.getTranslateTargetLanguage?.()};});}catch(e){result.settings=String(e)}finally{await settings.close();save();}
+ const page=await context.newPage(),cdp=await context.newCDPSession(page);await cdp.send('Emulation.setDeviceMetricsOverride',{width:297,height:453,deviceScaleFactor:3.747334,mobile:true});await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true});await cdp.send('Network.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36 EdgA/160.0.0.0',acceptLanguage:'zh-TW,zh'});
+ await page.bringToFront();const res=await page.goto(test.url,{waitUntil:'domcontentloaded',timeout:60000});result.http=res?.status();if(!res?.ok())throw Error('site HTTP '+res?.status());
+ async function snap(label){const value=await page.evaluate(({root,selector})=>{const host=document.querySelector(root);if(!host)return {lang:document.documentElement.lang,items:[],count:0};const unique=[...new Set(host.querySelectorAll(selector))];const items=unique.map((e,i)=>{const t=(e.innerText||'').trim();return {i,han:(t.match(/\p{Script=Han}/gu)||[]).length,latin:(t.match(/[A-Za-z]/g)||[]).length,chars:t.length};}).filter(x=>x.latin>=25||x.han>=8);const groups=Array.from({length:5},()=>({n:0,han:0,latin:0,translated:0}));items.forEach((v,i)=>{const g=groups[Math.min(4,Math.floor(i*5/items.length))];g.n++;g.han+=v.han;g.latin+=v.latin;g.translated+=Number(v.han>=6)});return {lang:document.documentElement.lang,count:items.length,groups,items,bodyChars:host.innerText.length,optOut:host.querySelectorAll('[translate=no],.notranslate').length};},test);result.events.push({label,...value});save();console.log('CROSS_SITE',JSON.stringify({label,lang:value.lang,count:value.count,groups:value.groups,bodyChars:value.bodyChars}));return value;}
+ await delay(5000);await snap('auto-5s');await delay(15000);await snap('auto-20s');await delay(20000);const auto=await snap('auto-40s');
+ if(/^zh-(TW|Hant)/i.test(auto.lang)){if(!await click(pid,'Original'))throw Error('Show original unavailable');await delay(2200);}const source=await snap('source');if(source.count===0)throw Error('No substantial prose measured; selectors or site response blocked');
+ if(!await click(pid,'Translate'))throw Error('Translate unavailable');await delay(18000);await snap('manual-18s');await delay(15000);await snap('manual-33s');
+ await page.screenshot({path:path.join(out,'final.png'),timeout:5000}).catch(()=>{});await browser.close();
+ }finally{await launcher.close().catch(()=>{});save();}}
+main().catch(e=>{result.error=String(e);console.error(e);save();process.exitCode=1;});
