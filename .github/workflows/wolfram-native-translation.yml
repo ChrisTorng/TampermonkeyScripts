@@ -1,4 +1,4 @@
-name: Wolfram native Edge translation regression
+name: Wolfram native Edge retranslation regression
 on:
   push:
     branches: ['test/wolfram-native-translation-20261218']
@@ -13,11 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         browser: [msedge]
-        edition: [beta]
-        with-tm: ['0', '1']
+        edition: [stable]
+        with-tm: ['1']
     env:
       NATIVE_BROWSER: ${{ matrix.browser == 'msedge' && 'msedge' || 'chrome' }}
       NATIVE_WOLFRAM_ONLY: '1'
+      NATIVE_WOLFRAM_RETRY: '1'
       TM_EDITION: ${{ matrix.edition }}
       BROWSER_VARIANT: ${{ matrix.browser }}
       PUPPETEER_SKIP_DOWNLOAD: ${{ matrix.browser != 'cft' && 'true' || 'false' }}
@@ -72,6 +73,7 @@ jobs:
       - run: node --check scripts/probe-puppeteer-tampermonkey.js
       - run: node --check scripts/probe-native-browser-translation.js
       - run: node --check scripts/probe-wolfram-native.js
+      - run: node --check scripts/probe-wolfram-retranslate.js
       - name: Enable native translation on disposable runner
         shell: pwsh
         run: |

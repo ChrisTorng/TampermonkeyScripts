@@ -174,8 +174,11 @@ async function runCases(context,expected,evidence,capture,save){
       finally{console.log(c.label,result.status,result.alreadyTranslatedAtFirstSample?'EARLY':'',result.error||'');save();await page.close();}
     }
     if(process.env.NATIVE_WOLFRAM_ONLY==='1') {
-      assert(evidence.cases[0].status==='NATIVE_TRANSLATION_OBSERVED','Native translation control not proven');
-      await require('./probe-wolfram-native').runWolfram(context,evidence,capture,save,expected);
+      if(process.env.NATIVE_WOLFRAM_RETRY==='1')await require('./probe-wolfram-retranslate').runRetry(context,evidence,capture,save,expected);
+      else {
+        assert(evidence.cases[0].status==='NATIVE_TRANSLATION_OBSERVED','Native translation control not proven');
+        await require('./probe-wolfram-native').runWolfram(context,evidence,capture,save,expected);
+      }
     }
     const internals=await context.newPage();
     await internals.goto(scheme+'://translate-internals/').catch(e=>evidence.errors.push(String(e)));
