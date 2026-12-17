@@ -188,6 +188,10 @@ async function main(){
       await require('./probe-native-browser-translation').runCases(browser,payload.expected,evidence.live,capture,save);
       stage('IN_SESSION_NATIVE_PASSED');
     }catch(error){stage('IN_SESSION_NATIVE_FAILED',{error:String(error)});}
+    if(process.env.NATIVE_WOLFRAM_ONLY==='1') {
+      assert(evidence.stages.some(x=>x.name==='IN_SESSION_NATIVE_PASSED'),'Wolfram in-session native translation did not pass');
+      return;
+    }
     if(channel==='msedge'&&process.env.TM_EDITION==='stable'){
       const math=path.join(out,'math');
       fs.mkdirSync(math,{recursive:true});

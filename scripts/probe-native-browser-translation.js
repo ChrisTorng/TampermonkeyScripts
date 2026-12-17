@@ -129,6 +129,7 @@ async function runCases(context,expected,evidence,capture,save){
       {label:'github-issue-1641',url:'https://github.com/google-antigravity/antigravity-cli/issues/1641',selector:'main'},
       {label:'math-article',url:'https://www.daniellowengrub.com/blog/2026/11/29/vnp',selector:'main, article, body'}
     ];
+    if(process.env.NATIVE_WOLFRAM_ONLY==='1')cases.splice(1);
     for(const c of cases){
       const page=await context.newPage();
       const result={...c,status:'BLOCKED'};evidence.cases.push(result);
@@ -170,6 +171,10 @@ async function runCases(context,expected,evidence,capture,save){
         result.final=await snapshot(page,c.selector);
       }catch(e){result.error=String(e);await capture(page,c.label+'-error');}
       finally{console.log(c.label,result.status,result.alreadyTranslatedAtFirstSample?'EARLY':'',result.error||'');save();await page.close();}
+    }
+    if(process.env.NATIVE_WOLFRAM_ONLY==='1') {
+      assert(evidence.cases[0].status==='NATIVE_TRANSLATION_OBSERVED','Native translation control not proven');
+      await require('./probe-wolfram-native').runWolfram(context,evidence,capture,save,expected);
     }
     const internals=await context.newPage();
     await internals.goto(scheme+'://translate-internals/').catch(e=>evidence.errors.push(String(e)));
