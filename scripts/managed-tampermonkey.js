@@ -4,7 +4,7 @@ const fs=require('node:fs'), path=require('node:path'), http=require('node:http'
 const crypto=require('node:crypto'), assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {meta}=require('./userscript-registry');
-const scripts=['SharedMenuAllInOne','TranslationCrashGuard','FullscreenGameView','ResponsiveScrollIndicator','CodingOptimizer'];
+const scripts=['SharedMenuAllInOne','TranslationCrashGuard','FullscreenGameView','ResponsiveScrollIndicator','CodingOptimizer','NativeTranslationCoverageLab'];
 const canary='// ==UserScript==\n// @name TM Managed CI Canary\n// @namespace tm-ci-managed\n// @version 1.0.0\n// @match http://127.0.0.1/*\n// @grant GM_info\n// @grant GM_setValue\n// @grant GM_getValue\n// @run-at document-end\n// ==/UserScript==\n(async()=>{try{const n=(await GM_getValue("count",0))+1;await GM_setValue("count",n);document.documentElement.dataset.tmManagedCanary=JSON.stringify({manager:GM_info.scriptHandler,version:GM_info.version,count:await GM_getValue("count",0)});}catch(e){document.documentElement.dataset.tmManagedError=String(e);}})();';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function wait(fn,label,timeout=120000){
@@ -124,3 +124,4 @@ async function verifyManaged(context,scheme,managed,evidence,capture){
   }finally{await capture(page,'managed-canary-final');await page.close();}
 }
 module.exports={buildPayload,provision,verifyManaged,verifyRegistry};
+

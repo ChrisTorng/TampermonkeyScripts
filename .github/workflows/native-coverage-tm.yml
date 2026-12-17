@@ -1,0 +1,95 @@
+name: Real Tampermonkey native coverage laboratory
+on:
+  push:
+    branches: ['test/native-coverage-tm-20261218']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tm:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [msedge]
+        edition: [stable]
+        with-tm: ['1']
+        site: [wolfram, ngrok, github]
+    env:
+      NATIVE_CASE: ${{ matrix.site }}
+      NATIVE_BROWSER: ${{ matrix.browser == 'msedge' && 'msedge' || 'chrome' }}
+      NATIVE_WOLFRAM_ONLY: '1'
+      NATIVE_WOLFRAM_RETRY: '1'
+      TM_EDITION: ${{ matrix.edition }}
+      BROWSER_VARIANT: ${{ matrix.browser }}
+      PUPPETEER_SKIP_DOWNLOAD: ${{ matrix.browser != 'cft' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: production
+      - name: Test exact current main userscripts
+        shell: pwsh
+        run: |
+          git -C production rev-parse HEAD
+          Copy-Item -Path production/src/* -Destination src -Recurse -Force
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false puppeteer@25.5.0 playwright
+      - name: Select browser and fetch official Chrome Web Store CRX
+        if: matrix.with-tm == '1'
+        shell: pwsh
+        run: |
+          $exe = if ($env:BROWSER_VARIANT -eq 'cft') { node -e "require('puppeteer').executablePath().then(console.log)" } elseif ($env:NATIVE_BROWSER -eq 'msedge') { "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" } else { "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
+          if (!(Test-Path $exe)) { throw "Browser executable missing: $exe" }
+          $v = (Get-Item $exe).VersionInfo.ProductVersion
+          $id = if ($env:TM_EDITION -eq 'beta') { 'gcalenpjmijncebpfijmoaglllgpjagf' } else { 'dhdgffkkebhmkfjojejmpbldmpobfkfo' }
+          $dest = Join-Path $env:RUNNER_TEMP 'tm-extension'
+          $crx = Join-Path $env:RUNNER_TEMP 'tm.crx'
+          "NATIVE_BROWSER_EXE=$exe" >> $env:GITHUB_ENV
+          "TM_EXTENSION_DIR=$dest" >> $env:GITHUB_ENV
+          Write-Host "Browser: $exe, version: $v, requested store ID: $id"
+          curl.exe --fail --location --retry 3 --get 'https://clients2.google.com/service/update2/crx' --data-urlencode 'response=redirect' --data-urlencode "prodversion=$v" --data-urlencode 'acceptformat=crx3' --data-urlencode "x=id=$id&uc" --output $crx
+          if ($LASTEXITCODE -ne 0) { throw "Official CRX download failed" }
+          Get-FileHash $crx
+          $env:TM_CRX = $crx
+          $env:TM_EXTRACT = $dest
+          @'
+          import io,json,os,pathlib,struct,zipfile
+          data=pathlib.Path(os.environ['TM_CRX']).read_bytes()
+          magic,ver,length=struct.unpack_from('<4sII',data)
+          assert magic==b'Cr24' and ver==3
+          target=pathlib.Path(os.environ['TM_EXTRACT'])
+          target.mkdir()
+          with zipfile.ZipFile(io.BytesIO(data[12+length:])) as z:
+              z.extractall(target)
+          m=json.loads((target/'manifest.json').read_text(encoding='utf-8'))
+          assert m['manifest_version']==3
+          print('Actual package version:',m['version'])
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "CRX extraction failed" }
+      - run: node --check scripts/probe-puppeteer-tampermonkey.js
+      - run: node --check scripts/probe-native-browser-translation.js
+      - run: node --check scripts/probe-wolfram-native.js
+      - run: node --check scripts/probe-wolfram-retranslate.js
+      - name: Enable native translation on disposable runner
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name TranslateEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+      - run: node scripts/probe-wolfram-baseline.js
+        if: matrix.with-tm == '0'
+      - run: node scripts/probe-puppeteer-tampermonkey.js
+        if: matrix.with-tm == '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tm-coverage-${{ matrix.site }}
+          path: test-results/
+          retention-days: 7
+

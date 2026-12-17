@@ -185,7 +185,7 @@ async function main(){
     }finally{await capture(page,'canary-final');await page.close();}
     evidence.live={cases:[],errors:[]};
     try{
-      await require('./probe-native-browser-translation').runCases(browser,payload.expected,evidence.live,capture,save);
+      await require('./probe-native-tm-coverage').runCases(browser,payload.expected,evidence.live,capture,save);
       stage('IN_SESSION_NATIVE_PASSED');
     }catch(error){stage('IN_SESSION_NATIVE_FAILED',{error:String(error)});}
     if(process.env.NATIVE_WOLFRAM_ONLY==='1') {
@@ -242,3 +242,4 @@ async function main(){
   }
 }
 main().catch(e=>{evidence.errors.push(String(e));save();console.error(e);process.exitCode=1;});
+
