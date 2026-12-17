@@ -1,0 +1,46 @@
+name: Native Edge style-only translation experiment (no userscripts)
+on:
+  push:
+    branches: ['test/native-zoom-20261218']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-zoom:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: wolfram, mode: html }
+          - { case: wolfram, mode: body-fixed }
+          - { case: ngrok, mode: html }
+          - { case: github, mode: html }
+          - { case: ngrok, mode: body-fixed }
+    env:
+      NATIVE_CASE: ${{ matrix.case }}
+      ZOOM_MODE: ${{ matrix.mode }}
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false puppeteer@25.5.0 playwright
+      - run: node --check scripts/probe-native-zoom.js
+      - name: Enable native translation on disposable runner
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name TranslateEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+      - run: node scripts/probe-native-zoom.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zoom-${{ matrix.case }}-${{ matrix.mode }}
+          path: test-results/native-zoom/
+          retention-days: 7
