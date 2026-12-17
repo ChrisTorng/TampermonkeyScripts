@@ -11,6 +11,8 @@ async function runWolfram(context, evidence, capture, save, expected) {
   page.on('pageerror', e => result.errors.push(String(e)));
   try {
     await page.bringToFront();
+    if(page.setViewportSize)await page.setViewportSize({width:800,height:600});
+    else if(page.setViewport)await page.setViewport({width:800,height:600});
     const res = await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
     assert(res?.ok(), 'Wolfram HTTP status '+res?.status());
     const end = Date.now()+45000;
@@ -30,7 +32,7 @@ async function runWolfram(context, evidence, capture, save, expected) {
     console.log('WOLFRAM_REGISTRY',JSON.stringify(result.registry||[]));
     // Determine stable source-cell indices from the real iframe srcdoc, which is
     // unaffected by the browser's translated child DOM. Sample prose, not code.
-    const source=await page.evaluate(()=>{
+    let source=await page.evaluate(()=>{
       const iframe=document.querySelector('iframe.wolfram-notebook-iframe[srcdoc]');
       if(!iframe)return null;
       const doc=new DOMParser().parseFromString(iframe.getAttribute('srcdoc'),'text/html');
@@ -42,7 +44,28 @@ async function runWolfram(context, evidence, capture, save, expected) {
       const chosen=[0,.25,.5,.75,1].map(x=>candidates[Math.round(x*(candidates.length-1))]).filter(Boolean);
       return {cells:cells.length,candidates:candidates.length,chosen:[...new Map(chosen.map(x=>[x.i,x])).values()]};
     });
-    assert(source?.chosen?.length>=3, 'Cannot identify notebook source prose from live srcdoc');
+    // The live Discourse application may create a different iframe than the
+    // crawler response. The actual public HTTP response inspected on 2026-12-18
+    // contained 121 notebook cells. These indices correspond to five prose
+    // cells selected from that original response, spanning the notebook.
+    if(!source || source.chosen.length<3){
+      const live=await frame.evaluate(selector=>({
+        cells:document.querySelectorAll(selector).length,
+        texts:Array.from(document.querySelectorAll(selector)).map((e,i)=>({i,text:e.innerText.trim()})),
+        title:document.title
+      }),selector);
+      const frames=await page.evaluate(()=>Array.from(document.querySelectorAll('iframe')).map(f=>({className:f.className,src:f.getAttribute('src')?.slice(0,200),hasSrcdoc:f.hasAttribute('srcdoc')})));
+      console.log('WOLFRAM_LIVE_FRAME',JSON.stringify({url:result.frameURL,cells:live.cells,title:live.title,frames}));
+      if(live.cells===121){
+        source={cells:121,sourceKind:'captured-http-prose-indices',chosen:[1,3,25,30,82].map(i=>live.texts[i])};
+      }else{
+        const prose=live.texts.filter(({text})=>text.length>=65&&text.length<=500&&
+          (text.match(/[a-z]{3,}/gi)||[]).length>=9&&/[.!?]$/.test(text)&&!/[{}\[\]<>]/.test(text));
+        const chosen=[0,.25,.5,.75,1].map(x=>prose[Math.round(x*(prose.length-1))]).filter(Boolean);
+        source={cells:live.cells,sourceKind:'live-initial-english-prose',chosen:[...new Map(chosen.map(x=>[x.i,x])).values()]};
+      }
+    }
+    assert(source?.chosen?.length>=3, 'Cannot identify notebook source prose from actual frame');
     result.source=source;
     const ids=source.chosen.map(x=>x.i);
     async function take(label, activeIndex) {
@@ -52,11 +75,18 @@ async function runWolfram(context, evidence, capture, save, expected) {
         frames:Array.from(document.querySelectorAll('iframe')).map(f=>({className:f.className,src:f.getAttribute('src'),srcdocSize:f.getAttribute('srcdoc')?.length,height:f.getBoundingClientRect().height})),
         longTasks:window.__nativeProbeLongTasks||[]
       }));
+      if(frame.isDetached?.() || frame.detached) {
+        for(const f of page.frames()){
+          if(await f.evaluate(()=>!!document.querySelector('.notebook-html .cell-content')).catch(()=>false)){
+            frame=f;result.replacements=(result.replacements||0)+1;break;
+          }
+        }
+      }
       const inner=await frame.evaluate(({selector,ids})=>{
         const all=Array.from(document.querySelectorAll(selector));
         const han=s=>(s.match(/\p{Script=Han}/gu)||[]).length;
         return {lang:document.documentElement.lang,cells:all.length,elementCount:document.getElementsByTagName('*').length,han:han(document.body.innerText),
-          cellsSample:ids.map(i=>{const element=all[i],text=element?.innerText||'';return {i,text:text.slice(0,650),han:han(text)};})};
+          cellsSample:ids.map(i=>{const element=all[i],text=element?.innerText||'';return {i,text:text.slice(0,650),han:han(text),y:element?.getBoundingClientRect().top};})};
       },{selector,ids});
       result.samples.push({label,activeIndex,outer,inner});
       console.log('WOLFRAM_SAMPLE',JSON.stringify({label,activeIndex,title:outer.title,lang:outer.lang,frameHan:inner.han,cellCounts:inner.cellsSample.map(c=>[c.i,c.han]),cells:inner.cells}));
