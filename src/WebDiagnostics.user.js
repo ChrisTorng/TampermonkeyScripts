@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-18_1.2.33
-// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded srcdoc translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
+// @version      2026-12-18_1.2.34
+// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
 // @run-at       document-start
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-18_1.2.33","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-18_1.2.34","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-18_1.2.33';
+    const VERSION = '2026-12-18_1.2.34';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -208,15 +208,19 @@ if (!tmWebdiagControl.enabled) return;
         }
     }
 
-    // srcdoc frames can lack a runnable child userscript (e.g. a sandbox
+    // Readable frames can lack a runnable child userscript (e.g. a sandbox
     // with allow-same-origin but no allow-scripts). Read only bounded counts
     // from their accessible DOM during explicit reports. Never copy srcdoc,
     // frame text, form content, or cross-origin frame data.
-    function summarizeSrcdocTranslation(frame) {
+    function summarizeFrameTranslation(frame, frameUrl = null) {
+        const unavailable = frameUrl ? 'same-origin-frame-unavailable' : 'srcdoc-unavailable';
         try {
+            if (frameUrl && new URL(frameUrl).origin !== location.origin) return { status: unavailable };
             const doc = frame.contentDocument;
-            if (!doc?.body || !doc.documentElement || doc.URL !== 'about:srcdoc') {
-                return { status: 'srcdoc-unavailable' };
+            if (!doc?.body || !doc.documentElement || (frameUrl
+                    ? safeFrameUrl(doc.URL) !== frameUrl
+                    : doc.URL !== 'about:srcdoc')) {
+                return { status: unavailable };
             }
             if (doc.querySelector('input[type="password"]')) return { status: 'password-form-excluded' };
             const walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
@@ -250,7 +254,7 @@ if (!tmWebdiagControl.enabled) return;
                 scannedTextNodes: Math.min(scanned, 12000), substantialTextNodes: samples.length,
                 truncated, segments
             }};
-        } catch (_) { return { status: 'srcdoc-unavailable' }; }
+        } catch (_) { return { status: unavailable }; }
     }
 
     function collectFrameReports(includeText) {
@@ -261,7 +265,7 @@ if (!tmWebdiagControl.enabled) return;
         for (const frame of frames) {
             if (frame.hasAttribute('srcdoc')) {
                 entries.push({ source: 'srcdoc', url: null, sandbox: frame.getAttribute('sandbox'),
-                    ...summarizeSrcdocTranslation(frame) });
+                    ...summarizeFrameTranslation(frame) });
                 continue;
             }
             const frameUrl = safeFrameUrl(frame.getAttribute('src'), document.baseURI || location.href);
@@ -270,6 +274,16 @@ if (!tmWebdiagControl.enabled) return;
                 status: 'unsupported-url'
             };
             entries.push(item);
+            // Same-origin URL frames should retain their translation summary
+            // even when the child userscript does not answer postMessage.
+            if (frameUrl && new URL(frameUrl).origin === location.origin) {
+                const summary = summarizeFrameTranslation(frame, frameUrl);
+                if (summary.translation) item.translation = summary.translation;
+                if (summary.status === 'password-form-excluded') {
+                    item.status = summary.status;
+                    continue;
+                }
+            }
             if (!frameUrl || !frame.contentWindow) continue;
             const id = generatedId();
             const key = FRAME_KEY + id;
@@ -307,6 +321,10 @@ if (!tmWebdiagControl.enabled) return;
                 for (const item of entries) {
                     if (item.key) GM_deleteValue(item.key);
                     delete item.key;
+                    if (item.translation && ['no-response', 'post-message-error'].includes(item.status)) {
+                        item.childStatus = item.status;
+                        item.status = 'captured-translation-summary';
+                    }
                 }
                 resolve({ total: all.length, frames: entries });
             };
