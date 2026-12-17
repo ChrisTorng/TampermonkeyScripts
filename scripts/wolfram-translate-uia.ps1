@@ -32,7 +32,7 @@ foreach($window in $windows){
   }
 }
 $pattern=switch($Action){
-  'Open' {'^(Translate (this |the )?page|Translation|Translated page|Show translation|Page translated|This page has been translated)([ .:]|$)'}
+  'Open' {'^(Translate$|Translate (this |the )?page|Translation|Translated page|Show translation|Page translated|This page has been translated)([ .:]|$)'}
   'Original' {'^Show original$'}
   'Translate' {'^Translate$'}
   default {'^$'}
@@ -40,7 +40,7 @@ $pattern=switch($Action){
 $visible=@($elements|Where-Object{$_.enabled -and !$_.offscreen})
 $summary=@($visible|Select-Object -First 100 name,id)
 if($Action -eq 'Inspect'){ConvertTo-Json -Compress -Depth 4 @{action=$Action;buttons=$summary};exit 0}
-$targets=@($visible|Where-Object{$_.name -match $pattern})
+$targets=@($visible|Where-Object{$_.name -match $pattern -and ($Action -ne 'Translate' -or $_.id -ne '') -and ($Action -ne 'Open' -or $_.name -ne 'Translate' -or $_.id -eq '')})
 if($targets.Count -ne 1){ConvertTo-Json -Compress -Depth 4 @{action=$Action;matches=@($targets|Select-Object name,id);buttons=$summary;ok=$false};exit 2}
 $e=$targets[0].el
 try {
