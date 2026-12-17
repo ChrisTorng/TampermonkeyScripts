@@ -55,7 +55,13 @@ async function runRetry(browser,evidence,capture,save,expected){
       await capture(page,'wolfram-retry-'+label);return row;
     }
     await sleep(10000);
-    await snapshot('initial');
+    const initial=await snapshot('initial');
+    // Do not confuse a virgin profile's first-run auto-translate delay with a Wolfram failure.
+    if(!/^zh-(TW|Hant)/i.test(initial.outer.lang)){
+      await click('Translate');await sleep(18000);
+      const manuallyTranslated=await snapshot('initial-manual');
+      assert(/^zh-(TW|Hant)/i.test(manuallyTranslated.outer.lang),'Initial native Translate did not change outer language');
+    }
     ui('Inspect');
     // Put a known part of the notebook into view before testing repeated UI.
     await page.evaluate(()=>document.querySelector('iframe.wolfram-notebook-iframe')?.scrollIntoView({block:'start'}));

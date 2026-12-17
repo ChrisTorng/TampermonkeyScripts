@@ -14,7 +14,7 @@ jobs:
       matrix:
         browser: [msedge]
         edition: [stable]
-        with-tm: ['1']
+        with-tm: ['0']
     env:
       NATIVE_BROWSER: ${{ matrix.browser == 'msedge' && 'msedge' || 'chrome' }}
       NATIVE_WOLFRAM_ONLY: '1'
