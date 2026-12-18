@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Native Translation Coverage Lab
 // @namespace https://github.com/ChrisTorng/TampermonkeyScripts
-// @version 0.0.1
+// @version 0.0.5
 // @match https://community.wolfram.com/t/2027-is-prime-year/28811*
 // @match https://ngrok.com/blog/open-weight-models*
 // @match https://github.com/google-antigravity/antigravity-cli/issues/1641*
@@ -12,14 +12,17 @@
 (() => {
   'use strict';
   // TEST ONLY. Deliberately restricted to experiment sites; no network calls.
-  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.1',bundledIn:null};
+  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.5',bundledIn:null};
   document.addEventListener('tm-webdiag:versions:request:v1',e=>document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1',{detail:JSON.stringify({request:e.detail,...record})})));
   const mirror=location.hostname==='community.wolfram.com', compact=['ngrok.com','github.com'].includes(location.hostname);
   if(!mirror&&!compact)return;
   const start=performance.now();
-  let stage,sourceTexts=[],observer,style,translatedAt=0,restored=false,currentDoc;
+  let stage,sourceTexts=[],observer,style,translatedAt=0,restored=false;
   const translated=()=>/^zh-(TW|Hant)/i.test(document.documentElement?.lang||'');
   function prepare(){
+    // Reading-only lab: leave Wolfram's server-rendered representation in
+    // place; interactive absolute layout failed overlap regression.
+    if(mirror)for(const container of document.querySelectorAll('.wolfram-notebook-ssr-container[data-object-id]'))container.removeAttribute('data-object-id');
     if(restored||performance.now()-start>35000)return;
     if(compact){
       if(!document.head||style?.isConnected)return;
@@ -36,39 +39,95 @@
       frame.before(stage);document.documentElement.dataset.tmCoveragePrepared=String(Math.round(performance.now()));
     }
   }
-  function transfer(){
-    if(!stage)return false;
-    const frame=document.querySelector('iframe.wolfram-interactive-iframe');if(!frame)return false;
-    let doc;try{doc=frame.contentDocument;}catch{return false;}
-    if(!doc)return false;
-    const cells=[...doc.querySelectorAll('.cell-content')];if(cells.length!==sourceTexts.length)return false;
-    const targets=[...stage.querySelectorAll('[data-lab-cell]')].map(p=>({i:+p.dataset.labCell,text:p.innerText})).filter(x=>/[\p{Script=Han}]/u.test(x.text));
-    if(!targets.length)return false;
-    for(const {i,text} of targets){
-      if(!cells[i].isConnected)continue;
-      let p=cells[i].previousElementSibling;
-      if(p?.dataset.tmCoverageCompanion!==String(i)){p=doc.createElement('p');p.dataset.tmCoverageCompanion=String(i);p.translate=false;p.style.cssText='font:16px/1.6 sans-serif;margin:0 0 8px;';cells[i].before(p);}
-      p.textContent=text;
+  // Apply only translated prose in regular flow. Never insert inside a
+  // Notebook cell's absolute-positioned drawing or layout container.
+  let cache=new Map(), frameState, lastChange=0, lastCount=0;
+  const mark=(k,v)=>document.documentElement.dataset['tmCoverage'+k]=String(v);
+  function clean(s){return (s||'').replace(/[\u200b\u200c\u200d]/g,'').replace(/\s+/g,' ').trim();}
+  function collect(){
+    if(!stage?.isConnected||restored)return;
+    for(const p of stage.querySelectorAll('[data-lab-cell]')){
+      const i=Number(p.dataset.labCell),text=clean(p.textContent);
+      if((text.match(/\p{Script=Han}/gu)||[]).length>=2 && /[A-Za-z]{2,}/.test(sourceTexts[i]||'')){
+        if(cache.get(i)!==text){cache.set(i,text);lastChange=performance.now();}
+      }
     }
-    currentDoc=doc;stage.style.display='none';document.documentElement.dataset.tmCoverageTransferred=String(targets.length);return true;
+    mark('MirrorHan',cache.size);mark('SourceCount',sourceTexts.length);
+  }
+  function clearFrame(){
+    if(!frameState)return;
+    for(const p of frameState.doc.querySelectorAll('[data-tm-coverage-companion]'))p.remove();
+    if(frameState.changedHeight){const {frame,height,priority}=frameState;if(height)frame.style.setProperty('height',height,priority);else frame.style.removeProperty('height');}
+    frameState=null;
+  }
+  function selectFrame(){
+    const frames=[...document.querySelectorAll('iframe.wolfram-ssr-iframe')];
+    for(const frame of frames){
+      const cs=getComputedStyle(frame);if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)continue;
+      let doc;try{doc=frame.contentDocument;}catch{continue;}if(!doc?.body)continue;
+      const cells=[...doc.querySelectorAll('.cell-content')];mark('FrameCells',cells.length);
+      if(cells.length!==sourceTexts.length)continue;
+      return {frame,doc,cells};
+    }
+  }
+  function transfer(){
+    if(!cache.size){mark('Reason','mirror-no-han');return false;}
+    const selected=selectFrame();if(!selected){mark('Reason','no-visible-matching-frame');return false;}
+    const {frame,doc,cells}=selected;
+    if(frameState?.doc!==doc){clearFrame();frameState={frame,doc,height:frame.style.getPropertyValue('height'),priority:frame.style.getPropertyPriority('height'),changedHeight:false,seen:new Map()};}
+    const view=frame.getBoundingClientRect(),h=window.visualViewport?.height||innerHeight;
+    let skip=0, native=0;
+    for(const [i,text] of cache){
+      const cell=cells[i];if(!cell?.isConnected)continue;
+      let note=frameState.seen.get(i);
+      // A native translation takes precedence; remove any redundant note.
+      if((cell.innerText.match(/\p{Script=Han}/gu)||[]).length>=2){if(note){note.remove();frameState.seen.delete(i);}native++;continue;}
+      const anchor=cell.closest('.cell-wrapper')||cell.closest('.nativeStyleWrapper');
+      if(!anchor||anchor.querySelectorAll('.cell-content').length!==1){skip++;continue;}
+      const rect=anchor.getBoundingClientRect();if(view.top+rect.bottom < -h || view.top+rect.top>h*3)continue;
+      if(note?.isConnected){if(note.textContent!==text)note.textContent=text;continue;}
+      const parent=anchor.parentElement,win=doc.defaultView;
+      if(!parent||!win){skip++;continue;}
+      const parentStyle=win.getComputedStyle(parent),anchorStyle=win.getComputedStyle(anchor);
+      // Only add a normal-flow sibling when the original is itself in flow.
+      if(!['block','flow-root'].includes(parentStyle.display)||['absolute','fixed'].includes(anchorStyle.position)||parentStyle.writingMode!=='horizontal-tb'){skip++;continue;}
+      note=doc.createElement('div');note.dataset.tmCoverageCompanion=String(i);note.translate=false;
+      note.style.cssText='display:block!important;position:static!important;float:none!important;clear:both!important;box-sizing:border-box!important;width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;white-space:normal!important;overflow-wrap:anywhere!important;font:16px/1.5 sans-serif!important;color:inherit!important;margin:4px 0 6px!important;padding:3px 6px!important;border-left:2px solid currentColor;';
+      note.textContent=text;anchor.before(note);
+      // Geometry is the acceptance gate, not just existence of translated text.
+      const n=note.getBoundingClientRect(),after=anchor.getBoundingClientRect();
+      if(n.height<=0||n.bottom>after.top+1||after.top<rect.top+n.height-2){note.remove();skip++;continue;}
+      frameState.seen.set(i,note);
+    }
+    if(frame.classList.contains('wolfram-ssr-iframe')){
+      const height=Math.max(doc.documentElement.scrollHeight,doc.body.scrollHeight);
+      if(height>frame.clientHeight+2){frame.style.setProperty('height',Math.ceil(height+2)+'px','important');frameState.changedHeight=true;}
+    }
+    mark('Frame',frame.classList.contains('wolfram-ssr-iframe')?'srcdoc':'interactive');
+    mark('Transferred',frameState.seen.size);mark('Native',native);mark('Skipped',skip);mark('Reason','progressive');
+    return true;
   }
   function restore(){
     if(compact){style?.remove();restored=true;}
     else if(stage){stage.style.display='none';restored=true;}
-    observer?.disconnect();document.documentElement.dataset.tmCoverageRestored=String(Math.round(performance.now()));
+    observer?.disconnect();mark('Restored',Math.round(performance.now()));
   }
   let queued=false;
   observer=new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;prepare();});}});
   observer.observe(document,{childList:true,subtree:true});prepare();
+  let pending=false;
+  function onScroll(){if(!mirror||!translated()||pending)return;pending=true;setTimeout(()=>{pending=false;transfer();},150);}
+  if(mirror){window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('resize',onScroll,{passive:true});}
   const timer=setInterval(()=>{
-    if(translated()){translatedAt ||= performance.now(); if(mirror&&performance.now()-translatedAt>3500&&transfer()){restore();clearInterval(timer);return;}
-      if(compact&&performance.now()-translatedAt>20000){restore();clearInterval(timer);return;}
+    const now=performance.now();
+    if(translated()){
+      translatedAt ||= now;
+      if(mirror){collect();transfer();if(!restored&&cache.size&&now-translatedAt>=8000&&now-lastChange>=3000)restore();}
+      else if(now-translatedAt>20000){restore();clearInterval(timer);return;}
     }else translatedAt=0;
-    if(performance.now()-start>=35000){if(mirror&&translated())transfer();restore();clearInterval(timer);}
-  },500);
-  // Restore original view when the user switches the original language. Only
-  // appended companions are removed; no original cell, formula or link is changed.
+    if(now-start>=35000){if(mirror&&translated()){collect();transfer();}if(!restored)restore();clearInterval(timer);}
+  },700);
   if(mirror)new MutationObserver(()=>{
-    if(!translated()&&currentDoc){currentDoc.querySelectorAll('[data-tm-coverage-companion]').forEach(e=>e.remove());currentDoc=null;}
-  }).observe(document,{subtree:true,attributes:true,attributeFilter:['lang']});
+    if(!translated()){clearFrame();cache.clear();}
+  }).observe(document.documentElement||document,{subtree:true,attributes:true,attributeFilter:['lang']});
 })();
