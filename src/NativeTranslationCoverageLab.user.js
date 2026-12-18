@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Native Translation Coverage Lab
 // @namespace https://github.com/ChrisTorng/TampermonkeyScripts
-// @version 0.0.9
+// @version 0.0.10
 // @match *://*/*
 // @match https://ngrok.com/blog/open-weight-models*
 // @match https://github.com/google-antigravity/antigravity-cli/issues/1641*
@@ -12,17 +12,29 @@
 (() => {
   'use strict';
   // TEST ONLY. Deliberately restricted to experiment sites; no network calls.
-  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.9',bundledIn:null};
+  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.10',bundledIn:null};
   document.addEventListener('tm-webdiag:versions:request:v1',e=>document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1',{detail:JSON.stringify({request:e.detail,...record})})));
   const mirror=location.hostname==='community.wolfram.com', compact=['ngrok.com','github.com'].includes(location.hostname);
   if(!mirror&&!compact)return;
   let start=performance.now();
-  let stage,stageOriginal,sourceTexts=[],sourceProse=[],models=[],observer,style,translatedAt=0,restored=false;
+  let stage,stageOriginal,sourceHtml,lastTranslation=new Map(),sourceTexts=[],sourceProse=[],models=[],observer,style,translatedAt=0,restored=false;
   const translated=()=>/^zh-(TW|Hant)/i.test(document.documentElement?.lang||'');
   function prepare(){
     // Reading-only lab: leave Wolfram's server-rendered representation in
     // place; interactive absolute layout failed overlap regression.
-    if(mirror)for(const container of document.querySelectorAll('.wolfram-notebook-ssr-container[data-object-id]'))container.removeAttribute('data-object-id');
+    if(mirror){
+      for(const container of document.querySelectorAll('.wolfram-notebook-ssr-container[data-object-id]'))container.removeAttribute('data-object-id');
+      const frame=document.querySelector('iframe.wolfram-ssr-iframe[srcdoc]');
+      if(frame&&sourceHtml&&frame.getAttribute('srcdoc')===sourceHtml){
+        if(!stage?.isConnected&&!translated()&&stageOriginal){stage=stageOriginal.cloneNode(true);frame.before(stage);}
+        if(translated()&&lastTranslation.size&&!cache.size){cache=new Map(lastTranslation);}
+        if(translated()&&cache.size)onScroll();
+        return;
+      }
+      if(frame&&sourceHtml&&frame.getAttribute('srcdoc')!==sourceHtml){
+        clearFrame();cache.clear();lastTranslation.clear();stage?.remove();stage=null;sourceHtml=null;restored=false;start=performance.now();beginTimer();
+      }
+    }
     if(restored||performance.now()-start>35000)return;
     if(compact){
       if(!document.head||style?.isConnected)return;
@@ -31,7 +43,8 @@
     }else{
       if(stage?.isConnected)return;
       const frame=document.querySelector('iframe.wolfram-ssr-iframe[srcdoc]');if(!frame)return;
-      const doc=new DOMParser().parseFromString(frame.getAttribute('srcdoc'),'text/html');
+      sourceHtml=frame.getAttribute('srcdoc');
+      const doc=new DOMParser().parseFromString(sourceHtml,'text/html');
       const cells=[...doc.querySelectorAll('.cell-content')];if(!cells.length)return;
       stage=document.createElement('section');stage.dataset.nativeMirror='1';stage.lang='en';stage.style.cssText='display:block;zoom:0.025;overflow-wrap:anywhere;font:16px/1.6 Arial;';
       sourceTexts=cells.map(c=>(c.textContent||'').replace(/[\u200b\u200c\u200d]/g,'').replace(/\s+/g,' ').trim());
@@ -168,7 +181,7 @@
       const cs=getComputedStyle(frame);if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)continue;
       let doc;try{doc=frame.contentDocument;}catch{continue;}if(!doc?.body)continue;
       const cells=[...doc.querySelectorAll('.cell-content')];mark('FrameCells',cells.length);
-      if(cells.length!==sourceTexts.length)continue;
+      if(cells.length!==sourceTexts.length||frame.getAttribute('srcdoc')!==sourceHtml)continue;
       return {frame,doc,cells};
     }
   }
@@ -228,10 +241,13 @@
   function restore(){
     if(compact){style?.remove();restored=true;}
     else if(stage){stage.style.display='none';restored=true;}
-    observer?.disconnect();mark('Restored',Math.round(performance.now()));
+    if(!mirror)observer?.disconnect();mark('Restored',Math.round(performance.now()));
   }
   let queued=false;
-  observer=new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;prepare();});}});
+  observer=new MutationObserver(records=>{
+    if(mirror&&stage?.isConnected&&frameState?.frame?.isConnected&&!records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('.wolfram-notebook-ssr-container,iframe.wolfram-ssr-iframe')||n.querySelector('.wolfram-notebook-ssr-container,iframe.wolfram-ssr-iframe')))))return;
+    if(!queued){queued=true;queueMicrotask(()=>{queued=false;prepare();});}
+  });
   observer.observe(document,{childList:true,subtree:true});prepare();
   let pending=false;
   function onScroll(){if(!mirror||!translated()||pending)return;pending=true;setTimeout(()=>{pending=false;transfer();},150);}
@@ -254,9 +270,14 @@
   function stopTimer(){if(timer!==null){clearInterval(timer);timer=null;}}
   beginTimer();
   if(mirror)new MutationObserver(()=>{
-    if(translated()){wasTranslated=true;beginTimer();return;}
+    if(translated()){
+      wasTranslated=true;
+      const f=document.querySelector('iframe.wolfram-ssr-iframe[srcdoc]');
+      if(f&&f.getAttribute('srcdoc')===sourceHtml&&lastTranslation.size)cache=new Map(lastTranslation);
+      prepare();beginTimer();return;
+    }
     if(!wasTranslated)return;
-    wasTranslated=false;clearFrame();cache.clear();lastChange=0;translatedAt=0;start=performance.now();restored=false;
+    wasTranslated=false;if(cache.size)lastTranslation=new Map(cache);clearFrame();cache.clear();lastChange=0;translatedAt=0;start=performance.now();restored=false;
     if(stage){stage.style.display='block';}
     for(const key of ['Restored','Transferred','Replaced','Bilingual','Native','MirrorHan'])delete document.documentElement.dataset['tmCoverage'+key];
     // Edge restores the original DOM itself. Rebuild only if the hidden mirror
@@ -264,6 +285,6 @@
     setTimeout(()=>{if(translated()||!stageOriginal||!stage)return;
       if(/[\p{Script=Han}]/u.test(stage.textContent)){const fresh=stageOriginal.cloneNode(true);stage.replaceWith(fresh);stage=fresh;}
     },500);
-    beginTimer();
+    prepare();beginTimer();
   }).observe(document.documentElement||document,{attributes:true,attributeFilter:['lang']});
 })();
