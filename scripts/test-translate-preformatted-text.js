@@ -591,6 +591,42 @@ describe('Translate Preformatted Text', () => {
         assert.equal(harness.document.querySelectorAll('code').length, 0);
     });
 
+    test('long changelog snapshots all inline-code styles before changing live DOM', () => {
+        // OpenCode v2.6.0 HTTP HTML contains 221 CODE elements. Model the
+        // observed count without depending on the remote site's markup.
+        const h = execute(() => {}, 'https://opencode.ai/changelog/v2.6.0');
+        let reads = 0, writes = 0;
+        const prior = h.window.getComputedStyle.bind(h.window);
+        h.window.getComputedStyle = element => {
+            if (element.tagName === 'CODE') {
+                assert.equal(writes, 0, 'Style reads must precede live node replacements');
+                reads++;
+                return { getPropertyValue: name => name === 'color' ? 'rgb(1, 2, 3)' : '' };
+            }
+            return prior(element);
+        };
+        const rows = [];
+        for (let i = 0; i < 221; i++) {
+            const row = h.document.createElement('li');
+            const code = h.document.createElement('code');
+            code.textContent = 'setting.' + i;
+            row.appendChild(code);
+            h.appendToBody(row);
+            const replace = row.insertBefore.bind(row);
+            row.insertBefore = (...args) => { writes++; return replace(...args); };
+            rows.push(row);
+        }
+        h.triggerMutation(rows);
+        assert.equal(reads, 221);
+        assert.equal(writes, 221);
+        for (let i = 0; i < rows.length; i++) {
+            const code = rows[i].children[0];
+            assert.equal(code.tagName, 'SPAN');
+            assert.equal(code.textContent, 'setting.' + i);
+            assert.equal(code.getAttribute('translate'), 'no');
+        }
+    });
+
     test('inline code changed by translation is restored without wrapping it again', () => {
         let paragraph;
         const harness = execute((currentHarness) => {

@@ -1,3 +1,8 @@
+## 2026-12-18 — Long changelog inline code
+
+- [Translate Preformatted Text 2026-12-18_1.5.69](src/TranslatePreformattedText.user.js) / [All in One 2026-12-18_1.0.62](src/SharedMenuAllInOne.user.js): batch live CSS reads before replacing inline code, avoiding per-code layout invalidation while preserving code text and styling.
+- Test: [OpenCode v2.6.0](https://opencode.ai/changelog/v2.6.0) — reload; the 221 inline codes should remain protected, with less layout work. Runtime DOM test covers the count and read/write order; native Edge translation is not verified.
+
 ## 2026-12-18 — Embedded translation diagnostics
 
 - [Web Diagnostics 2026-12-18_1.2.34](src/WebDiagnostics.user.js): retain ordered translation counts for readable same-origin URL iframes even if the child userscript does not respond; no additional raw frame content or new permissions. This is a diagnostic fix, not a translation fix.
