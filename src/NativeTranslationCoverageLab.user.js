@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Native Translation Coverage Lab
 // @namespace https://github.com/ChrisTorng/TampermonkeyScripts
-// @version 0.0.4
+// @version 0.0.5
 // @match *://*/*
 // @run-at document-start
 // @noframes
@@ -10,7 +10,7 @@
 (() => {
   'use strict';
   // TEST ONLY. Deliberately restricted to experiment sites; no network calls.
-  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.4',bundledIn:null};
+  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.5',bundledIn:null};
   document.addEventListener('tm-webdiag:versions:request:v1',e=>document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1',{detail:JSON.stringify({request:e.detail,...record})})));
   const mirror=location.hostname==='community.wolfram.com', compact=['ngrok.com','github.com'].includes(location.hostname);
   if(!mirror&&!compact)return;
@@ -18,6 +18,9 @@
   let stage,sourceTexts=[],observer,style,translatedAt=0,restored=false;
   const translated=()=>/^zh-(TW|Hant)/i.test(document.documentElement?.lang||'');
   function prepare(){
+    // Reading-only lab: leave Wolfram's server-rendered representation in
+    // place; interactive absolute layout failed overlap regression.
+    if(mirror)for(const container of document.querySelectorAll('.wolfram-notebook-ssr-container[data-object-id]'))container.removeAttribute('data-object-id');
     if(restored||performance.now()-start>35000)return;
     if(compact){
       if(!document.head||style?.isConnected)return;
@@ -56,7 +59,7 @@
     frameState=null;
   }
   function selectFrame(){
-    const frames=[...document.querySelectorAll('iframe.wolfram-interactive-iframe,iframe.wolfram-ssr-iframe')].sort((a,b)=>Number(b.classList.contains('wolfram-interactive-iframe'))-Number(a.classList.contains('wolfram-interactive-iframe')));
+    const frames=[...document.querySelectorAll('iframe.wolfram-ssr-iframe')];
     for(const frame of frames){
       const cs=getComputedStyle(frame);if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)continue;
       let doc;try{doc=frame.contentDocument;}catch{continue;}if(!doc?.body)continue;

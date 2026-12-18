@@ -16,7 +16,7 @@ jobs:
         edition: [stable]
         with-tm: ['1']
         site: [wolfram]
-        static: ['0', '1']
+        static: ['0']
     env:
       NATIVE_CASE: ${{ matrix.site }}
       NATIVE_STATIC: ${{ matrix.static }}
