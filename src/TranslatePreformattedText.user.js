@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-16_1.5.68
+// @version      2026-12-18_1.5.69
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-16_1.5.68","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-18_1.5.69","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -2719,7 +2719,7 @@ if (!tmWebdiagControl.enabled) return;
         return true;
     }
 
-    function makeInlineCodeTranslatable(code) {
+    function prepareInlineCodeReplacement(code) {
         if (!code || !code.parentNode || code.closest('pre') || code.closest(`[${wrapperAttribute}]`) || code.hasAttribute(inlineCodeAttribute)) {
             return;
         }
@@ -2731,7 +2731,21 @@ if (!tmWebdiagControl.enabled) return;
         replacement.setAttribute(inlineCodeOriginalAttribute, originalText);
         replacement.setAttribute('translate', 'no');
         preserveComputedStyle(code, replacement);
+        return { code, replacement, originalText };
+    }
 
+    function replaceInlineCodes(codes) {
+        // Snapshot all live computed styles before changing the document.
+        // A long changelog can contain hundreds of inline code elements;
+        // alternating reads and writes forces a layout for every one.
+        const prepared = Array.from(new Set(codes), prepareInlineCodeReplacement).filter(Boolean);
+        for (const { code, replacement, originalText } of prepared) {
+            if (!code.parentNode) continue;
+            replaceInlineCode(code, replacement, originalText);
+        }
+    }
+
+    function replaceInlineCode(code, replacement, originalText) {
         if (code.firstChild) {
             while (code.firstChild) {
                 replacement.appendChild(code.firstChild);
@@ -3146,7 +3160,7 @@ if (!tmWebdiagControl.enabled) return;
         }, 180);
     }
 
-    function scan(root = document, globalChecks = true) {
+    function scan(root = document, globalChecks = true, inlineCodes = null) {
         // Hydration can append thousands of unrelated gallery items in one
         // mutation delivery. Rechecking every existing article for EACH item
         // scales quadratically and stalls mobile browser main threads.
@@ -3183,12 +3197,12 @@ if (!tmWebdiagControl.enabled) return;
                 }
             });
         }
-        if (root.nodeType === 1 && root.tagName === 'CODE') {
-            makeInlineCodeTranslatable(root);
-        }
+        const codes = inlineCodes || new Set();
+        if (root.nodeType === 1 && root.tagName === 'CODE') codes.add(root);
         if (root.querySelectorAll) {
-            root.querySelectorAll('code').forEach(makeInlineCodeTranslatable);
+            root.querySelectorAll('code').forEach(code => codes.add(code));
         }
+        if (!inlineCodes) replaceInlineCodes(codes);
         if (globalChecks) {
             updateAllButton();
             scheduleAutomaticTranslation();
@@ -3336,6 +3350,7 @@ if (!tmWebdiagControl.enabled) return;
 
     new MutationObserver((mutations) => {
         let addedContent = false;
+        const inlineCodes = new Set();
         mutations.forEach((mutation) => {
             if (isRenderedMathNode(mutation.target)) return;
             if (restoreInlineCode(mutation.target)) return;
@@ -3355,11 +3370,12 @@ if (!tmWebdiagControl.enabled) return;
                 // Per-subtree code/quote controls remain synchronous, but
                 // costly document-wide article and floating-menu checks only
                 // run ONCE after all nodes in this mutation batch.
-                scan(node, false);
+                scan(node, false, inlineCodes);
                 addedContent = true;
             });
         });
         if (addedContent) {
+            replaceInlineCodes(inlineCodes);
             restoreReadableArticleLanguage();
             allowTranslationForReadableArticle();
             updateAllButton();
