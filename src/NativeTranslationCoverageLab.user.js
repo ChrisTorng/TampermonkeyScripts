@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Native Translation Coverage Lab
 // @namespace https://github.com/ChrisTorng/TampermonkeyScripts
-// @version 0.0.8
+// @version 0.0.9
 // @match *://*/*
 // @match https://ngrok.com/blog/open-weight-models*
 // @match https://github.com/google-antigravity/antigravity-cli/issues/1641*
@@ -12,12 +12,12 @@
 (() => {
   'use strict';
   // TEST ONLY. Deliberately restricted to experiment sites; no network calls.
-  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.8',bundledIn:null};
+  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.9',bundledIn:null};
   document.addEventListener('tm-webdiag:versions:request:v1',e=>document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1',{detail:JSON.stringify({request:e.detail,...record})})));
   const mirror=location.hostname==='community.wolfram.com', compact=['ngrok.com','github.com'].includes(location.hostname);
   if(!mirror&&!compact)return;
-  const start=performance.now();
-  let stage,sourceTexts=[],sourceProse=[],models=[],observer,style,translatedAt=0,restored=false;
+  let start=performance.now();
+  let stage,stageOriginal,sourceTexts=[],sourceProse=[],models=[],observer,style,translatedAt=0,restored=false;
   const translated=()=>/^zh-(TW|Hant)/i.test(document.documentElement?.lang||'');
   function prepare(){
     // Reading-only lab: leave Wolfram's server-rendered representation in
@@ -58,6 +58,7 @@
         else p.textContent=text;
         stage.append(p);
       });
+      stageOriginal=stage.cloneNode(true);
       frame.before(stage);document.documentElement.dataset.tmCoveragePrepared=String(Math.round(performance.now()));
     }
   }
@@ -180,7 +181,7 @@
     let skip=0, native=0;
     for(const [i,result] of cache){
       const text=result.text;
-      if(!models[i]&&!sourceProse[i])continue;
+      if(!models[i])continue;
       const cell=cells[i];if(!cell?.isConnected)continue;
       let note=frameState.seen.get(i);
       // A native translation takes precedence; remove any redundant note.
@@ -235,16 +236,34 @@
   let pending=false;
   function onScroll(){if(!mirror||!translated()||pending)return;pending=true;setTimeout(()=>{pending=false;transfer();},150);}
   if(mirror){window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('resize',onScroll,{passive:true});}
-  const timer=setInterval(()=>{
+  let timer=null,wasTranslated=false;
+  function tick(){
     const now=performance.now();
     if(translated()){
-      translatedAt ||= now;
+      wasTranslated=true;translatedAt ||= now;
       if(mirror){collect();transfer();if(!restored&&cache.size&&now-translatedAt>=8000&&now-lastChange>=3000)restore();}
-      else if(now-translatedAt>20000){restore();clearInterval(timer);return;}
+      else if(now-translatedAt>20000){restore();stopTimer();return;}
     }else translatedAt=0;
-    if(now-start>=35000){if(mirror&&translated()){collect();transfer();}if(!restored)restore();clearInterval(timer);}
-  },700);
+    if(now-start>=35000){
+      if(mirror&&translated()){collect();transfer();}
+      if(!restored&&(!mirror||translated()||!stage||!wasTranslated))restore();
+      stopTimer();
+    }
+  }
+  function beginTimer(){if(timer===null)timer=setInterval(tick,700);}
+  function stopTimer(){if(timer!==null){clearInterval(timer);timer=null;}}
+  beginTimer();
   if(mirror)new MutationObserver(()=>{
-    if(!translated()){clearFrame();cache.clear();}
-  }).observe(document.documentElement||document,{subtree:true,attributes:true,attributeFilter:['lang']});
+    if(translated()){wasTranslated=true;beginTimer();return;}
+    if(!wasTranslated)return;
+    wasTranslated=false;clearFrame();cache.clear();lastChange=0;translatedAt=0;start=performance.now();restored=false;
+    if(stage){stage.style.display='block';}
+    for(const key of ['Restored','Transferred','Replaced','Bilingual','Native','MirrorHan'])delete document.documentElement.dataset['tmCoverage'+key];
+    // Edge restores the original DOM itself. Rebuild only if the hidden mirror
+    // was left in translated state after Show original.
+    setTimeout(()=>{if(translated()||!stageOriginal||!stage)return;
+      if(/[\p{Script=Han}]/u.test(stage.textContent)){const fresh=stageOriginal.cloneNode(true);stage.replaceWith(fresh);stage=fresh;}
+    },500);
+    beginTimer();
+  }).observe(document.documentElement||document,{attributes:true,attributeFilter:['lang']});
 })();

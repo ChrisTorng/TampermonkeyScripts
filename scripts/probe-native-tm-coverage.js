@@ -28,12 +28,22 @@ async function runCases(browser,expected,evidence,capture,save){
    const sample={label,outer,...value};evidence.samples.push(sample);console.log('TM_COVERAGE',JSON.stringify({...sample,items:undefined}));save();return sample;
   }
   await delay(6000);await snap('auto-6s');await delay(12000);await snap('auto-18s');
-  for(let i=0;i<=30;i++){await page.evaluate(i=>{const f=[...document.querySelectorAll('iframe.wolfram-notebook-iframe')].find(e=>Number(getComputedStyle(e).opacity)>0);if(!f)return;const r=f.getBoundingClientRect();const top=scrollY+r.top;scrollTo(0,Math.max(0,top+Math.max(0,r.height-innerHeight*1.5)*i/30-innerHeight/3));},i);await delay(400);if(i===10||i===20)await snap('scroll-'+i);}
-  await delay(600);
+  async function sweep(){for(let i=0;i<=30;i++){await page.evaluate(i=>{const f=[...document.querySelectorAll('iframe.wolfram-notebook-iframe')].find(e=>Number(getComputedStyle(e).opacity)>0);if(!f)return;const r=f.getBoundingClientRect();const top=scrollY+r.top;scrollTo(0,Math.max(0,top+Math.max(0,r.height-innerHeight*1.5)*i/30-innerHeight/3));},i);await delay(400);if(i===10||i===20)await snap('scroll-'+i);}
+  await delay(600);}
+  await sweep();
   const final=await snap('after-scroll-sweep');
-  await capture(page,'native-coverage-auto');assert(final.outer.registry.some(r=>r.name==='Native Translation Coverage Lab'&&r.version==='0.0.8'),'Actual candidate userscript not reported');assert(name==='wolfram'?final.outer.prepared!==undefined:evidence.samples.some(s=>s.outer.stylePresent&&s.outer.zoom==='0.008'),'Candidate did not apply the expected DOM change');assert(/^zh-(TW|Hant)/i.test(final.outer.lang),'Native automatic translation failed');assert(final.outer.restore!==undefined,'Temporary translation view not restored');
+  await capture(page,'native-coverage-auto');assert(final.outer.registry.some(r=>r.name==='Native Translation Coverage Lab'&&r.version==='0.0.9'),'Actual candidate userscript not reported');assert(name==='wolfram'?final.outer.prepared!==undefined:evidence.samples.some(s=>s.outer.stylePresent&&s.outer.zoom==='0.008'),'Candidate did not apply the expected DOM change');assert(/^zh-(TW|Hant)/i.test(final.outer.lang),'Native automatic translation failed');assert(final.outer.restore!==undefined,'Temporary translation view not restored');
   if(name==='wolfram'){assert.equal(final.outer.frame,'srcdoc','Static reading path missing');assert.equal(final.structure.overlaps,0,'Notes overlap neighboring blocks');assert.equal(final.structure.badOrder,0,'Bilingual note must follow original');assert(final.structure.replaced>0,'No Chinese-only prose replacements');assert.equal(final.structure.replaced,final.structure.zhOnly);assert(final.structure.visibleImages>=7,'Visible image lost');assert(final.structure.visibleSvg>=4,'Visible SVG lost');console.log('PROSE_MODES',JSON.stringify(final.items.map(x=>({i:x.i,mode:x.mode,hidden:x.hidden,han:x.han,links:x.links,translatedLinks:x.translatedLinks,math:x.math}))));assert.equal(final.count,39);assert.equal(final.groups.reduce((a,g)=>a+g.anyHan,0),39,'Missing translated Wolfram prose');assert.equal(final.structure.cells,121);assert.equal(final.items.filter(x=>x.mode==='bilingual').length,0,'Remaining bilingual prose');assert(final.items.filter(x=>x.hidden&&x.links).every(x=>x.links===x.translatedLinks),'Missing original links in Chinese-only cells');assert(final.items.filter(x=>x.math).length>=5,'Inline formula preservation not demonstrated');assert(final.structure.svg>=4&&final.structure.images>=7,'Static notebook decorations lost');}
   else{assert.equal(final.outer.zoom,'1');assert(final.groups.every(g=>g.translated>=5),'One or more page segments untranslated');}
+  if(name==='wolfram'){
+    assert(await click('Original'),'Could not invoke actual Edge Show original');
+    await delay(2500);const original=await snap('show-original');await capture(page,'native-coverage-original');
+    assert(!/^zh-/i.test(original.outer.lang),'Show original did not restore document language');
+    assert.equal(original.structure.replaced,0,'Original source still hidden');assert.equal(original.structure.notes,0,'Translated notes remain after Show original');
+    assert(await click('Translate'),'Could not invoke native Translate again');
+    await delay(14000);await sweep();const repeated=await snap('retranslated');await capture(page,'native-coverage-retranslated');
+    assert(/^zh-(TW|Hant)/i.test(repeated.outer.lang),'Repeat native translation failed');assert.equal(repeated.groups.reduce((a,g)=>a+g.anyHan,0),39,'Repeat prose coverage failed');assert.equal(repeated.items.filter(x=>x.mode==='bilingual').length,0,'Repeat left bilingual prose');assert.equal(repeated.structure.overlaps,0,'Repeat overlap');assert.equal(repeated.structure.cells,121);assert.equal(repeated.structure.visibleSvg,4);assert.equal(repeated.structure.visibleImages,7);
+  }
   evidence.success=true;save();console.log('NATIVE_TM_AUTO_COVERAGE_PASSED',name);
  }finally{await page.close();}
 }
