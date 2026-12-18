@@ -15,9 +15,11 @@ jobs:
         browser: [msedge]
         edition: [stable]
         with-tm: ['1']
-        site: [github]
+        site: [wolfram]
+        static: ['0', '1']
     env:
       NATIVE_CASE: ${{ matrix.site }}
+      NATIVE_STATIC: ${{ matrix.static }}
       NATIVE_BROWSER: ${{ matrix.browser == 'msedge' && 'msedge' || 'chrome' }}
       NATIVE_WOLFRAM_ONLY: '1'
       NATIVE_WOLFRAM_RETRY: '1'
@@ -89,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tm-coverage-${{ matrix.site }}
+          name: tm-coverage-${{ matrix.site }}-${{ matrix.static }}
           path: test-results/
           retention-days: 7
 
