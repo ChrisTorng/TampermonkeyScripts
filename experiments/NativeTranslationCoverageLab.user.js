@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name Native Translation Coverage Lab
 // @namespace https://github.com/ChrisTorng/TampermonkeyScripts
-// @version 0.0.7
-// @match *://*/*
+// @version 0.0.8
+// @match https://community.wolfram.com/t/2027-is-prime-year/28811*
 // @match https://ngrok.com/blog/open-weight-models*
 // @match https://github.com/google-antigravity/antigravity-cli/issues/1641*
 // @run-at document-start
@@ -12,7 +12,7 @@
 (() => {
   'use strict';
   // TEST ONLY. Deliberately restricted to experiment sites; no network calls.
-  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.7',bundledIn:null};
+  const record={name:'Native Translation Coverage Lab',namespace:'https://github.com/ChrisTorng/TampermonkeyScripts',version:'0.0.8',bundledIn:null};
   document.addEventListener('tm-webdiag:versions:request:v1',e=>document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1',{detail:JSON.stringify({request:e.detail,...record})})));
   const mirror=location.hostname==='community.wolfram.com', compact=['ngrok.com','github.com'].includes(location.hostname);
   if(!mirror&&!compact)return;
@@ -50,8 +50,9 @@
         if(models[i])for(const t of models[i].parts){
           if(typeof t==='string')p.append(t);
           else {const el=document.createElement(t.kind==='link'?'a':'span');el.dataset.labToken=String(t.index);el.textContent=t.label;
-            if(t.kind==='link'){el.href=t.href;if(t.protect)el.translate=false;}
-            if(t.kind==='math')el.translate=false;
+            if(t.kind==='link')el.href=t.href;
+            // Keep token labels visible to the native translator so word order has context.
+            // The original formula or protected function name is restored by identity.
             p.append(el);}
         }
         else p.textContent=text;
@@ -114,8 +115,9 @@
         const i=Number(n.dataset.labToken),t=m.tokens[i];
         if(!t||seen.has(i))return false;
         const label=clean(n.textContent);
-        if(!label||(t.kind==='math'&&label!==t.label)||(t.kind==='link'&&t.protect&&label!==t.label))return false;
-        seen.add(i);parts.push({i,label});return true;
+        if(t.kind==='link'&&!t.protect&&!label)return false;
+        if(t.kind==='link'&&n.getAttribute('href')!==t.href)return false;
+        seen.add(i);parts.push({i,label:t.kind==='math'||t.protect?t.label:label});return true;
       }
       return [...n.childNodes].every(walk);
     }
@@ -178,6 +180,7 @@
     let skip=0, native=0;
     for(const [i,result] of cache){
       const text=result.text;
+      if(!models[i]&&!sourceProse[i])continue;
       const cell=cells[i];if(!cell?.isConnected)continue;
       let note=frameState.seen.get(i);
       // A native translation takes precedence; remove any redundant note.
