@@ -180,3 +180,94 @@ test('native-image mode exposes one anchored manual control without starting OCR
         assert.equal(await browserFixture(process.env.CONTROL_BROWSER_BIN,fixture,path.join(dir,'profile')),'PASS');
     }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 });
+
+test('recovery selects uncovered bands and ignores flat or gradual lighting',()=>{
+    const {recoveryCandidates,regionEvidence}=require('../src/ImageTextOCR.user.js');
+    const known=[{x:24,right:700,y:30,bottom:75},{x:90,right:760,y:350,bottom:400}];
+    const gaps=recoveryCandidates(known,900,920);
+    assert.ok(gaps.some(b=>b.x===0&&b.w===900&&b.y>=400&&b.y+b.h===920));
+    assert.ok(recoveryCandidates([],900,920).length>=2,'unread document must have candidates');
+    const width=120,height=120,bounds={x:0,y:0,w:120,h:120};
+    const rgba=new Uint8Array(width*height*4);
+    function fill(color){for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        const k=(y*width+x)*4;rgba.fill(color(x,y),k,k+3);rgba[k+3]=255;
+    }}
+    fill((x,y)=>22+Math.floor(x/9)+Math.floor(y/20));
+    assert.equal(regionEvidence(rgba,width,height,bounds),0);
+    fill((x,y)=>y>=35&&y<67&&y%12<5&&x>=10&&x<100&&x%7<3?43:26);
+    assert.ok(regionEvidence(rgba,width,height,bounds)>0);
+});
+
+test('recovery remaps tile coordinates, retains primary wording and skips noisy duplicates',()=>{
+    const {combineRecoveredWords,ocrWords,readingColumns}=require('../src/ImageTextOCR.user.js');
+    const word=(text,x,y,confidence=80)=>({text,confidence,bbox:{x0:x,y0:y,x1:x+32,y1:y+12}});
+    const packet=words=>({blocks:[{paragraphs:[{lines:[{words}]}]}]});
+    const base=ocrWords(packet([word('Original',20,85)]));
+    const merged=combineRecoveredWords(base,packet([
+        word('Duplicate',20,5),word('Quiet',20,74),word('rehearsal',60,74),
+        word('starts',100,74),word('noise',142,74,19),
+    ]),{x:0,y:80,w:250,h:140},250,140);
+    assert.deepEqual(merged.map(w=>w.text),['Original','Quiet','rehearsal','starts']);
+    assert.equal(merged.at(-1).y,154);
+    assert.deepEqual(readingColumns({positionedWords:merged},250)[0].paragraphs,['Original','Quiet rehearsal starts']);
+    assert.deepEqual(combineRecoveredWords(base,packet([word('noise',20,75,19)]),
+        {x:0,y:80,w:250,h:140},250,140),base);
+});
+
+test('individual OCR withholds bookmark text until worker recovery settles', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
+}, async () => {
+    const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-ocr-recovery-'));
+    try{
+        const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
+        const fixture=path.join(dir,'recovery.html');
+        fs.writeFileSync(fixture,`<!doctype html><meta name="viewport" content="width=device-width">
+<body><img><output id="result"></output><script>
+(async()=>{
+ const out=document.querySelector('#result');
+ const check=(v,m)=>{if(!v)throw Error(m);};
+ const until=async fn=>{
+   for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,15));}
+   throw Error('No recovery fixture event');
+ };
+ const word=(text,x,y)=>({text,confidence:94,bbox:{x0:x,y0:y,x1:x+30,y1:y+12}});
+ const packet=words=>({text:words.map(w=>w.text).join(' '),confidence:94,blocks:[{paragraphs:[{lines:[{words}]}]}]});
+ try{
+   Object.defineProperty(document,'contentType',{value:'image/jpeg'});
+   const img=document.querySelector('img'),canvas=document.createElement('canvas');
+   canvas.width=600;canvas.height=540;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#282828';ctx.fillRect(0,0,600,540);
+   ctx.fillStyle='#414141';
+   for(let y=325;y<400;y+=18)for(let x=40;x<470;x+=13)ctx.fillRect(x,y,5,8);
+   img.src=canvas.toDataURL();await img.decode();
+   let calls=0,finish;
+   window.Tesseract={createWorker:async()=>({
+     setParameters:async()=>{},terminate:async()=>{},
+     recognize:async input=>{
+       calls++;
+       if(calls===1)return {data:packet([word('Primary',20,30),word('bright',60,30),word('heading',100,30)])};
+       check(input instanceof Blob&&input.type==='image/png','regional OCR did not use worker PNG');
+       return new Promise(resolve=>{finish=()=>resolve({data:packet([word('Quiet',20,130),word('rehearsal',60,130),word('notes',100,130)])});});
+     }
+   })};
+   const sc=document.createElement('script');sc.textContent=${JSON.stringify(source)};document.body.append(sc);
+   const button=img.nextElementSibling.querySelector('button');
+   const handoff=()=>document.querySelector('template[data-tm-direct-image-ocr-source]');
+   check(calls===0,'passive recognition began');
+   button.click();
+   await until(()=>finish);
+   check(!handoff(),'partial first pass exposed to bookmarks');
+   finish();
+   await until(handoff);
+   const text=handoff().content.textContent;
+   check(/Primary bright heading/.test(text)&&/Quiet rehearsal notes/.test(text),'final handoff lost OCR text');
+   check(calls===2,'unexpected additional OCR');
+   out.value='PASS';
+ }catch(e){out.value=e.message;}
+})();
+</script>`);
+        assert.equal(await browserFixture(process.env.CONTROL_BROWSER_BIN,fixture,path.join(dir,'profile')),'PASS');
+    }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+});

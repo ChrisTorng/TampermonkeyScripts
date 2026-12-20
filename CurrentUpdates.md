@@ -1,3 +1,8 @@
+## 2026-12-21 — Recover missed image text
+
+- [All in One 2026-12-21_1.0.65](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-21_1.0.25](src/ImageTextOCR.user.js): after an individual **譯** request, check likely missed lines in at most two regions using local workers. The original image and passive behavior are unchanged.
+- Test: [low-contrast document fixture](tests/ImageTextOCR/LowContrast.html) — click the individual OCR button; the rehearsal notes under the main heading should appear in the result.
+
 ## 2026-12-21 — Direct image translation button
 
 - [All in One 2026-12-21_1.0.64](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-21_1.0.24](src/ImageTextOCR.user.js): move the individual button below the right edge of native images and make the original OCR text available to the explicit Blog Bookmarks send action. OCR still starts only on request.
