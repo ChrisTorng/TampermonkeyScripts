@@ -116,7 +116,7 @@ test('native-image mode exposes one anchored manual control without starting OCR
    assert(JSON.stringify(img.getBoundingClientRect().toJSON())===JSON.stringify(before),'image geometry changed');
    const rect=btn.getBoundingClientRect();
    assert(rect.right<=before.right&&before.right-rect.right<=8,'control not at right edge');
-   assert(rect.bottom<=before.bottom&&before.bottom-rect.bottom<=8,'control not at bottom edge');
+   assert(rect.top>=before.bottom&&rect.top-before.bottom<=8,'control not below image');
    assert(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===btn,'button cannot be clicked');
    assert(started===0,'OCR should require a click');
    out.value='PASS';
