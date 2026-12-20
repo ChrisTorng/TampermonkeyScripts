@@ -81,3 +81,50 @@ test('OCR discovery is viewport-gated and bounded; worker starts on explicit req
     assert.match(own,/const engine=typeof Tesseract/);
     assert.match(own,/event\.origin!==address\.origin\|\|event\.source!==popup/);
 });
+
+test('native-image mode exposes one anchored manual control without starting OCR', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
+}, () => {
+    const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+    const {pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-ocr-direct-'));
+    try{
+        const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
+        const fixture=path.join(dir,'image-document.html');
+        fs.writeFileSync(fixture,`<!doctype html><meta name="viewport" content="width=device-width">
+<body style="margin:0"><img style="display:block;margin:auto"><output id="result"></output>
+<script>
+(async()=>{
+ const out=document.querySelector('#result');
+ const assert=(condition,message)=>{if(!condition)throw Error(message)};
+ try{
+   // Chromium's native JPEG viewer creates a direct body > img. Override only
+   // the MIME property here so the repository fixture does not fetch a URL.
+   Object.defineProperty(document,'contentType',{value:'image/jpeg'});
+   const img=document.querySelector('img'),canvas=document.createElement('canvas');
+   canvas.width=300;canvas.height=300;
+   canvas.getContext('2d').fillRect(0,0,300,300);
+   img.src=canvas.toDataURL();
+   await img.decode();
+   const before=img.getBoundingClientRect().toJSON();
+   let started=0;
+   window.Tesseract={createWorker:async()=>{started++;throw Error('No worker should start');}};
+   const script=document.createElement('script');script.textContent=${JSON.stringify(source)};document.body.append(script);
+   const controls=img.nextElementSibling;
+   const btn=controls?.querySelector('button');
+   assert(controls?.hasAttribute('data-direct-image')&&btn?.textContent==='譯','manual control missing');
+   assert(JSON.stringify(img.getBoundingClientRect().toJSON())===JSON.stringify(before),'image geometry changed');
+   const rect=btn.getBoundingClientRect();
+   assert(rect.right<=before.right&&before.right-rect.right<=8,'control not at right edge');
+   assert(rect.bottom<=before.bottom&&before.bottom-rect.bottom<=8,'control not at bottom edge');
+   assert(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===btn,'button cannot be clicked');
+   assert(started===0,'OCR should require a click');
+   out.value='PASS';
+ }catch(e){out.value=e.message;}
+})();
+</script>`);
+        const r=spawnSync(process.env.CONTROL_BROWSER_BIN,['--headless=new','--disable-gpu','--no-sandbox','--no-first-run','--user-data-dir='+path.join(dir,'profile'),'--window-size=400,800','--virtual-time-budget=3000','--dump-dom',pathToFileURL(fixture).href],{encoding:'utf8',timeout:30000});
+        assert.ifError(r.error);assert.equal(r.status,0,r.stderr);
+        assert.equal(r.stdout.match(/<output id="result">(.*?)<\/output>/)?.[1],'PASS');
+    }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

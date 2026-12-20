@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-18_1.0.62
+// @version      2026-12-21_1.0.63
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -112,7 +112,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-18_1.0.62","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-21_1.0.63","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -121,7 +121,7 @@ if (!tmWebdiagControl.enabled) return;
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-18_1.0.62";
+        const id = "tm-shared-menu-build-" + "2026-12-21_1.0.63";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -229,7 +229,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-16_1.3.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-18_1.0.62"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-16_1.3.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-21_1.0.63"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1186,7 +1186,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"InternetArchive Redirect","version":"2026-12-16_1.5.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-18_1.0.62"});
+})({"name":"InternetArchive Redirect","version":"2026-12-16_1.5.27","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-21_1.0.63"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -2011,7 +2011,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Mobile View","version":"2026-12-16_2.1.38","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-18_1.0.62"});
+})({"name":"Force Mobile View","version":"2026-12-16_2.1.38","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-21_1.0.63"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -3934,7 +3934,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-16_2.0.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-18_1.0.62"});
+})({"name":"Force Dark Mode","version":"2026-12-16_2.0.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-21_1.0.63"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -4873,7 +4873,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-18_1.5.69","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-18_1.0.62"});
+})({"name":"Translate Preformatted Text","version":"2026-12-18_1.5.69","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-21_1.0.63"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -8251,7 +8251,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-16_1.0.22","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-18_1.0.62"});
+})({"name":"Image Text OCR","version":"2026-12-21_1.0.23","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-21_1.0.63"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -8437,7 +8437,8 @@ if (!tmWebdiagControl.enabled) return;
         module.exports = { readingColumns, scaledSize, photoLike, hasRecognizedText };
         return;
     }
-    if (window.top !== window.self || document.contentType !== 'text/html') return;
+    const directImageDocument = /^image\/(?:jpeg|png|webp|gif|avif|bmp|tiff|x-icon|vnd\.microsoft\.icon)$/i.test(document.contentType);
+    if (window.top !== window.self || (!directImageDocument && document.contentType !== 'text/html')) return;
     // The old key is already removed by the bundle migration; do not enumerate
     // every GM value on ordinary page loads. Standalone cleanup is on OCR request.
     // The bundle starts early; OCR UI waits for the body. The standalone and
@@ -9116,6 +9117,10 @@ if (!tmWebdiagControl.enabled) return;
         'div['+own+'="controls"]{display:flex!important;justify-content:flex-end!important;align-items:center!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;margin:0!important;padding:0!important;clear:both!important;}',
         'button['+own+'="button"]{pointer-events:auto!important;appearance:none!important;box-sizing:border-box!important;border:0!important;border-radius:5px!important;padding:0!important;width:27px!important;height:24px!important;font:14px/24px system-ui,sans-serif!important;color:#888!important;background:rgba(140,140,140,.12)!important;cursor:pointer!important;opacity:.85!important;flex:none!important;}',
         '['+own+'][hidden]{display:none!important;}',
+        'div['+own+'="controls"][data-direct-image]{width:100%!important;}',
+        '[data-direct-image] > button['+own+'="button"]{width:36px!important;height:32px!important;font-size:17px!important;color:#fff!important;background:rgba(22,22,22,.84)!important;}',
+        '@media(pointer:coarse){[data-direct-image] > button['+own+'="button"]{width:calc(40px * var(--tm-ocr-direct-scale,1))!important;height:calc(40px * var(--tm-ocr-direct-scale,1))!important;font-size:calc(17px * var(--tm-ocr-direct-scale,1))!important;}}',
+        '@supports (bottom:anchor(bottom)){body>img:has(+[data-direct-image]){anchor-name:--tm-ocr-direct-image;}div['+own+'="controls"][data-direct-image]{position:absolute!important;position-anchor:--tm-ocr-direct-image;bottom:calc(anchor(bottom) + 4px);right:calc(anchor(right) + 4px);width:max-content!important;z-index:2147483638;}}',
         'div['+own+'="panel"]{pointer-events:auto!important;display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
         'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
         'div['+own+'="column"]{min-width:0!important;}',
@@ -9136,7 +9141,7 @@ if (!tmWebdiagControl.enabled) return;
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.21)';
+    all.title+=' (OCR 1.0.23)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -9209,6 +9214,13 @@ if (!tmWebdiagControl.enabled) return;
         const state=stateFor(image);
         if(!state.controls?.isConnected){
             const controls=document.createElement('div');controls.setAttribute(own,'controls');
+            if(directImageDocument){
+                controls.setAttribute('data-direct-image','');
+                // Native mobile image viewers may start at a shrink-to-fit scale.
+                // Size the touch target once; its position stays CSS-anchored.
+                const scale=window.visualViewport?.scale;
+                if(scale>0&&scale<1)controls.style.setProperty('--tm-ocr-direct-scale',Math.min(4,1/scale));
+            }
             const button=makeButton('譯','Recognize image text',()=>void toggle(state));
             button.setAttribute(own,'button');controls.append(button);
             insertControls(state,controls);state.controls=controls;state.button=button;
@@ -9730,7 +9742,15 @@ if (!tmWebdiagControl.enabled) return;
 
     refreshMenu();
     activate();
-    startPassive();
+    if(directImageDocument){
+        // A native image document is already explicitly open. Always offer the
+        // button for its sole image; do not classify pixels or start OCR on load.
+        const image=document.querySelector('body > img');
+        if(image?.complete)prepare(image);
+        else image?.addEventListener('load',()=>prepare(image),{once:true});
+    }else{
+        startPassive();
+    }
     }
     // Wait until the parser has finished before adding OCR controls.
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
@@ -9743,11 +9763,11 @@ if (!tmWebdiagControl.enabled) return;
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-18_1.0.62" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-21_1.0.63" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-18_1.0.62";
+        const installedVersion = "2026-12-21_1.0.63";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

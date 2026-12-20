@@ -1,3 +1,8 @@
+## 2026-12-21 — Direct image translation button
+
+- [All in One 2026-12-21_1.0.63](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-21_1.0.23](src/ImageTextOCR.user.js): show the individual translation button on browser-native image documents. OCR still starts only on request.
+- Test: [Lemmy direct JPEG](https://lemmy.ml/pictrs/image/62b066e7-d3b4-43c0-b8a2-b4b4f6d5fe2f.jpeg) — reload after updating; the image has its own translation button.
+
 ## 2026-12-18 — Long changelog inline code
 
 - [Translate Preformatted Text 2026-12-18_1.5.69](src/TranslatePreformattedText.user.js) / [All in One 2026-12-18_1.0.62](src/SharedMenuAllInOne.user.js): batch live CSS reads before replacing inline code, avoiding per-code layout invalidation while preserving code text and styling.
