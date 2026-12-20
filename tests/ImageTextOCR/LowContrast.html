@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image OCR low-contrast fixture</title>
+<style>
+body{margin:1rem;font:16px system-ui,sans-serif}
+figure{max-width:640px;margin:0}
+img{display:block;width:100%;height:auto}
+</style>
+<h1>Image OCR low-contrast fixture</h1>
+<p>Click the individual OCR control below the image. The result should include the pale heading and the small rehearsal notes.</p>
+<figure><img id="fixture" width="896" height="917" alt="Rehearsal notice with large headings and smaller low-contrast lines"><figcaption>Neutral OCR fixture</figcaption></figure>
+<script>
+const art=document.createElement('canvas');
+art.width=896;
+art.height=917;
+const ctx=art.getContext('2d');
+ctx.fillStyle='#222';
+ctx.fillRect(0,0,896,917);
+ctx.fillStyle='#efefef';
+ctx.font='bold 48px sans-serif';
+ctx.fillText('Community music rehearsal',50,114);
+ctx.font='26px sans-serif';
+ctx.fillText('Saturday afternoon practice at the library.',50,181);
+ctx.fillStyle='#181818';
+ctx.fillRect(40,480,816,295);
+ctx.fillStyle='#3a3a3a';
+ctx.font='16px sans-serif';
+[
+  'Piano warm-up starts before the other sections.',
+  'Bass players should arrive with spare cables.',
+  'Please use the side door after four.',
+  'Put the spare stands near the piano.',
+  'The final run will begin at six.',
+  'The rehearsal room is open tomorrow.',
+  'Return all borrowed equipment to the front desk.'
+].forEach((line,i)=>ctx.fillText(line,60,518+i*29));
+document.querySelector('#fixture').src=art.toDataURL('image/jpeg',.9);
+</script>

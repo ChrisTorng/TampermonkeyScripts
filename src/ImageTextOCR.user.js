@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-21_1.0.24
+// @version      2026-12-21_1.0.25
 // @description  Recognize image text locally on demand and expose it below the original image for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-21_1.0.24","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-21_1.0.25","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -126,23 +126,28 @@ if (!tmWebdiagControl.enabled) return;
 
     // Reconstruct physical lines from word boxes before restoring paragraphs.
     // Tesseract sparse-text mode can return one block per line, or mix columns.
-    function readingColumns(data, width) {
+    function ocrWords(data) {
         const words = [];
-        function add(text, b) {
+        function add(text, b, confidence) {
             if (!text?.trim() || !b || ![b.x0,b.y0,b.x1,b.y1].every(Number.isFinite)
                 || b.x1 <= b.x0 || b.y1 <= b.y0) return;
             words.push({ text: text.trim(), x: b.x0, right: b.x1, y: b.y0,
-                bottom: b.y1, h: b.y1-b.y0 });
+                bottom: b.y1, h: b.y1-b.y0, confidence });
         }
         for (const block of data.blocks || []) {
             for (const para of block.paragraphs || []) {
-                if (!para.lines?.length) add(para.text, para.bbox);
+                if (!para.lines?.length) add(para.text, para.bbox, para.confidence);
                 else for (const line of para.lines) {
-                    if (line.words?.length) for (const w of line.words) add(w.text,w.bbox);
-                    else add(line.text,line.bbox);
+                    if (line.words?.length) for (const w of line.words) add(w.text,w.bbox,w.confidence);
+                    else add(line.text,line.bbox,line.confidence);
                 }
             }
         }
+        return words;
+    }
+
+    function readingColumns(data, width) {
+        const words = data.positionedWords || ocrWords(data);
         if (!words.length) return [{ heading: '', paragraphs: (data.text || '').trim()
             .split(/\n\s*\n/).map(t=>t.replace(/\s+/g,' ').trim()).filter(Boolean) }];
         const hs = words.map(w=>w.h).sort((a,b)=>a-b);
@@ -277,6 +282,95 @@ if (!tmWebdiagControl.enabled) return;
             &&(!Number.isFinite(data.confidence)||data.confidence>=35);
     }
 
+    // Look for sizeable unrecognized gaps, both between text lines and in
+    // sparsely read side columns. Candidate geometry is in first-pass pixels.
+    function recoveryCandidates(words, width, height) {
+        if (width < 220 || height < 220) return [];
+        const out=[], padding=Math.min(18,Math.round(height*.025));
+        const minBand=Math.max(54,Math.min(145,height*.12));
+        function gaps(x,w,present) {
+            const ranges=present.map(({y,bottom})=>[Math.max(0,y-padding),Math.min(height,bottom+padding)])
+                .filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+            let cursor=0;
+            function add(end) {
+                if(end-cursor<minBand)return;
+                const span=end-cursor;
+                const parts=Math.max(1,Math.ceil(span/(height*.57)));
+                for(let part=0;part<parts;part++){
+                    const y=Math.max(0,Math.round(cursor+part*span/parts-padding/2));
+                    const bottom=Math.min(height,Math.round(cursor+(part+1)*span/parts+padding/2));
+                    out.push({x,y,w,h:bottom-y});
+                }
+            }
+            for(const [a,b] of ranges){add(a);cursor=Math.max(cursor,b);}
+            add(height);
+        }
+        gaps(0,width,words);
+        if(width>=560 && words.length){
+            const edge=Math.round(width*.52);
+            gaps(0,edge,words.filter(w=>w.x<edge&&w.right>0));
+            gaps(width-edge,edge,words.filter(w=>w.right>width-edge&&w.x<width));
+        }
+        return out;
+    }
+
+    // Score local mixed-polarity strokes on a small readback. Continuous
+    // gradients, backgrounds and isolated dividers are weak candidates.
+    function regionEvidence(rgba, width, height, bounds) {
+        const x0=Math.max(1,Math.floor(bounds.x)), y0=Math.max(0,Math.floor(bounds.y));
+        const x1=Math.min(width,Math.ceil(bounds.x+bounds.w)), y1=Math.min(height,Math.ceil(bounds.y+bounds.h));
+        const brightness=i=>(rgba[i]*3+rgba[i+1]*6+rgba[i+2])/10;
+        let rows=0, best=0, active=0;
+        for(let y=y0;y<y1;y++){
+            let up=0,down=0,previous=brightness((y*width+x0-1)*4);
+            for(let x=x0;x<x1;x++){
+                const gray=brightness((y*width+x)*4),delta=gray-previous;
+                if(delta>=5)up++;
+                else if(delta<=-5)down++;
+                previous=gray;
+            }
+            const paired=Math.min(up,down);
+            if(paired>=4&&paired<(x1-x0)*.38){rows++;active+=paired;best=Math.max(best,paired);}
+        }
+        return rows>=3?best+Math.sqrt(active):0;
+    }
+
+    function intersect(a,b){
+        return Math.max(0,Math.min(a.right,b.right)-Math.max(a.x,b.x))*
+            Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y));
+    }
+
+    // Bring supplemental word boxes back into the original coordinate system.
+    // An overlapping result never replaces the primary OCR's existing words.
+    function combineRecoveredWords(existing, data, region, tileWidth, tileHeight) {
+        const result=[...existing], source=ocrWords(data);
+        const bins=new Map(),step=32;
+        function visit(word,fn) {
+            for(let i=Math.floor(word.y/step);i<=Math.floor(word.bottom/step);i++)if(fn(i))return true;
+            return false;
+        }
+        function index(word) {
+            visit(word,i=>{
+                if(!bins.has(i))bins.set(i,[]);
+                bins.get(i).push(word);
+                return false;
+            });
+        }
+        for(const word of result)index(word);
+        const good=source.filter(w=>w.confidence>=40&&/[A-Za-z]{2}/.test(w.text));
+        if(good.length<3||good.map(w=>w.text).join('').length<10)return result;
+        const x=tileWidth/region.w, y=tileHeight/region.h;
+        for(const word of source){
+            if(!Number.isFinite(word.confidence)||word.confidence<40)continue;
+            const box={...word,x:region.x+word.x/x,right:region.x+word.right/x,
+                y:region.y+word.y/y,bottom:region.y+word.bottom/y,h:word.h/y};
+            const area=(box.right-box.x)*box.h;
+            if(visit(box,i=>bins.get(i)?.some(other=>intersect(box,other)>=.35*Math.min(area,(other.right-other.x)*other.h))))continue;
+            result.push(box);index(box);
+        }
+        return result;
+    }
+
     function scaledSize(width, height) {
         const scale = Math.min(1, MAX_EDGE / Math.max(width, height),
             Math.sqrt(MAX_PIXELS / (width * height)));
@@ -284,7 +378,8 @@ if (!tmWebdiagControl.enabled) return;
     }
 
     if (typeof document === 'undefined' && typeof module !== 'undefined') {
-        module.exports = { readingColumns, scaledSize, photoLike, hasRecognizedText };
+        module.exports = { readingColumns, scaledSize, photoLike, hasRecognizedText, ocrWords,
+            recoveryCandidates, regionEvidence, combineRecoveredWords };
         return;
     }
     const directImageDocument = /^image\/(?:jpeg|png|webp|gif|avif|bmp|tiff|x-icon|vnd\.microsoft\.icon)$/i.test(document.contentType);
@@ -1519,6 +1614,123 @@ if (!tmWebdiagControl.enabled) return;
         if (old) Promise.resolve(old.terminate()).catch(() => {});
     }
 
+    // This helper owns pixel readback, candidate scoring, cropping and PNG
+    // encoding. It gets an ImageBitmap, no page DOM/storage, and no network.
+    function recoveryWorker() {
+        const program=`'use strict';
+        ${regionEvidence.toString()}
+        ${intersect.toString()}
+        let image;
+        function choose(width,height,candidates) {
+            const scale=Math.min(1,260/width,360/height);
+            const sw=Math.max(1,Math.round(width*scale)),sh=Math.max(1,Math.round(height*scale));
+            const sample=new OffscreenCanvas(sw,sh);
+            const ctx=sample.getContext('2d',{willReadFrequently:true});
+            ctx.drawImage(image,0,0,sw,sh);
+            const {data:rgba}=ctx.getImageData(0,0,sw,sh);
+            const choices=candidates.map(b=>({b,score:regionEvidence(rgba,sw,sh,{
+                x:b.x*sw/width,y:b.y*sh/height,w:b.w*sw/width,h:b.h*sh/height
+            })})).filter(c=>c.score>0).sort((a,b)=>{
+                const rank=c=>c.score*(c.b.w===width?1.22:1);
+                return rank(b)-rank(a);
+            });
+            const selected=[];
+            const rect=r=>({x:r.x,right:r.x+r.w,y:r.y,bottom:r.y+r.h});
+            for(const {b} of choices){
+                if(selected.some(r=>intersect(rect(r),rect(b))>=.55*Math.min(b.w*b.h,r.w*r.h)))continue;
+                selected.push(b);
+                if(selected.length===2)break;
+            }
+            return selected;
+        }
+        self.onmessage=async({data:{id,bitmap,candidates,tile}})=>{
+            try{
+                if(bitmap){
+                    image=bitmap;
+                    self.postMessage({id,value:choose(bitmap.width,bitmap.height,candidates)});
+                    return;
+                }
+                const b=tile;
+                const cap=Math.min(1.25,1400/b.w,1150/b.h,Math.sqrt(1000000/(b.w*b.h)));
+                const width=Math.max(1,Math.round(b.w*cap)),height=Math.max(1,Math.round(b.h*cap));
+                const canvas=new OffscreenCanvas(width,height);
+                canvas.getContext('2d',{alpha:false}).drawImage(image,b.x,b.y,b.w,b.h,0,0,width,height);
+                const blob=await canvas.convertToBlob({type:'image/png'});
+                self.postMessage({id,value:{blob,width,height}});
+            }catch(error){self.postMessage({id,error:String(error?.message||error)});}
+        };`;
+        const url=URL.createObjectURL(new Blob([program],{type:'text/javascript'}));
+        let helper;
+        try{helper=new Worker(url);}finally{URL.revokeObjectURL(url);}
+        let id=0,pending=null;
+        helper.onmessage=({data})=>{
+            if(pending?.id!==data.id)return;
+            const task=pending;pending=null;
+            if(data.error)task.reject(Error(data.error));else task.resolve(data.value);
+        };
+        helper.onerror=event=>{
+            const task=pending;pending=null;
+            task?.reject(Error(event.message||'OCR recovery worker unavailable'));
+        };
+        function call(payload,transfer=[]){
+            return new Promise((resolve,reject)=>{
+                pending={id:++id,resolve,reject};
+                helper.postMessage({id,...payload},transfer);
+            });
+        }
+        return {call,close:()=>{helper.terminate();pending=null;}};
+    }
+
+    // No main-thread crop/readback fallback when OffscreenCanvas or worker
+    // creation is blocked. The primary recognition remains fully usable.
+    async function recoverText(engine,canvas,width,height,data,stillCurrent,status) {
+        if(typeof createImageBitmap!=='function'||typeof OffscreenCanvas!=='function'||typeof Worker!=='function')return data;
+        const base=ocrWords(data);
+        if((!base.length&&hasRecognizedText(data))||!stillCurrent())return data;
+        const candidates=recoveryCandidates(base.filter(w=>!Number.isFinite(w.confidence)||w.confidence>=40),width,height);
+        if(!candidates.length)return data;
+        let merged=base,helper,bitmap,done=false;
+        try{
+            helper=recoveryWorker();
+            const making=createImageBitmap(canvas).then(value=>{
+                if(done)value.close();
+                return value;
+            });
+            bitmap=await timeout(making,2000,'OCR recovery snapshot');
+            if(!stillCurrent())return data;
+            const selected=await timeout(helper.call({bitmap,candidates},[bitmap]),1800,'OCR region selection');
+            bitmap=null;
+            const deadline=performance.now()+8500;
+            for(const b of selected){
+                if(!stillCurrent())break;
+                const time=deadline-performance.now();
+                if(time<700)break;
+                const tile=await timeout(helper.call({tile:b}),Math.min(time,2000),'OCR region preparation');
+                if(!stillCurrent())break;
+                status('recognition:checking missed lines');
+                try{
+                    const {data:regional}=await timeout(engine.recognize(tile.blob,{}, {text:true,blocks:true}),
+                        Math.min(Math.max(1,deadline-performance.now()),5500),'OCR region recovery');
+                    if(!stillCurrent())break;
+                    merged=combineRecoveredWords(merged,regional,b,tile.width,tile.height);
+                }catch(_){
+                    // A timed-out optional call may still occupy this worker.
+                    // Keep the baseline result and recreate the worker later.
+                    release();
+                    break;
+                }
+            }
+        }catch(_){ /* Optional recovery, including restrictive page policies. */ }
+        finally{
+            done=true;
+            bitmap?.close();
+            helper?.close();
+        }
+        if(merged.length<=base.length)return data;
+        return {...data,positionedWords:merged,text:merged.map(w=>w.text).join(' '),
+            confidence:Math.max(Number(data.confidence)||0,40)};
+    }
+
     function enqueue(state, localBlob = null) {
         if (state.busy) return state.job;
         const src = state.src;
@@ -1539,7 +1751,10 @@ if (!tmWebdiagControl.enabled) return;
                 if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
                 const engine = await getWorker(status);
                 status('recognition');
-                const { data } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000, 'OCR recognition');
+                const { data:primary } = await timeout(engine.recognize(canvas, {}, { text: true, blocks: true }), 90000, 'OCR recognition');
+                const stillCurrent=()=>state.open&&state.image.isConnected&&sourceOf(state.image)===src;
+                const data=state.automatic?primary:await recoverText(engine,canvas,width,height,primary,stillCurrent,status);
+                if(!stillCurrent())return;
                 status('complete');
                 if (sourceOf(state.image) === src) state.result = hasRecognizedText(data) ? { columns: readingColumns(data, width) } : { noText:true, columns:[] };
             } catch (error) {
