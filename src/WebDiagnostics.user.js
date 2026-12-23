@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-18_1.2.34
+// @version      2026-12-24_1.2.35
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-18_1.2.34","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-24_1.2.35","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-18_1.2.34';
+    const VERSION = '2026-12-24_1.2.35';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -1205,6 +1205,7 @@ if (!tmWebdiagControl.enabled) return;
         if (host.querySelector('#tm-webdiag-toggle')) { fitDiagnosticViewport(); return; }
         const css = document.createElement('style');
         css.textContent = [
+            '#tm-webdiag-modal::backdrop{background:transparent!important}',
             '#tm-webdiag-host{all:initial!important;position:fixed!important;bottom:10px!important;left:8px!important;max-width:calc(100vw - 16px)!important;z-index:2147483647!important;pointer-events:none!important;-webkit-text-size-adjust:none!important;text-size-adjust:none!important}',
             '#tm-webdiag-host *{box-sizing:border-box!important;font:14px/1.4 system-ui,sans-serif!important}',
             '#tm-webdiag-host button,#tm-webdiag-host input{pointer-events:auto!important}',
@@ -1609,7 +1610,41 @@ if (!tmWebdiagControl.enabled) return;
             }
         }
         const setStatus = text => { status.textContent = text; };
+        let reportDialog = null;
+        const leaveReportDialog = () => {
+            if (!reportDialog) return;
+            const dialog = reportDialog;
+            reportDialog = null;
+            document.documentElement.appendChild(host);
+            if (dialog.open) dialog.close();
+            dialog.remove();
+        };
+        const enterReportDialog = () => {
+            if (reportDialog) return;
+            // A native modal makes every outside element inert, regardless of
+            // z-index. Only an explicit report action may open a new top layer.
+            let modal;
+            try { modal = document.querySelector('dialog:modal'); } catch (_) { return; }
+            if (!modal) return;
+            const dialog = document.createElement('dialog');
+            if (typeof dialog.showModal !== 'function') return;
+            dialog.setAttribute('aria-label', '網頁回報');
+            dialog.setAttribute('translate', 'no');
+            dialog.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;background:transparent!important;border:0!important;pointer-events:none!important;overflow:visible!important;';
+            dialog.id = 'tm-webdiag-modal';
+            document.documentElement.appendChild(dialog);
+            dialog.appendChild(host);
+            try { dialog.showModal(); } catch (_) {
+                document.documentElement.appendChild(host); dialog.remove(); return;
+            }
+            reportDialog = dialog;
+            dialog.addEventListener('close', () => {
+                if (reportDialog === dialog) setPanelOpen(false);
+            });
+        };
         const setPanelOpen = open => {
+            if (open) enterReportDialog();
+            else leaveReportDialog();
             panel.hidden = !open;
             // Inline !important wins over a host website's global display rules
             // and makes the hidden state reliable in mobile Edge.
@@ -1861,7 +1896,7 @@ if (!tmWebdiagControl.enabled) return;
             if (tmWebdiagControl.save(tmWebdiagControl.fresh())) window.location.reload();
             else { installUI(); openScriptControls(); showResult('無法清除本頁的除錯設定。'); }
         });
-        GM_registerMenuCommand('網頁回報：顯示／恢復', () => {
+        GM_registerMenuCommand('網頁回報：直接開啟回報面板', () => {
             measureReportInteraction('menu-recovery-before');
             installUI();
             openReportPanel();
