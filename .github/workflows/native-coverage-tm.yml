@@ -1,14 +1,15 @@
 name: Real Tampermonkey native coverage laboratory
 on:
-  push:
-    branches: ['test/native-coverage-tm-20261218']
   workflow_dispatch:
+concurrency:
+  group: native-coverage-lab-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   tm:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
@@ -93,5 +94,5 @@ jobs:
         with:
           name: tm-coverage-${{ matrix.site }}-${{ matrix.static }}
           path: test-results/
-          retention-days: 7
+          retention-days: 2
 
