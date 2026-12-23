@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-24_1.2.35
+// @version      2026-12-24_1.2.36
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-24_1.2.35","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-24_1.2.36","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-24_1.2.35';
+    const VERSION = '2026-12-24_1.2.36';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -1108,6 +1108,38 @@ if (!tmWebdiagControl.enabled) return;
     let diagnosticPinched = false;
     let diagnosticOrientation = window.screen?.orientation?.type;
     let diagnosticDock = null;
+    let diagnosticOffset = { x: 0, y: 0 };
+    let raisedModal = null;
+    function releaseRaisedToggle(host) {
+        if (!host) return;
+        try { if (host.matches(':popover-open')) host.hidePopover(); } catch (_) {}
+        host.removeAttribute('popover');
+        if (raisedModal && host.parentElement === raisedModal)
+            document.documentElement.appendChild(host);
+        raisedModal = null;
+    }
+    // One hit test at the existing four-second UI maintenance tick, never
+    // during scroll, and no page-wide observer or geometry polling.
+    function recoverCoveredToggle() {
+        const host = document.getElementById('tm-webdiag-host');
+        const toggle = host?.querySelector('#tm-webdiag-toggle');
+        if (!toggle || host.dataset.open === 'true' || document.hidden || document.fullscreenElement ||
+            document.documentElement.classList?.contains('tm-fullscreen-game-view-active') ||
+            typeof host.showPopover !== 'function' || !document.elementFromPoint) return;
+        if (raisedModal && !raisedModal.matches(':modal')) releaseRaisedToggle(host);
+        if (getComputedStyle(toggle).visibility === 'hidden') return;
+        const rect = toggle.getBoundingClientRect();
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        if (!rect.width || !rect.height || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return;
+        const hit = document.elementFromPoint(x, y);
+        if (hit === toggle || toggle.contains(hit) || hit?.closest?.('#tm-reading-insights,#tm-shared-floating-menu')) return;
+        const modal = hit?.closest?.('dialog:modal') || Array.from(document.querySelectorAll('dialog:modal')).at(-1) || null;
+        if (host.matches(':popover-open') && raisedModal === modal) return;
+        releaseRaisedToggle(host);
+        if (modal) { modal.appendChild(host); raisedModal = modal; }
+        host.setAttribute('popover', 'manual');
+        try { host.showPopover(); } catch (_) { releaseRaisedToggle(host); }
+    }
     // Compensate only the report UI for Edge's shrink-to-fit on desktop-width pages.
     // Never alter the webpage or its viewport.
     function fitDiagnosticViewport() {
@@ -1150,9 +1182,9 @@ if (!tmWebdiagControl.enabled) return;
         if (anchoredPinch) {
             // Keep the closed floating button at its pre-pinch layout dock.
             set(host, 'position', 'fixed');
-            set(host, 'left', 8 * diagnosticDock.zoom + 'px');
+            set(host, 'left', (8 * diagnosticDock.zoom + diagnosticOffset.x) + 'px');
             set(host, 'top', 'auto');
-            set(host, 'bottom', 10 * diagnosticDock.zoom + 'px');
+            set(host, 'bottom', (10 * diagnosticDock.zoom - diagnosticOffset.y) + 'px');
             if (panel.hidden) return;
         }
         const vw = vv?.width || window.innerWidth;
@@ -1164,7 +1196,7 @@ if (!tmWebdiagControl.enabled) return;
         const panelZoom = anchoredPinch ? 1 / scale : zoom;
         const width = Math.max(1, Math.min(370, vw / panelZoom - 16));
         const height = Math.max(1, Math.min(420, vh / panelZoom - 20));
-        const left = x + 8 * zoom;
+        const left = diagnosticOffset.x ? Math.max(x, Math.min(x + vw - 52 * zoom, x + 8 * zoom + diagnosticOffset.x)) : x + 8 * zoom;
         // Native fixed positioning follows browser toolbar animation on the
         // compositor. Applying a JS height delta on every toolbar scroll can
         // double-compensate a stale visualViewport value. Only compensate an
@@ -1177,7 +1209,8 @@ if (!tmWebdiagControl.enabled) return;
             set(host, 'position', 'fixed');
             set(host, 'top', 'auto');
             set(host, 'left', left + 'px');
-            set(host, 'bottom', (bottomInset + 10 * zoom) + 'px');
+            const bottom = bottomInset + 10 * zoom - diagnosticOffset.y;
+            set(host, 'bottom', (diagnosticOffset.y ? Math.max(bottomInset, Math.min(bottomInset + vh - 32 * zoom, bottom)) : bottom) + 'px');
             set(toggle, 'transform', zoom === 1 ? 'none' : 'scale(' + zoom + ')');
             set(toggle, 'transform-origin', 'bottom left');
             diagnosticDock = { host, zoom };
@@ -1207,6 +1240,8 @@ if (!tmWebdiagControl.enabled) return;
         css.textContent = [
             '#tm-webdiag-modal::backdrop{background:transparent!important}',
             '#tm-webdiag-host{all:initial!important;position:fixed!important;bottom:10px!important;left:8px!important;max-width:calc(100vw - 16px)!important;z-index:2147483647!important;pointer-events:none!important;-webkit-text-size-adjust:none!important;text-size-adjust:none!important}',
+            '#tm-webdiag-host[popover]{margin:0!important;inset:auto!important;overflow:visible!important;border:0!important;background:transparent!important}',
+            '#tm-webdiag-toggle{touch-action:none!important}',
             '#tm-webdiag-host *{box-sizing:border-box!important;font:14px/1.4 system-ui,sans-serif!important}',
             '#tm-webdiag-host button,#tm-webdiag-host input{pointer-events:auto!important}',
             '#tm-webdiag-host button{background:#363636!important;color:#fff!important;border:1px solid #777!important;border-radius:7px!important;padding:5px 8px!important;margin:0!important;cursor:pointer!important;touch-action:manipulation!important}',
@@ -1249,6 +1284,31 @@ if (!tmWebdiagControl.enabled) return;
         toggle.textContent = '回報';
         toggle.title = 'Universal Web Diagnostics';
         host.appendChild(toggle);
+        toggle.style.setProperty('touch-action','none','important');
+        let drag = null, suppressClick = false;
+        toggle.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            suppressClick = false;
+            const rect = toggle.getBoundingClientRect();
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+                offset: { ...diagnosticOffset }, rect };
+            try { toggle.setPointerCapture?.(event.pointerId); } catch (_) {}
+        });
+        toggle.addEventListener('pointermove', event => {
+            if (!drag || drag.id !== event.pointerId) return;
+            const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+            if (!suppressClick && Math.hypot(dx, dy) < 6) return;
+            suppressClick = true;
+            diagnosticOffset = {
+                x: drag.offset.x + Math.max(-drag.rect.left, Math.min(innerWidth-drag.rect.right, dx)),
+                y: drag.offset.y + Math.max(-drag.rect.top, Math.min(innerHeight-drag.rect.bottom, dy))
+            };
+            fitDiagnosticViewport();
+        });
+        const stopDrag = event => { if (drag?.id === event.pointerId) drag = null; };
+        toggle.addEventListener('pointerup',stopDrag);
+        toggle.addEventListener('pointercancel',stopDrag);
+        toggle.addEventListener('lostpointercapture',stopDrag);
         const panel = document.createElement('section');
         panel.id = 'tm-webdiag-panel';
         panel.hidden = true;
@@ -1626,6 +1686,7 @@ if (!tmWebdiagControl.enabled) return;
             let modal;
             try { modal = document.querySelector('dialog:modal'); } catch (_) { return; }
             if (!modal) return;
+            releaseRaisedToggle(host);
             const dialog = document.createElement('dialog');
             if (typeof dialog.showModal !== 'function') return;
             dialog.setAttribute('aria-label', '網頁回報');
@@ -1668,6 +1729,7 @@ if (!tmWebdiagControl.enabled) return;
         setPanelOpen(false);
         if (latestResult) onResult(latestResult);
         toggle.addEventListener('click', event => {
+            if (suppressClick) { suppressClick = false; return; }
             if (event.isTrusted === false || submit.disabled) return;
             if (panel.hidden) { setPanelOpen(true); void refreshPairing(); }
             else if (!submit.disabled) void sendReport();
@@ -1915,7 +1977,7 @@ if (!tmWebdiagControl.enabled) return;
     setTimeout(() => { recordSnapshot('after-8s'); installUI(); rememberRunningVersions(collectRunningScripts()); }, 8000);
     // SPA hydration or translator rewrites can remove injected DOM.
     // Reattach a single existing control; never scan/rewrite site article nodes.
-    setInterval(installUI, 4000);
+    setInterval(() => { installUI(); recoverCoveredToggle(); }, 4000);
 })();
 
 // BEGIN EDGE SCROLL CONTROLS

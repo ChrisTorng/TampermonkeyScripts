@@ -1,7 +1,7 @@
 ## 2026-12-24 — Image corners and modal reporting
 
 - [All in One 2026-12-24_1.0.67](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-24_1.0.26](src/ImageTextOCR.user.js): CSS-anchored image controls do not occupy grid cells; decorative labelled thumbnails skip passive pixel reads, and Select Images still exposes all manual controls.
-- [Web Diagnostics 2026-12-24_1.2.35](src/WebDiagnostics.user.js): the Tampermonkey menu opens the report panel explicitly, including over a native modal without closing the website dialog.
+- [Web Diagnostics 2026-12-24_1.2.36](src/WebDiagnostics.user.js): recover covered report buttons using one hit test per existing four-second maintenance tick; drag to temporarily move the button. The Tampermonkey menu opens the report panel over a native modal without closing the website dialog.
 - Test: [Random Earth](https://random.earth/aircraft-graveyard/0224has/blytheville) — reload, open the category gallery, confirm two columns, then open the report from the Tampermonkey menu while the gallery remains open.
 
 ## 2026-12-21 — Recover missed image text

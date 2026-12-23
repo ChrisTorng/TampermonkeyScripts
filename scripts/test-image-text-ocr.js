@@ -279,7 +279,9 @@ test('gallery grid keeps two columns and exposes the explicit report above a nat
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-gallery-browser-'));
     try{
         const ocr=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
-        const diag=fs.readFileSync(path.join(__dirname,'../src/WebDiagnostics.user.js'),'utf8');
+        // The local file fixture emulates an HTTP page solely for the diagnostic entry guard.
+        const diag=fs.readFileSync(path.join(__dirname,'../src/WebDiagnostics.user.js'),'utf8')
+            .replace("if (!/^https?:$/.test(location.protocol)) return;", "if (!/^(https?|file):$/.test(location.protocol)) return;");
         const fixture=path.join(dir,'fixture.html');
         // Reduced layout from random.earth's place-dialog and places.css.
         fs.writeFileSync(fixture,`<!doctype html><meta charset="utf-8"><style>
@@ -290,7 +292,7 @@ test('gallery grid keeps two columns and exposes the explicit report above a nat
         </style><dialog id="gallery"><div id="grid"></div></dialog><output id="result"></output><script>
         (async()=>{const out=document.querySelector('#result');
         const check=(value,message)=>{if(!value)throw Error(message)};
-        const wait=async(fn)=>{for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,20))}throw Error('timeout')};
+        const wait=async(fn)=>{for(let i=0;i<400;i++){if(fn())return;await new Promise(r=>setTimeout(r,20))}throw Error('timeout')};
         try{
         const gallery=document.querySelector('#gallery'),grid=document.querySelector('#grid');
         const canvas=document.createElement('canvas');canvas.width=360;canvas.height=220;
@@ -322,6 +324,19 @@ test('gallery grid keeps two columns and exposes the explicit report above a nat
         const r=img.getBoundingClientRect(), b=control.querySelector('button').getBoundingClientRect();
         check(Math.abs(r.right-b.right)<2&&Math.abs(r.bottom-b.bottom)<2,'OCR button is not on its image corner');
         check(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===control.querySelector('button'),'OCR button is not clickable')}
+        const toggle=document.querySelector('#tm-webdiag-toggle');
+        check(typeof menus['網頁回報：直接開啟回報面板']==='function','diagnostic menu did not register');
+        await wait(()=>gallery.contains(toggle)&&toggle.parentElement.matches(':popover-open'));
+        const initial=toggle.getBoundingClientRect();
+        check(document.elementFromPoint(initial.x+initial.width/2,initial.y+initial.height/2)===toggle,'automatically raised report button is not clickable');
+        const pointer=(type,x,y)=>toggle.dispatchEvent(new PointerEvent(type,{pointerId:1,isPrimary:true,button:0,clientX:x,clientY:y,bubbles:true}));
+        pointer('pointerdown',initial.x+5,initial.y+5);
+        pointer('pointermove',initial.x+45,initial.y-25);
+        pointer('pointerup',initial.x+45,initial.y-25);
+        const moved=toggle.getBoundingClientRect();
+        check(moved.x>initial.x+30&&moved.y<initial.y-20,'report drag did not move the button');
+        toggle.click();
+        check(document.querySelector('#tm-webdiag-panel').hidden,'drag opened report accidentally');
         menus['網頁回報：直接開啟回報面板']();
         const panel=document.querySelector('#tm-webdiag-panel'),report=document.querySelector('#tm-webdiag-modal');
         check(report?.matches(':modal')&&report.contains(panel)&&!panel.hidden,'report is not in a top-layer modal');
