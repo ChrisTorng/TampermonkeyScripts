@@ -1,3 +1,8 @@
+## 2026-12-25 — Native image reading and replaced image controls
+
+- [All in One 2026-12-25_1.0.68](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-25_1.0.27](src/ImageTextOCR.user.js): restore OCR controls removed by article rerenders; declare the English OCR source language and size direct-image results for the initial mobile viewport.
+- Test: [Astral Codex Ten article](https://www.astralcodexten.com/p/the-hard-problem-of-consciousness) — reload, scroll to the charts, and click **譯**. Open an image directly and check readable OCR text and native translation availability.
+
 ## 2026-12-24 — Image corners and modal reporting
 
 - [All in One 2026-12-24_1.0.67](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-24_1.0.26](src/ImageTextOCR.user.js): CSS-anchored image controls do not occupy grid cells; decorative labelled thumbnails skip passive pixel reads, and Select Images still exposes all manual controls.
