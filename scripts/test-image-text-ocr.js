@@ -21,6 +21,28 @@ test('slide with two columns reconstructs paragraphs, not alternating rows',()=>
     assert.deepEqual(cols[0].paragraphs,['1. We have been wrong about math for 2,300 years.','2. Mathematics is core cognitive infrastructure for the human species.','3. The mathematical prestige economy was dysfunctional long before AI came to disrupt it.']);
     assert.equal(cols[1].paragraphs[1],'2. It is not just the old prestige economy — the old myths about human cognition are collapsing too.');
 });
+test('ACX survey: full-width question and scale do not join independent side labels',()=>{
+    // Actual Tesseract 6.0.1 word boxes from the 789x256 public survey image.
+    const boxes=[
+        ["Which", 41, 46, 93, 60], ["is", 100, 46, 112, 60], ["closer", 118, 46, 170, 60], ["to", 174, 48, 191, 60],
+        ["your", 196, 50, 234, 64], ["opinion", 239, 46, 300, 64], ["on", 307, 50, 327, 60], ["\"the", 333, 46, 365, 60],
+        ["hard", 371, 46, 408, 60], ["problem", 414, 46, 483, 64], ["of", 489, 46, 507, 60], ["consciousness\"?", 511, 46, 654, 60],
+        ["1", 306, 107, 312, 119], ["2", 348, 107, 357, 119], ["3", 391, 107, 399, 119], ["4", 433, 107, 442, 119],
+        ["5", 476, 107, 485, 119], ["Boring,", 52, 150, 105, 168], ["obvious,", 110, 150, 174, 167], ["not", 180, 152, 205, 164],
+        ["sure", 209, 154, 243, 164], ["why", 247, 150, 279, 168], ["00000", 298, 155, 492, 179], ["Very", 545, 155, 580, 172],
+        ["mysterious", 585, 154, 671, 172], ["and", 676, 154, 704, 168], ["other", 59, 174, 100, 188], ["people", 105, 174, 157, 192],
+        ["get", 162, 176, 186, 192], ["so", 191, 178, 210, 188], ["excited", 214, 174, 270, 188], ["confusing", 587, 178, 664, 196],
+        ["about", 126, 198, 171, 212], ["this", 175, 198, 204, 212],
+    ];
+    const positionedWords=boxes.map(([text,x,y,right,bottom])=>({text,x,y,right,bottom,h:bottom-y}));
+    assert.deepEqual(readingColumns({positionedWords},789)[0].paragraphs,[
+        'Which is closer to your opinion on "the hard problem of consciousness"?',
+        '1 2 3 4 5',
+        'Boring, obvious, not sure why other people get so excited about this',
+        '00000',
+        'Very mysterious and confusing'
+    ]);
+});
 test('fallback joins visual lines into sentences',()=>{
     assert.deepEqual(readingColumns({text:'First line\nSecond line\n\nNext paragraph'},300)[0].paragraphs,['First line Second line','Next paragraph']);
 });
