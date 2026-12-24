@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-25_1.0.30
+// @version      2026-12-25_1.0.31
 // @description  Recognize image text locally on request or when opening a standalone image, and expose it for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.30","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.31","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -122,7 +122,7 @@ if (!tmWebdiagControl.enabled) return;
     const MAX_EDGE = 3200;
     const MAX_PIXELS = 8000000;
     const MAX_BYTES = 20 * 1024 * 1024;
-    const IDLE_MS = 15000;
+    const IDLE_MS = 60000;
 
     // Reconstruct physical lines from word boxes before restoring paragraphs.
     // Tesseract sparse-text mode can return one block per line, or mix columns.
@@ -1115,7 +1115,7 @@ if (!tmWebdiagControl.enabled) return;
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.30)';
+    all.title+=' (OCR 1.0.31)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -1718,6 +1718,17 @@ if (!tmWebdiagControl.enabled) return;
             throw error;
         }
     }
+    // Keep an already requested worker warm while the reader is looking at
+    // the current article. Never retain an idle worker in a background tab.
+    function releaseIdleWorker() {
+        if (pending) return;
+        clearTimeout(idleTimer);
+        idleTimer = null;
+        release();
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) releaseIdleWorker();
+    });
     function release() {
         const old = worker;
         worker = null;
@@ -1877,7 +1888,10 @@ if (!tmWebdiagControl.enabled) return;
             pending--;
             label(state, '譯');
             if(state.src!==src&&state.open&&state.image.isConnected)void enqueue(state);
-            if (!pending) idleTimer = setTimeout(release, IDLE_MS);
+            if (!pending) {
+                if (document.hidden) releaseIdleWorker();
+                else idleTimer = setTimeout(releaseIdleWorker, IDLE_MS);
+            }
             refreshMenu();
         });
         return state.job;

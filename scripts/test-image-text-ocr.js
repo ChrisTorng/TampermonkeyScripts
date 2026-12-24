@@ -284,6 +284,48 @@ test('individual OCR withholds bookmark text until worker recovery settles', {
     }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 });
 
+test('requested OCR worker remains warm while reading and releases when the tab hides', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
+}, async () => {
+    const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-ocr-idle-'));
+    try{
+        const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
+        const fixture=path.join(dir,'idle.html');
+        fs.writeFileSync(fixture,`<!doctype html><meta name="viewport" content="width=device-width">
+<article><figure><img></figure><figure><img></figure></article><output id="result"></output><script>
+(async()=>{
+const check=(v,m)=>{if(!v)throw Error(m)};
+const until=async fn=>{for(let i=0;i<160;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('idle fixture timeout')};
+try{
+ let hidden=false;Object.defineProperty(document,'hidden',{get:()=>hidden,configurable:true});
+ const realTimeout=window.setTimeout.bind(window);
+ let idleMs=0;
+ window.setTimeout=(f,ms,...args)=>{if(ms===60000)idleMs=ms;return realTimeout(f,ms,...args)};
+ const canvas=document.createElement('canvas');canvas.width=600;canvas.height=300;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,300);ctx.fillStyle='black';ctx.font='24px sans-serif';ctx.fillText('Chart text',10,30);
+ for(const img of document.querySelectorAll('img')){img.src=canvas.toDataURL();await img.decode();}
+ let created=0,terminated=0;
+ window.Tesseract={createWorker:async()=>{created++;return {setParameters:async()=>{},terminate:async()=>{terminated++},recognize:async()=>({data:{text:'A complete English paragraph.',confidence:95}})}}};
+ const sc=document.createElement('script');sc.textContent=${JSON.stringify(source)};document.body.append(sc);
+ await until(()=>document.querySelectorAll('[data-tm-image-ocr="button"]').length===2);
+ check(created===0,'passive scanning started OCR');
+ const buttons=document.querySelectorAll('[data-tm-image-ocr="button"]');buttons[0].click();
+ await until(()=>idleMs===60000);
+ check(created===1&&terminated===0,'visible idle worker not retained');
+ buttons[1].click();
+ await until(()=>document.querySelectorAll('[data-tm-image-ocr="panel"]').length===2&&buttons[1].textContent==='譯');
+ check(created===1,'second image restarted the worker');
+ hidden=true;document.dispatchEvent(new Event('visibilitychange'));
+ await until(()=>terminated===1);
+ check(terminated===1,'hidden idle worker was not released');
+ document.querySelector('#result').value='PASS';
+}catch(e){document.querySelector('#result').value=e.message;}
+})();</script>`);
+        assert.equal(await browserFixture(process.env.CONTROL_BROWSER_BIN,fixture,path.join(dir,'profile')),'PASS');
+    }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+});
+
 test('density-corrected responsive article chart retains its translate control', {
     skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
 }, async () => {

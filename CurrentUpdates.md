@@ -1,3 +1,8 @@
+## 2026-12-25 — Reuse image OCR while reading
+
+- [All in One 2026-12-25_1.0.72](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-25_1.0.31](src/ImageTextOCR.user.js) — keep an explicitly initialized OCR worker warm for 60 seconds in a visible tab and release idle workers when hidden. Ordinary article visits still do not start OCR.
+- Test: [Astral Codex Ten article](https://www.astralcodexten.com/p/the-hard-problem-of-consciousness) — recognize the first figure, wait 18 seconds, recognize the second; it should reuse the engine. First-use model initialization and native image translation availability are unchanged.
+
 ## 2026-12-25 — Profiled large-article performance and responsive figures
 
 - [All in One 2026-12-25_1.0.71](src/SharedMenuAllInOne.user.js) / [Translate Preformatted Text 2026-12-25_1.5.71](src/TranslatePreformattedText.user.js) — keep Astro router marker lookup in HEAD, not the full document on every DOM insertion.
