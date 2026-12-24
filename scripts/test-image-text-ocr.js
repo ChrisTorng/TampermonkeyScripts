@@ -284,6 +284,36 @@ test('individual OCR withholds bookmark text until worker recovery settles', {
     }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 });
 
+test('density-corrected responsive article chart retains its translate control', {
+    skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
+}, async () => {
+    const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tm-ocr-responsive-'));
+    try {
+        const source=fs.readFileSync(path.join(__dirname,'../src/ImageTextOCR.user.js'),'utf8');
+        const fixture=path.join(dir,'responsive.html');
+        fs.writeFileSync(fixture,`<!doctype html><meta name="viewport" content="width=device-width">
+<article><figure><picture><img width="608" height="197"></picture></figure></article><output id="result"></output>
+<script>(async()=>{
+try{
+ const image=document.querySelector('img'),canvas=document.createElement('canvas');
+ canvas.width=789;canvas.height=256;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,789,256);
+ ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText('Chart one: responsive chart labels',15,50);
+ image.sizes='178px';image.srcset=canvas.toDataURL()+' 789w';await image.decode();
+ if(!(image.naturalWidth>=100&&image.naturalHeight<80&&image.naturalHeight>=40))throw Error('Unexpected natural dimensions '+image.naturalWidth+'x'+image.naturalHeight);
+ const s=document.createElement('script');s.textContent=${JSON.stringify(source)};document.body.append(s);
+ for(let i=0;i<100;i++){
+   if(document.querySelector('[data-tm-image-ocr="button"]')){document.querySelector('#result').value='PASS';return;}
+   await new Promise(r=>setTimeout(r,20));
+ }
+ throw Error('Responsive chart has no OCR control');
+}catch(e){document.querySelector('#result').value=e.message;}
+})();</script>`);
+        assert.equal(await browserFixture(process.env.CONTROL_BROWSER_BIN,fixture,path.join(dir,'profile')),'PASS');
+    } finally {fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+});
+
 test('gallery grid keeps two columns and exposes the explicit report above a native modal', {
     skip: !process.env.CONTROL_BROWSER_BIN && 'Set CONTROL_BROWSER_BIN to a Chromium executable',
 }, async()=>{

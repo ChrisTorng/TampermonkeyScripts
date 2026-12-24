@@ -1,3 +1,9 @@
+## 2026-12-25 — Profiled large-article performance and responsive figures
+
+- [All in One 2026-12-25_1.0.71](src/SharedMenuAllInOne.user.js) / [Translate Preformatted Text 2026-12-25_1.5.71](src/TranslatePreformattedText.user.js) — keep Astro router marker lookup in HEAD, not the full document on every DOM insertion.
+- [Image Text OCR 2026-12-25_1.0.30](src/ImageTextOCR.user.js) — accept decoded responsive article figures sized sufficiently on screen despite density-corrected natural dimensions.
+- Test: [Astral Codex Ten article](https://www.astralcodexten.com/p/the-hard-problem-of-consciousness) — reload, wait for comments and scroll; check the four chart controls and responsiveness. Android Edge performance remains to be verified; the Medium script is unchanged.
+
 ## 2026-12-25 — Image controls, direct OCR and compact reports
 
 - [All in One 2026-12-25_1.0.70](src/SharedMenuAllInOne.user.js): keep Select Images next to Image OCR. Update the bundle only, or update all six standalone menu scripts together: [All Go InternetArchive 2026-12-25_1.3.30](src/AllGoInternetArchive.user.js), [InternetArchive 2026-12-25_1.5.28](src/InternetArchive.user.js), [Force Mobile View 2026-12-25_2.1.39](src/ForceMobileView.user.js), [Force Dark Mode 2026-12-25_2.0.29](src/ForceDarkMode.user.js), [Translate Preformatted Text 2026-12-25_1.5.70](src/TranslatePreformattedText.user.js), [Image Text OCR 2026-12-25_1.0.29](src/ImageTextOCR.user.js).
