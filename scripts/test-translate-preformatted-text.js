@@ -465,6 +465,25 @@ describe('Translate Preformatted Text', () => {
         assert.equal(harness.window.openCalls.length, 0);
     });
 
+    test('large non-Astro mutation batches never search the whole document for the router marker', () => {
+        const harness = execute(() => {}, 'https://www.astralcodexten.com/p/the-hard-problem-of-consciousness');
+        const original = harness.document.querySelector.bind(harness.document);
+        let fullDocumentMarkerSearches = 0;
+        harness.document.querySelector = selector => {
+            if (selector.includes('astro-view-transitions-enabled')) fullDocumentMarkerSearches++;
+            return original(selector);
+        };
+        const added = [];
+        for (let i = 0; i < 300; i++) {
+            const div = harness.document.createElement('div');
+            div.textContent = 'Comment body';
+            harness.appendToBody(div);
+            added.push(div);
+        }
+        harness.triggerMutation(added);
+        assert.equal(fullDocumentMarkerSearches, 0);
+    });
+
     test('Astro article navigation opts out of swaps while fragments and external links remain unchanged', () => {
         const links = [];
         execute((harness) => {
@@ -1480,3 +1499,4 @@ test('MathJax renderer mutations do not scan glyphs but ordinary sibling inserti
     h.triggerMutation([math, code], { target: quote });
     assert.notEqual(code.parentNode, quote, 'Ordinary code in the same batch remains eligible');
 });
+

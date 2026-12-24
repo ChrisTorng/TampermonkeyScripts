@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-25_1.0.29
+// @version      2026-12-25_1.0.30
 // @description  Recognize image text locally on request or when opening a standalone image, and expose it for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.29","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.30","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1084,8 +1084,18 @@ if (!tmWebdiagControl.enabled) return;
         const figure=image.closest('figure');
         return figure?.closest('article,main,[role="main"]') ? figure : null;
     }
+    function sufficientDecodedSize(image) {
+        if(image.naturalWidth>=160&&image.naturalHeight>=80)return true;
+        // Responsive srcset density correction can make a full-size chart
+        // report small natural CSS dimensions. Keep the rendered figure
+        // eligible without screening tiny avatars or fetching more pixels.
+        return image.naturalWidth>=100&&image.naturalHeight>=40&&
+            !!articleFigure(image)&&
+            !!(image.getAttribute('srcset')||image.closest('picture')?.querySelector('source[srcset]'))&&
+            image.width>=100&&image.height>=50;
+    }
     function candidate(image) {
-        if(!image.isConnected||(image.complete&&(image.naturalWidth<160||image.naturalHeight<80)))return false;
+        if(!image.isConnected||(image.complete&&!sufficientDecodedSize(image)))return false;
         if(image.closest('header,nav,footer,button,[role="button"],[hidden],#tm-webdiag-host,[data-tm-image-ocr],#tm-shared-floating-menu'))return false;
         const hidden=image.closest('[aria-hidden="true"]');
         if(!hidden)return true;
@@ -1095,7 +1105,7 @@ if (!tmWebdiagControl.enabled) return;
         const figure=articleFigure(image);
         return !!figure && hidden!==figure && hidden.contains(figure) && !!hidden.querySelector('article,main,[role="main"]');
     }
-    function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80&&image.width>=100&&image.height>=50; }
+    function eligible(image) { return candidate(image)&&image.complete&&sufficientDecodedSize(image)&&image.width>=100&&image.height>=50; }
     function makeButton(text,title,click) {
         const button=document.createElement('button');
         button.type='button';button.setAttribute('translate','no');
@@ -1105,7 +1115,7 @@ if (!tmWebdiagControl.enabled) return;
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.29)';
+    all.title+=' (OCR 1.0.30)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is

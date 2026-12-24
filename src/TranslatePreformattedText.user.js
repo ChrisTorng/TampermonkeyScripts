@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-25_1.5.70
+// @version      2026-12-25_1.5.71
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-25_1.5.70","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-25_1.5.71","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -3211,7 +3211,9 @@ if (!tmWebdiagControl.enabled) return;
 
     function enableAstroFullPageNavigation(root) {
         if (!astroNavigationEnabled) {
-            if (!document.querySelector('meta[name="astro-view-transitions-enabled"][content="true"]')) return;
+            // Astro publishes its router marker in HEAD. Searching the whole
+            // document for every hydration/translation mutation is quadratic.
+            if (!document.head?.querySelector('meta[name="astro-view-transitions-enabled"][content="true"]')) return;
             astroNavigationEnabled = true;
             // The router marker can arrive after links when running at document-start.
             root = document;
