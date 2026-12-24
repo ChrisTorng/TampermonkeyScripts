@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         All Go InternetArchive Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-16_1.3.29
+// @version      2026-12-25_1.3.30
 // @description  Add a quick Internet Archive action in the shared floating menu and mark Archive Today links.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -150,7 +150,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-16_1.3.29","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-25_1.3.30","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -162,7 +162,7 @@ if (!tmWebdiagControl.enabled) return;
     const FLOATING_MENU_ID = 'tm-shared-floating-menu';
     const FLOATING_MENU_STORAGE = 'tm-floating-menu-v1:' + window.location.hostname.toLowerCase();
     const FLOATING_MENU_DEFAULT_RIGHT_GAP = 7; // Scroll indicator width (6px) + right inset (1px).
-    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate', 'image-ocr'];
+    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate', 'image-ocr', 'image-ocr-select'];
 
     function floatingMenuSettings() {
         try {

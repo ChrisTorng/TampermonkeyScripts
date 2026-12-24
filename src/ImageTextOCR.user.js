@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-25_1.0.27
-// @description  Recognize image text locally on demand and expose it below the original image for browser translation.
+// @version      2026-12-25_1.0.28
+// @description  Recognize image text locally on request or when opening a standalone image, and expose it for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.27","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.28","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -399,7 +399,7 @@ if (!tmWebdiagControl.enabled) return;
     const FLOATING_MENU_ID = 'tm-shared-floating-menu';
     const FLOATING_MENU_STORAGE = 'tm-floating-menu-v1:' + window.location.hostname.toLowerCase();
     const FLOATING_MENU_DEFAULT_RIGHT_GAP = 7; // Scroll indicator width (6px) + right inset (1px).
-    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate', 'image-ocr'];
+    const FLOATING_MENU_ORDER = ['archive', 'mobile', 'dark', 'translate', 'image-ocr', 'image-ocr-select'];
 
     function floatingMenuSettings() {
         try {
@@ -1060,6 +1060,7 @@ if (!tmWebdiagControl.enabled) return;
     const passiveQueue=new Set(), watched=new WeakSet();
     let passiveTimer=null, passiveCount=0, anchorSerial=0;
     const PASSIVE_LIMIT=24;
+    const ARTICLE_FIGURE_LIMIT=24;
     const style=document.createElement('style');
     style.id='tm-image-ocr-style';
     style.textContent = [
@@ -1071,17 +1072,28 @@ if (!tmWebdiagControl.enabled) return;
         '[data-direct-image] > button['+own+'="button"]{width:36px!important;height:32px!important;font-size:17px!important;color:#fff!important;background:rgba(22,22,22,.84)!important;}',
         '@media(pointer:coarse){[data-direct-image]{--tm-ocr-btn-height:calc(40px * var(--tm-ocr-direct-scale,1))!important;}[data-direct-image] > button['+own+'="button"]{width:var(--tm-ocr-btn-height)!important;height:var(--tm-ocr-btn-height)!important;font-size:calc(17px * var(--tm-ocr-direct-scale,1))!important;}}',
         '@supports (right:anchor(right)){body>img:has(+[data-direct-image]){anchor-name:--tm-ocr-direct-image;}div['+own+'="controls"][data-direct-image]{position:absolute!important;position-anchor:--tm-ocr-direct-image;top:calc(anchor(bottom) + 4px);right:anchor(right);width:max-content!important;min-height:0!important;padding:0!important;z-index:2147483638;}div[data-direct-image]+div['+own+'="panel"]{margin-top:40px!important;}@media(pointer:coarse){div[data-direct-image]+div['+own+'="panel"]{margin-top:calc(40px * var(--tm-ocr-direct-scale,1) + 8px)!important;}}}',
-        'div['+own+'="panel"]{pointer-events:auto!important;display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:1px solid rgba(128,128,128,.8)!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
-        'div['+own+'="controls"][data-direct-image]+div['+own+'="panel"]{width:calc(var(--tm-ocr-direct-width,100vw) - 12px * var(--tm-ocr-direct-scale,1))!important;max-width:none!important;font:calc(16px * var(--tm-ocr-direct-scale,1))/1.5 system-ui,sans-serif!important;padding:calc(6px * var(--tm-ocr-direct-scale,1)) calc(8px * var(--tm-ocr-direct-scale,1))!important;}',
+        'div['+own+'="panel"]{pointer-events:auto!important;display:block!important;box-sizing:border-box!important;max-width:min(100%,calc(100vw - 12px))!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:4px 0 10px!important;padding:6px 8px!important;border:2px solid #888!important;border-radius:5px!important;line-height:1.5!important;overflow-wrap:anywhere!important;white-space:normal!important;}',
+        'div['+own+'="controls"][data-direct-image]+div['+own+'="panel"]{width:calc(var(--tm-ocr-direct-width,100vw) - 12px * var(--tm-ocr-direct-scale,1))!important;max-width:none!important;border-width:calc(2px * var(--tm-ocr-direct-scale,1))!important;font:calc(16px * var(--tm-ocr-direct-scale,1))/1.5 system-ui,sans-serif!important;padding:calc(6px * var(--tm-ocr-direct-scale,1)) calc(8px * var(--tm-ocr-direct-scale,1))!important;}',
         'div['+own+'="controls"][data-direct-image]+div['+own+'="panel"] ['+own+']{font-size:inherit!important;}',
         'div['+own+'="columns"]{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))!important;gap:12px!important;}',
         'div['+own+'="column"]{min-width:0!important;}',
         'div['+own+'="paragraph"]{display:block!important;white-space:normal!important;margin:0 0 .55em!important;text-align:start!important;overflow-wrap:anywhere!important;}'
     ].join('');
     const sourceOf=image=>image.currentSrc||image.src;
+    function articleFigure(image) {
+        const figure=image.closest('figure');
+        return figure?.closest('article,main,[role="main"]') ? figure : null;
+    }
     function candidate(image) {
-        return image.isConnected && !image.closest('header,nav,footer,button,[role="button"],[aria-hidden="true"],#tm-webdiag-host,[data-tm-image-ocr],#tm-shared-floating-menu')
-            && (!image.complete || (image.naturalWidth>=160 && image.naturalHeight>=80));
+        if(!image.isConnected||(image.complete&&(image.naturalWidth<160||image.naturalHeight<80)))return false;
+        if(image.closest('header,nav,footer,button,[role="button"],[hidden],#tm-webdiag-host,[data-tm-image-ocr],#tm-shared-floating-menu'))return false;
+        const hidden=image.closest('[aria-hidden="true"]');
+        if(!hidden)return true;
+        // A modal can temporarily aria-hide the entire article (Substack).
+        // Keep text-figure controls ready for when the modal closes. Never
+        // admit a hidden image/figure itself or a decorative hidden subtree.
+        const figure=articleFigure(image);
+        return !!figure && hidden!==figure && hidden.contains(figure) && !!hidden.querySelector('article,main,[role="main"]');
     }
     function eligible(image) { return candidate(image)&&image.complete&&image.naturalWidth>=160&&image.naturalHeight>=80&&image.width>=100&&image.height>=50; }
     function makeButton(text,title,click) {
@@ -1093,7 +1105,7 @@ if (!tmWebdiagControl.enabled) return;
     }
     const all=makeButton('圖譯','Recognize text in all loaded images',()=>void toggleAll());
     all.id='tm-image-ocr-all';
-    all.title+=' (OCR 1.0.27)';
+    all.title+=' (OCR 1.0.28)';
     const select=makeButton('選圖','Show per-image translation controls without recognizing text',()=>void toggleSelection());
     select.id='tm-image-ocr-select';
     // The normal image buttons return automatically. Passive discovery is
@@ -1246,32 +1258,41 @@ if (!tmWebdiagControl.enabled) return;
         if(passiveQueue.size)passiveTimer=setTimeout(drainPassive,80);
     }
     function startPassive(){
-        if(typeof IntersectionObserver!=='function')return;
-        const observer=new IntersectionObserver(entries=>{
+        const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
             for(const entry of entries){
                 if(!entry.isIntersecting||!entry.target.complete||!eligible(entry.target))continue;
                 observer.unobserve(entry.target);
                 watched.delete(entry.target);
                 queuePassive(entry.target);
             }
-        },{rootMargin:'200px'});
+        },{rootMargin:'200px'}):null;
         const watch=image=>{
             if(!candidate(image)||watched.has(image)||passiveQueue.has(image))return;
             const state=states.get(image);
             // Dynamic articles and native translation can replace a figure's
             // siblings without replacing its image. Re-arm only missing controls.
             if(state?.controls?.isConnected&&state.src===sourceOf(image))return;
-            watched.add(image);observer.observe(image);
+            if(observer){watched.add(image);observer.observe(image);}
         };
         // Some sites insert an already-decoded image: no load event follows.
         // Coalesce meaningful additions into a sliced live-image scan, rather
         // than traversing every changed subtree inside the observer callback.
         let cursor=0, discoveryTimer=null, dirty=false;
+        function prioritizeArticleFigures(){
+            // Semantic content figures are a bounded exception to viewport
+            // discovery; prepare controls, not OCR, even when IO misses them.
+            const images=document.querySelectorAll('article figure img,main figure img,[role="main"] figure img');
+            for(let i=0;i<Math.min(images.length,ARTICLE_FIGURE_LIMIT);i++){
+                const image=images[i];
+                if(candidate(image)&&image.complete)queuePassive(image);
+            }
+        }
         function scheduleDiscovery(){
             if(discoveryTimer!==null){dirty=true;return;}
             cursor=0;dirty=false;discoveryTimer=setTimeout(discover,160);
         }
         function discover(){
+            if(cursor===0)prioritizeArticleFigures();
             const images=document.images,end=Math.min(images.length,cursor+32);
             while(cursor<end){const image=images[cursor++];if(image)watch(image);}
             if(cursor<images.length){discoveryTimer=setTimeout(discover,50);return;}
@@ -1284,6 +1305,10 @@ if (!tmWebdiagControl.enabled) return;
             new MutationObserver(records=>{
                 for(const record of records.slice(0,32)){
                     if(record.target?.closest?.(ignored))continue;
+                    if(record.type==='attributes'){
+                        if(record.target.querySelector?.('figure img'))scheduleDiscovery();
+                        continue;
+                    }
                     for(let i=0;i<Math.min(record.removedNodes.length,8);i++){
                         const node=record.removedNodes[i];
                         if(node.nodeType===1&&node.getAttribute?.(own)==='controls'){
@@ -1292,17 +1317,19 @@ if (!tmWebdiagControl.enabled) return;
                     }
                     for(let i=0;i<Math.min(record.addedNodes.length,8);i++){
                         const node=record.addedNodes[i];
-                        if(node.nodeType===1&&!node.matches?.(ignored)){scheduleDiscovery();return;}
+                        if(node.nodeType===1&&!node.matches?.(ignored)&&
+                            (node.matches?.('img,picture,figure')||node.querySelector?.('img'))){scheduleDiscovery();return;}
                     }
                 }
-                if(records.length>32)scheduleDiscovery();
-            }).observe(document.body,{childList:true,subtree:true});
+            }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-hidden']});
         }
         document.addEventListener('load',event=>{
             const image=event.target;
             if(image?.tagName!=='IMG'||!candidate(image))return;
-            if(watched.has(image))observer.unobserve(image);
-            watched.delete(image);watch(image);
+            if(watched.has(image))observer?.unobserve(image);
+            watched.delete(image);
+            if(articleFigure(image))queuePassive(image);
+            watch(image);
         },true);
     }
     function activate(){
@@ -1484,6 +1511,37 @@ if (!tmWebdiagControl.enabled) return;
         panel.append(button);
     }
 
+    async function translateDirectWithReadyModel(state,panel,grid){
+        const api=globalThis.Translator;
+        const language=navigator.language||'';
+        const targetLanguage=/^zh(?:-TW|-HK|-MO|-Hant)(?:-|$)/i.test(language)?'zh-Hant':
+            /^zh(?:-|$)/i.test(language)?'zh-Hans':'';
+        if(!targetLanguage||typeof api?.availability!=='function')return;
+        const options={sourceLanguage:'en',targetLanguage};
+        const parts=Array.from(grid.querySelectorAll('strong, ['+own+'="paragraph"]'));
+        const original=parts.map(node=>node.textContent);
+        if(!original.length||original.length>80||original.join('').length>12000)return;
+        const unchanged=()=>state.open&&state.panel===panel&&panel.isConnected&&
+            !/^zh(?:-|$)/i.test(document.documentElement.lang)&&
+            parts.every((node,index)=>node.isConnected&&node.textContent===original[index]);
+        let session;
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),20000);
+        try{
+            if(await timeout(api.availability(options),3000,'Local translation availability')!=='available'||!unchanged())return;
+            session=await api.create({...options,signal:controller.signal});
+            const translated=[];
+            for(const value of original){
+                if(!unchanged())return;
+                translated.push(await session.translate(value,{signal:controller.signal}));
+            }
+            if(!unchanged())return;
+            parts.forEach((node,index)=>{node.textContent=translated[index];});
+            panel.lang=targetLanguage;panel.setAttribute('translate','no');
+        }catch(_){ /* Keep the English DOM available for native browser page translation. */ }
+        finally{clearTimeout(timer);try{session?.destroy();}catch(_){}}
+    }
+
     function render(state){
         if(!state.image.isConnected||!state.result||!state.controls?.isConnected)return;
         if(state.result.noText&&state.automatic){state.controls.hidden=true;state.panel?.remove();state.panel=null;return;}
@@ -1593,7 +1651,7 @@ if (!tmWebdiagControl.enabled) return;
         finally { bitmap.close(); }
     }
 
-    async function pixels(image, src, status = () => {}, localBlob = null) {
+    async function pixels(image, src, status = () => {}, localBlob = null, existingOnly = false) {
         if (localBlob) {
             status('image:local-file');
             if (!localBlob.size || localBlob.size > MAX_BYTES || (localBlob.type && !localBlob.type.startsWith('image/')))
@@ -1605,6 +1663,7 @@ if (!tmWebdiagControl.enabled) return;
             status('image:existing');
             return result;
         } catch (_) { /* A cross-origin image may display but taint the canvas. */ }
+        if(existingOnly)throw new Error('Image pixels unavailable. Click the OCR button to retry.');
         status('image:browser-cache');
         try { return await drawBlob(await cachedImage(src)); }
         catch (_) { /* Browser CORS or cache miss: explicit privileged fallback. */ }
@@ -1786,7 +1845,7 @@ if (!tmWebdiagControl.enabled) return;
                     // Text/title survive the diagnostic HTML snapshot; no image bytes.
                     if (state.button) state.button.title = 'OCR: ' + value;
                 };
-                const { canvas, width, height } = await pixels(state.image, src, status, localBlob);
+                const { canvas, width, height } = await pixels(state.image, src, status, localBlob, state.directAuto === true);
                 imageError = false;
                 if (!state.open || !state.image.isConnected || sourceOf(state.image) !== src) return;
                 const engine = await getWorker(status);
@@ -1833,7 +1892,10 @@ if (!tmWebdiagControl.enabled) return;
         if(!automatic||state.screened!==true)state.controls.hidden=false;
         return enqueue(state);
     }
-    function toggle(state) { return setOpen(state, !state.open); }
+    function toggle(state) {
+        state.directAuto=false;
+        return setOpen(state, !state.open || (directImageDocument && !!state.result?.error));
+    }
     function toggleAll(){
         allOpen=!allOpen;
         if(!allOpen){
@@ -1862,11 +1924,19 @@ if (!tmWebdiagControl.enabled) return;
     refreshMenu();
     activate();
     if(directImageDocument){
-        // A native image document is already explicitly open. Always offer the
-        // button for its sole image; do not classify pixels or start OCR on load.
+        // Direct navigation to a standalone image is the explicit recognition
+        // request. Never do this for images embedded in ordinary pages.
         const image=document.querySelector('body > img');
-        if(image?.complete)prepare(image);
-        else image?.addEventListener('load',()=>prepare(image),{once:true});
+        const startDirect=()=>{
+            prepare(image);
+            const state=states.get(image);
+            if(state?.button&&!state.busy&&!state.result){
+                state.directAuto=true;
+                void setOpen(state,true);
+            }
+        };
+        if(image?.complete)startDirect();
+        else image?.addEventListener('load',startDirect,{once:true});
     }else{
         startPassive();
     }
