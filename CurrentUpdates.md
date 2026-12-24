@@ -1,3 +1,8 @@
+## 2026-12-25 — Keep independent image text regions apart
+
+- [All in One 2026-12-25_1.0.73](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-25_1.0.32](src/ImageTextOCR.user.js) — detect local gutters below full-width headings and preserve separate text regions as separate translatable paragraphs.
+- Test: [Astral Codex Ten article](https://www.astralcodexten.com/p/the-hard-problem-of-consciousness) — reload and recognize the first survey image; its two endpoint labels must not interleave. Verified actual OCR in Playwright; native Edge translation and page responsiveness remain separate issues.
+
 ## 2026-12-25 — Reuse image OCR while reading
 
 - [All in One 2026-12-25_1.0.72](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-25_1.0.31](src/ImageTextOCR.user.js) — keep an explicitly initialized OCR worker warm for 60 seconds in a visible tab and release idle workers when hidden. Ordinary article visits still do not start OCR.

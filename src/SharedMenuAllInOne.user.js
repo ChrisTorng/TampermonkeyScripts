@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-25_1.0.72
+// @version      2026-12-25_1.0.73
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -112,7 +112,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-25_1.0.72","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-25_1.0.73","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -121,7 +121,7 @@ if (!tmWebdiagControl.enabled) return;
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-25_1.0.72";
+        const id = "tm-shared-menu-build-" + "2026-12-25_1.0.73";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -229,7 +229,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-25_1.3.30","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.72"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-25_1.3.30","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.73"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1186,7 +1186,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"InternetArchive Redirect","version":"2026-12-25_1.5.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.72"});
+})({"name":"InternetArchive Redirect","version":"2026-12-25_1.5.28","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.73"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -2011,7 +2011,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.72"});
+})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.73"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -3934,7 +3934,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-25_2.0.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.72"});
+})({"name":"Force Dark Mode","version":"2026-12-25_2.0.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-25_1.0.73"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -4873,7 +4873,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-25_1.5.71","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-25_1.0.72"});
+})({"name":"Translate Preformatted Text","version":"2026-12-25_1.5.71","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-25_1.0.73"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -8253,7 +8253,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.31","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-25_1.0.72"});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-25_1.0.73"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -8320,7 +8320,7 @@ if (!tmWebdiagControl.enabled) return;
                     text=a[0].text+'. '+a.slice(1).map(w=>w.text).join(' ');
                 }
                 text=text.replace(/^(\d+)\s+([.)])\s*/, '$1$2 ');
-                return {text,x:a[0].x,
+                return {text,words:a,x:a[0].x,
                     right:Math.max(...a.map(w=>w.right)),y:Math.min(...a.map(w=>w.y)),
                     bottom:Math.max(...a.map(w=>w.bottom))};
             });
@@ -8361,7 +8361,54 @@ if (!tmWebdiagControl.enabled) return;
             if(current)out.push(current);
             return {heading,paragraphs:out};
         }
-        return (best?.groups||[physical]).map(paragraphs);
+        if(best)return best.groups.map(paragraphs);
+        // Full-width titles and scale labels can conceal a local gutter.
+        // Separate vertically spaced bands, then look for non-crossing gaps
+        // inside each band. Keep a numeric scale together and keep wrapped
+        // prose together unless the geometry supports distinct text regions.
+        const bands=[];
+        for(const row of physical){
+            const band=bands[bands.length-1];
+            if(!band||row.y-band.bottom>h*1.15)bands.push({rows:[row],bottom:row.bottom});
+            else {band.rows.push(row);band.bottom=Math.max(band.bottom,row.bottom);}
+        }
+        function regions(rows){
+            const ws=rows.flatMap(row=>row.words);
+            if(ws.every(w=>/^\d+$/.test(w.text)))return [rows];
+            const ordered=[...ws].sort((a,b)=>a.x-b.x);
+            const cuts=[];
+            let right=ordered[0].right;
+            for(let i=1;i<ordered.length;i++){
+                const next=ordered[i];
+                const gap=next.x-right;
+                if(gap>=Math.max(h*1.2,width*.012))cuts.push({i,gap});
+                right=Math.max(right,next.right);
+            }
+            if(!cuts.length)return [rows];
+            // Check adjacent regions rather than requiring a page-wide gutter.
+            // At least one wrapped side or a very wide gap must support a cut.
+            const groups=[];let start=0;
+            for(let k=0;k<cuts.length;k++){
+                const {i,gap}=cuts[k];
+                const a=lines(ordered.slice(start,i));
+                const b=lines(ordered.slice(i,cuts[k+1]?.i||ordered.length));
+                const sameRow=a.some(l=>b.some(r=>l.y<=r.bottom+h*.55&&r.y<=l.bottom+h*.55));
+                if(sameRow&&(a.length>1||b.length>1||gap>=h*3)){
+                    groups.push(a);start=i;
+                }
+            }
+            if(!groups.length)return [rows];
+            groups.push(lines(ordered.slice(start)));
+            return groups;
+        }
+        const local=bands.map(band=>regions(band.rows));
+        if(local.every(groups=>groups.length===1))return [paragraphs(physical)];
+        // Mixed-width layouts read from top to bottom, then left to right
+        // within a band. Emit distinct DOM paragraphs for native translation.
+        return [{heading:'',paragraphs:local.flatMap(groups=>groups.flatMap(rows=>{
+            const part=paragraphs(rows);
+            return [part.heading,...part.paragraphs].filter(Boolean);
+        }))}];
     }
 
     // Detect repeated glyph-sized, contrasting components on common baselines.
@@ -10129,11 +10176,11 @@ if (!tmWebdiagControl.enabled) return;
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-25_1.0.72" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-25_1.0.73" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-25_1.0.72";
+        const installedVersion = "2026-12-25_1.0.73";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
