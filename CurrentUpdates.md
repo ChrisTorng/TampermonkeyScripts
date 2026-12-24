@@ -1,3 +1,10 @@
+## 2026-12-25 — Image controls, direct OCR and compact reports
+
+- [All in One 2026-12-25_1.0.70](src/SharedMenuAllInOne.user.js): keep Select Images next to Image OCR. Update the bundle only, or update all six standalone menu scripts together: [All Go InternetArchive 2026-12-25_1.3.30](src/AllGoInternetArchive.user.js), [InternetArchive 2026-12-25_1.5.28](src/InternetArchive.user.js), [Force Mobile View 2026-12-25_2.1.39](src/ForceMobileView.user.js), [Force Dark Mode 2026-12-25_2.0.29](src/ForceDarkMode.user.js), [Translate Preformatted Text 2026-12-25_1.5.70](src/TranslatePreformattedText.user.js), [Image Text OCR 2026-12-25_1.0.29](src/ImageTextOCR.user.js).
+- Prioritize article figures, keep controls ready through modal accessibility changes, and avoid rescanning on text-only mutations. Opening a standalone image starts local OCR from existing pixels; use the browser Translator API only with an already available model. Strengthen the result outline.
+- [Web Diagnostics 2026-12-25_1.2.37](src/WebDiagnostics.user.js): compact two-column options and reset the sent button after three seconds without losing the report ID.
+- Test: [Astral Codex Ten article](https://www.astralcodexten.com/p/the-hard-problem-of-consciousness) — reload, check chart controls, menu order and report layout. [Standalone image](https://substackcdn.com/image/fetch/$s_!pRjD!,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F258d4f06-d86d-408b-980d-c3ab0de97b7c_787x348.png) — recognition starts automatically; browser page translation still depends on Edge.
+
 ## 2026-12-25 — Native image reading and replaced image controls
 
 - [All in One 2026-12-25_1.0.68](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-25_1.0.27](src/ImageTextOCR.user.js): restore OCR controls removed by article rerenders; declare the English OCR source language and size direct-image results for the initial mobile viewport.

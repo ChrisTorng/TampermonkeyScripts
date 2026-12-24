@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-24_1.2.36
+// @version      2026-12-25_1.2.37
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-24_1.2.36","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-25_1.2.37","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-24_1.2.36';
+    const VERSION = '2026-12-25_1.2.37';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -357,11 +357,12 @@ if (!tmWebdiagControl.enabled) return;
     const autoReportArmed = arm?.mode === 'once' && Number.isFinite(arm.armedAt)
         && Date.now() >= arm.armedAt && Date.now() - arm.armedAt < 5 * 60 * 1000;
     if (arm) GM_setValue(AUTO_KEY, null); // Consume one-shot permission first.
-    let latestResult = '';
+    let latestResult = '', latestResultAt = 0;
+    const REPORT_ACK_MS = 3000;
     let onResult = () => {};
     let openReportPanel = () => {};
     let openScriptControls = () => {};
-    function showResult(message) { latestResult = message; onResult(message); }
+    function showResult(message) { latestResult = message; latestResultAt = Date.now(); onResult(message); }
     const snapshots = [];
     const events = [];
     const started = Date.now();
@@ -1252,7 +1253,11 @@ if (!tmWebdiagControl.enabled) return;
             '#tm-webdiag-panel-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;position:relative!important;top:0!important;background:#202020!important;padding:6px 0!important;z-index:1!important}',
             '#tm-webdiag-close{margin:0!important;padding:4px 9px!important;white-space:nowrap!important}',
             '#tm-webdiag-panel p{margin:7px 0!important;color:#ddd!important}',
-            '#tm-webdiag-panel label{display:block!important;color:#fff!important;margin:5px 0!important}',
+            '#tm-webdiag-panel label{display:flex!important;align-items:center!important;gap:4px!important;color:#fff!important;margin:0!important;min-width:0!important}',
+            '#tm-webdiag-panel label input[type="checkbox"]{flex:0 0 auto!important;margin:0!important}',
+            '#tm-webdiag-panel label input[type="file"]{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;font-size:12px!important}',
+            '#tm-webdiag-panel [hidden]{display:none!important}',
+            '#tm-webdiag-panel [data-status]:empty{display:none!important}',
             '#tm-webdiag-panel code{font:12px monospace!important;overflow-wrap:anywhere!important;color:#fff!important}',
             '#tm-webdiag-panel [data-status]{white-space:pre-wrap!important;overflow-wrap:anywhere!important;font-size:13px!important;margin:7px 0 0!important;max-height:64px!important;overflow-y:auto!important}',
             '#tm-webdiag-panel-header{flex:0 0 auto!important;padding:5px 8px!important;border-bottom:1px solid #555!important}',
@@ -1265,12 +1270,22 @@ if (!tmWebdiagControl.enabled) return;
             '#tm-webdiag-footer{display:contents!important}',
             '#tm-webdiag-panel-header{order:-2!important}',
             '#tm-webdiag-panel [data-status]{order:-1!important;margin:4px 8px!important}',
-            '#tm-webdiag-body{order:0!important;flex:0 1 auto!important}',
+            '#tm-webdiag-body{order:0!important;flex:0 1 auto!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;align-items:center!important}',
+            '#tm-webdiag-body > *{min-width:0!important;margin:0!important}',
+            '#tm-webdiag-body > p,#tm-webdiag-pairing,#tm-webdiag-script-content,#tm-webdiag-body > label:has(input[type="file"]),#tm-webdiag-export-link{grid-column:1/-1!important}',
+            '#tm-webdiag-body > button,#tm-webdiag-script-toggle{font-size:13px!important;padding:4px!important;min-height:30px!important;white-space:normal!important;overflow-wrap:normal!important}',
+            '#tm-webdiag-body > label{font-size:13px!important;line-height:1.3!important}',
+            '#tm-webdiag-body > label:has(input[type="file"]){flex-wrap:wrap!important}',
+            '#tm-webdiag-script-controls{display:contents!important}',
+            '#tm-webdiag-script-toggle{width:100%!important}',
+            '#tm-webdiag-script-content label{display:flex!important;align-items:flex-start!important;margin:4px 0!important}',
+            '#tm-webdiag-script-content label span{min-width:0!important;overflow-wrap:anywhere!important}',
+            '#tm-webdiag-body > #tm-webdiag-import-inventory:has(+button[hidden]){grid-column:1/-1!important}',
             '#tm-webdiag-actions{order:1!important;flex:0 0 auto!important;padding:0!important;flex-wrap:nowrap!important;align-items:stretch!important}',
             '#tm-webdiag-actions #tm-webdiag-submit{flex:0 0 auto!important;min-width:85px!important;min-height:32px!important;background:#126a4f!important;white-space:nowrap!important}',
             '#tm-webdiag-actions #tm-webdiag-defer{flex:0 1 auto!important;min-height:32px!important;white-space:nowrap!important}',
             '#tm-webdiag-actions #tm-webdiag-success{flex:0 1 auto!important;min-height:32px!important;margin-left:auto!important;white-space:nowrap!important;background:#205f76!important}',
-            '#tm-webdiag-body #tm-webdiag-next{margin:4px 0!important}',
+            '#tm-webdiag-body #tm-webdiag-next{margin:0!important}',
             '#tm-webdiag-host[data-open="true"] #tm-webdiag-toggle{visibility:hidden!important;pointer-events:none!important}',
             'html:has(#tm-webdiag-host[data-open="true"]) #tm-hacker-news-comments{visibility:hidden!important;pointer-events:none!important}',
             'html:has(#tm-webdiag-host[data-open="true"]:not([data-pinched="true"])) #tm-shared-floating-menu{visibility:hidden!important}',
@@ -1366,14 +1381,16 @@ if (!tmWebdiagControl.enabled) return;
         include.type = 'checkbox';
         include.checked = true;
         label.appendChild(include);
-        label.appendChild(document.createTextNode(' 包含公開頁面文字、CSS'));
+        label.title = '包含公開頁面文字、CSS';
+        label.appendChild(document.createTextNode(' 公開文字、CSS'));
         const screenshotLabel = document.createElement('label');
         const screenshot = document.createElement('input');
         screenshot.id = 'tm-webdiag-include-screenshot';
         screenshot.type = 'checkbox';
         screenshot.checked = true;
         screenshotLabel.appendChild(screenshot);
-        screenshotLabel.appendChild(document.createTextNode(' 附上安全版面重繪（預設；非原生截圖）'));
+        screenshotLabel.title = '附上安全版面重繪（預設；非原生截圖）';
+        screenshotLabel.appendChild(document.createTextNode(' 版面重繪'));
         const inventoryButton = document.createElement('button');
         inventoryButton.type = 'button';
         inventoryButton.id = 'tm-webdiag-import-inventory';
@@ -1383,8 +1400,10 @@ if (!tmWebdiagControl.enabled) return;
         const inventoryStatus = document.createElement('p');
         const refreshInventory = () => {
             const saved = GM_getValue(INVENTORY_KEY, null);
-            inventoryButton.textContent = saved ? '更新 TM 安裝清單' : '匯入 TM 安裝清單（選填）';
-            inventoryStatus.textContent = saved ? `${saved.scripts.length} 個腳本；匯入 ${saved.importedAt}（非即時）` : '自有腳本版本會自動回報；完整安裝清單可另匯入 TM JSON（選填）。';
+            inventoryButton.textContent = saved ? '更新 TM 清單' : '匯入 TM 清單（選填）';
+            inventoryButton.title = '匯入完整 TM 安裝清單（JSON，選填）；自有腳本版本會自動回報。';
+            inventoryStatus.textContent = saved ? `已匯入 ${saved.scripts.length} 支（非即時）` : '未匯入 TM 清單';
+            inventoryStatus.title = saved ? saved.importedAt : '自有腳本版本會自動回報';
             clearInventory.hidden = !saved;
         };
         refreshInventory();
@@ -1552,7 +1571,8 @@ if (!tmWebdiagControl.enabled) return;
             refreshInventory();
         });
         const imageLabel = document.createElement('label');
-        imageLabel.textContent = '選附原生截圖（選填，請先確認無敏感資訊）';
+        imageLabel.textContent = '原生截圖（選填）';
+        imageLabel.title = '請先確認截圖無敏感資訊';
         const imageFile = document.createElement('input');
         imageFile.type = 'file';
         imageFile.accept = 'image/png,image/jpeg,image/webp';
@@ -1604,7 +1624,7 @@ if (!tmWebdiagControl.enabled) return;
         }
         window.addEventListener('pagehide', event => { if (!event.persisted) clearExport(); });
         for (const element of [pair, check, info]) pairing.appendChild(element);
-        for (const element of [next, monitor, label, screenshotLabel, imageLabel, debugSection, inventoryButton, clearInventory, inventoryStatus, quick, exportButton, exportLink]) body.appendChild(element);
+        for (const element of [next, monitor, label, screenshotLabel, imageLabel, debugSection, quick, inventoryButton, clearInventory, inventoryStatus, exportButton, exportLink]) body.appendChild(element);
         const footer = document.createElement('div');
         footer.id = 'tm-webdiag-footer';
         const actions = document.createElement('div');
@@ -1636,7 +1656,8 @@ if (!tmWebdiagControl.enabled) return;
                 include.dispatchEvent(new Event('change', { bubbles: true }));
             }
         });
-        let pairingAuthorized = null;
+        let pairingAuthorized = null, ackTimer = null;
+        const recentlySent=()=>latestResult.startsWith('已送出') && Date.now()-latestResultAt<REPORT_ACK_MS;
         const showPairing = visible => {
             pairing.hidden = !visible;
             pairing.style.setProperty('display', visible ? 'block' : 'none', 'important');
@@ -1647,9 +1668,15 @@ if (!tmWebdiagControl.enabled) return;
             // mobile banner and could overflow the viewport.
             status.textContent = message;
             result.dataset.visible = 'false';
-            toggle.textContent = message.startsWith('已送出') ? '已送出' : '立即送出';
-            if (message.startsWith('已送出')) setPanelOpen(false);
-            else setPanelOpen(true);
+            clearTimeout(ackTimer);
+            if (message.startsWith('已送出')) {
+                setPanelOpen(false);
+                const remaining=REPORT_ACK_MS-(Date.now()-latestResultAt);
+                if(remaining>0)ackTimer=setTimeout(()=>{
+                    ackTimer=null;
+                    if(panel.hidden)toggle.textContent='回報';
+                },remaining);
+            } else setPanelOpen(true);
         };
         
         async function refreshPairing() {
@@ -1715,14 +1742,14 @@ if (!tmWebdiagControl.enabled) return;
             host.dataset.open = String(open);
             result.dataset.visible = 'false';
             if (open) { const observed = collectRunningScripts(); refreshInventory();
-                inventoryStatus.textContent = '本頁已觀察 ' + observed.scripts.length + ' 支腳本／模組；' + inventoryStatus.textContent;
+                inventoryStatus.textContent = '本頁 ' + observed.scripts.length + ' 支；' + inventoryStatus.textContent;
                 if (!debugContent.hidden) refreshDebug(observed);
                 else {
                     const state = tmWebdiagControl.read();
                     debugToggle.textContent = '腳本除錯設定' + (state.all || state.overrides.length ? '（有停用）' : '');
                 }
                 toggle.textContent = '回報'; fitDiagnosticViewport(); }
-            else toggle.textContent = latestResult.startsWith('已送出') ? '已送出' : '回報';
+            else toggle.textContent = recentlySent() ? '已送出' : '回報';
         };
         openReportPanel = () => { setPanelOpen(true); void refreshPairing(); };
         toggle.setAttribute('aria-controls', 'tm-webdiag-panel');

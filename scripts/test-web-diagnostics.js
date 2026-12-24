@@ -239,6 +239,10 @@ test('mobile report panel and success toast are fixed to viewport and never dupl
     assert.equal(toast.dataset.visible, 'false', 'Do not display a second status outside the open panel');
     assert.match(h.document.getElementById('tm-webdiag-footer').querySelector('[data-status]').textContent, /已送出報告/);
     assert.equal(toggle.textContent, '已送出');
+    h.runAllTimeouts();
+    assert.equal(toggle.textContent, '回報');
+    assert.match(h.document.getElementById('tm-webdiag-footer').querySelector('[data-status]').textContent, /已送出報告/);
+    assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });
 
 test('archive.is report UI retains its initial shrink-to-fit compensation and layout viewport dock during zoom', () => {
