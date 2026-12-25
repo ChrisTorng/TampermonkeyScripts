@@ -1,5 +1,9 @@
 # [Tampermonkey Scripts](https://github.com/ChrisTorng/TampermonkeyScripts)
 
+![Project preview](docs/project-preview.webp)
+
+Actual ControlButtons test page using the current shared userscript menu in an isolated browser.
+
 Browser utilities for [Tampermonkey](https://www.tampermonkey.net/).
 
 [Current updates](CurrentUpdates.md) · [Test cases](TestCases.md) · [Floating menu](FloatingMenu.md)
