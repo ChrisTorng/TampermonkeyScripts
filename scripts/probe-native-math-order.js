@@ -30,8 +30,10 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  }).join('');
  const html='<!doctype html><html lang="en"><meta charset="utf-8"><style>'+css+' #block .slot{display:inline-block}</style><body><h1>How to calculate the final score</h1>'+rows+'<p>This is a tutorial about how to write programs and solve problems. You can read each example in order and compare the results. Please make sure you have installed all of the necessary tools before you proceed to the next exercise.</p>'+
  '<script>let el=document.querySelector("#shadow .slot");let root=el.attachShadow({mode:"open"});root.innerHTML="<style>"+document.querySelector("style").textContent+"</style>"+el.innerHTML;el.textContent="";</script></body></html>';
- for(const url of ['https://github.com/anthropics/fermats-last-theorem','https://alexwang.ai/posts/reasoning-as-pathfinding/','https://www.daniellowengrub.com/blog/2026/11/29/vnp']){
+ for(const variant of ['baseline','nested','math']){
+ const url=variant==='math'?'https://alexwang.ai/posts/reasoning-as-pathfinding/':'https://github.com/anthropics/fermats-last-theorem';
  const page=await context.newPage();
+ console.log('VARIANT',variant);
  try{
  const fixture=url.includes('fixture.');
  if(fixture)await page.route('**/*',r=>{
@@ -40,7 +42,9 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  if(/^\/fonts\/KaTeX_[\w-]+\.woff2$/.test(u.pathname))return r.fulfill({contentType:'font/woff2',path:path.join(path.dirname(require.resolve('katex/dist/katex.min.css')),u.pathname)});
  return r.abort();
  });
- await page.addInitScript({path:path.join(__dirname,'../src/TranslatePreformattedText.user.js')});
+ let source=fs.readFileSync(path.join(__dirname,'../src/TranslatePreformattedText.user.js'),'utf8');
+ if(variant==='nested')source=source.replace('code.parentNode.insertBefore(replacement, code);','const shell=document.createElement("span");shell.className="tm-code-shell";shell.appendChild(replacement);code.parentNode.insertBefore(shell,code);');
+ await page.addInitScript({content:source});
  await page.addInitScript(()=>{
   const sel='mjx-container,.katex,[data-tm-translatable-inline-code]';
   const tracked=new Map();
@@ -51,21 +55,23 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
    for(const n of document.querySelectorAll(sel)){
     if(tracked.has(n)||!n.closest('p,li')||!n.getBoundingClientRect().width)continue;
     const tail=following(n);
-    tracked.set(n,{kind:n.matches('mjx-container,.katex')?'math':'code',middle:/[a-z]{3}/i.test(tail),shape:shape(n)});
+    tracked.set(n,{kind:n.matches('mjx-container,.katex')?'math':'code',middle:/[a-z]{3}/i.test(tail),original:n.closest("p,li").innerText.slice(0,360),shape:shape(n)});
    }
   }
   document.addEventListener('DOMContentLoaded',snapshot);
-  const timer=setInterval(snapshot,250);setTimeout(()=>clearInterval(timer),4500);
+  window.snapshot=snapshot;const timer=setInterval(snapshot,250);setTimeout(()=>clearInterval(timer),4500);
   window.compareInline=()=>['math','code'].map(kind=>{
    let items=[...tracked].filter(([n,i])=>i.kind===kind);
    let connected=items.filter(([n])=>n.isConnected);
    let mid=connected.filter(([n,i])=>i.middle&&/[一-龥]/.test(n.closest('p,li')?.innerText||''));
-   return {kind,initial:items.length,connected:connected.length,translatedMiddle:mid.length,atEnd:mid.filter(([n])=>!/[一-龥a-zA-Z]/.test(following(n))).length,shapeChanges:connected.filter(([n,i])=>i.shape&&shape(n)!==i.shape).length,collapsed:connected.filter(([n])=>!n.getBoundingClientRect().width).length};
+   return {moved:mid.filter(([n])=>!/[一-龥a-zA-Z]/.test(following(n))).slice(0,3).map(([n,i])=>[n.textContent.slice(0,55),i.original,n.closest('p,li').innerText.slice(0,360)]),shells:document.querySelectorAll('.tm-code-shell').length,kind,initial:items.length,connected:connected.length,translatedMiddle:mid.length,atEnd:mid.filter(([n])=>!/[一-龥a-zA-Z]/.test(following(n))).length,shapeChanges:connected.filter(([n,i])=>i.shape&&shape(n)!==i.shape).length,collapsed:connected.filter(([n])=>!n.getBoundingClientRect().width).length};
   });
  });
  await page.bringToFront();
  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
- await delay(5200);console.log('BEFORE',url,await page.evaluate(()=>[document.documentElement.lang,document.body.innerText.slice(0,90)]));
+ await delay(5500);
+ if(variant==='math'&&await click(pid,'Original')){await delay(5000);await page.evaluate(()=>window.snapshot());await click(pid,'Translate');await delay(7000);}
+ console.log('BEFORE',url,await page.evaluate(()=>[document.documentElement.lang,document.body.innerText.slice(0,90)]));
  if(!fixture&&await page.evaluate(()=>!/[一-龥]/.test(document.body.innerText)))await click(pid,'Translate');
  await delay(6000);
  const sample=()=>page.evaluate(()=>{
@@ -78,7 +84,7 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  })};
  });
  console.log('SAMPLE',url,response.status(),JSON.stringify(await sample()));
- if(!fixture){await page.evaluate(()=>scrollBy(0,innerHeight));await delay(3000);console.log("DELTA",url,JSON.stringify(await page.evaluate(()=>window.compareInline())));}if(fixture){if(!(await sample()).han){await click(pid,"Translate");await delay(8500);}await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
+ if(!fixture){for(let i=0;i<5;i++){await page.evaluate(()=>scrollBy(0,innerHeight*.85));await delay(1850);}console.log("DELTA",url,JSON.stringify(await page.evaluate(()=>window.compareInline())));}if(fixture){if(!(await sample()).han){await click(pid,"Translate");await delay(8500);}await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
  }catch(e){console.log('BLOCKED',url,e.message.slice(0,180))}finally{await page.close();}
  }
  }finally{await launcher.close();}
