@@ -1,3 +1,8 @@
+## 2026-12-26 — Leave embedded YouTube frames untouched outside Android
+
+- [YouTube Tools 2026-12-26_1.8.10](src/YouTubeTools.user.js) — embedded orientation handling now initializes only on Android; other platforms receive no style tag, observer or listener mutation inside embed frames, and style insertion falls back to `<html>` or DOMContentLoaded when Tampermonkey injects before `<head>` exists. Fixes the black inline embed reported on [UNI Music teacher page](https://unispace-art.com.tw/teachers/piano-william/), whose Breeze lazy-load YouTube iframes loaded while the script mutated the frame.
+- Test: [UNI Music teacher page](https://unispace-art.com.tw/teachers/piano-william/) — with YouTube Tools enabled both lazy embeds must show thumbnail/player inline as in baseline; Android Edge landscape rotation unchanged. `node --test scripts/test-youtube-embed-gate.js` covers the gating; a live headless Chromium run shows the injected frames no longer throw at document_start.
+
 ## 2026-12-25 — Keep independent image text regions apart
 
 - [All in One 2026-12-25_1.0.73](src/SharedMenuAllInOne.user.js) / [Image Text OCR 2026-12-25_1.0.32](src/ImageTextOCR.user.js) — detect local gutters below full-width headings and preserve separate text regions as separate translatable paragraphs.

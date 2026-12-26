@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Tools
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-16_1.8.9
+// @version      2026-12-26_1.8.10
 // @description  Control YouTube playback speed and Android Edge fullscreen; rotate landscape embedded videos automatically.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -285,6 +285,19 @@ if (!tmWebdiagControl.enabled) return;
         const following = anchor.before ? anchor.element : anchor.element.nextElementSibling;
         if (overlay.parentElement === host && overlay.nextElementSibling === following) return;
         host.insertBefore(overlay, following || null);
+    }
+
+    // Tampermonkey can inject at document_start, before <head> exists. Fall
+    // back to <html> or defer until DOMContentLoaded instead of throwing.
+    function appendStyleSafely(style) {
+        const host = document.head || document.documentElement;
+        if (host) {
+            host.appendChild(style);
+            return;
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            (document.head || document.documentElement)?.appendChild(style);
+        }, { once: true });
     }
 
     function injectStyles() {
@@ -1077,7 +1090,7 @@ html.tm-yt-edge-alt-fullscreen ytm-player button[title*="full screen" i] {
 }
 
 `;
-        document.head.appendChild(style);
+        appendStyleSafely(style);
     }
 
     function createOverlay() {
@@ -1469,6 +1482,13 @@ html.tm-yt-edge-alt-fullscreen ytm-player button[title*="full screen" i] {
     function initializeEmbeddedOrientation() {
         if (!/^\/embed\//.test(window.location.pathname)) return;
         const android = /Android/i.test(window.navigator?.userAgent || '');
+        // Embedded rotation/orientation handling is an Android Edge feature.
+        // On other platforms it only mutated the embed frame (style tag,
+        // subtree observer, listeners) while the player was still loading,
+        // which perturbed the embedded surface and could leave inline video
+        // black on lazy-load embeds such as unispace-art.com.tw. Skip the
+        // whole initialization off Android so desktop embeds stay untouched.
+        if (!android) return;
         const rotationClass = 'tm-yt-embedded-landscape-rotated';
         let observedVideo = null;
         let nativeSession = null;
@@ -1557,7 +1577,7 @@ html.tm-yt-edge-alt-fullscreen ytm-player button[title*="full screen" i] {
             'object-fit: contain !important;',
             '}'
         ].join('\n');
-        (document.head || document.documentElement).appendChild(style);
+        appendStyleSafely(style);
 
         function onVideoMetadata() {
             reportVideoSize();
