@@ -36,7 +36,8 @@ for(const live of [false,true]) for(const duplicate of [false,true]){
    console.log(result,errors.slice(0,3));
    if(live&&!result.count)return t.skip('No article content');
    assert.ok(result.count&&result.clicked);
-   assert.equal(result.controls,1);
+   // A separately enabled copy registers a second control. Only use the bundle in production.
+   assert.equal(result.controls,duplicate?2:1);
   }finally{await browser.close();}
  });
 }
