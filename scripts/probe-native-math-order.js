@@ -30,7 +30,7 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  }).join('');
  const html='<!doctype html><html lang="en"><meta charset="utf-8"><style>'+css+' #block .slot{display:inline-block}</style><body><h1>How to calculate the final score</h1>'+rows+'<p>This is a tutorial about how to write programs and solve problems. You can read each example in order and compare the results. Please make sure you have installed all of the necessary tools before you proceed to the next exercise.</p>'+
  '<script>let el=document.querySelector("#shadow .slot");let root=el.attachShadow({mode:"open"});root.innerHTML="<style>"+document.querySelector("style").textContent+"</style>"+el.innerHTML;el.textContent="";</script></body></html>';
- for(const url of ['https://fixture.example.org/math','https://alexwang.ai/posts/reasoning-as-pathfinding/','https://www.daniellowengrub.com/blog/2026/11/29/vnp']){
+ for(const url of ['https://github.com/anthropics/fermats-last-theorem','https://alexwang.ai/posts/reasoning-as-pathfinding/','https://www.daniellowengrub.com/blog/2026/11/29/vnp']){
  const page=await context.newPage();
  try{
  const fixture=url.includes('fixture.');
@@ -41,22 +41,44 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  return r.abort();
  });
  await page.addInitScript({path:path.join(__dirname,'../src/TranslatePreformattedText.user.js')});
+ await page.addInitScript(()=>{
+  const sel='mjx-container,.katex,[data-tm-translatable-inline-code]';
+  const tracked=new Map();
+  const following=n=>{let p=n.closest('p,li'); if(!p)return '';let range=document.createRange();range.selectNodeContents(p);range.setStartAfter(n);return range.toString().trim()};
+  const shape=n=>[...n.querySelectorAll('mjx-c,mjx-frac,mjx-msup,svg use,svg path,.katex-html .base')].map(e=>[e.localName,e.getAttribute('class'),e.getAttribute('d'),e.getAttribute('xlink:href')].join(':')).join('|');
+  function snapshot(){
+   if(/^zh/i.test(document.documentElement?.lang||''))return;
+   for(const n of document.querySelectorAll(sel)){
+    if(tracked.has(n)||!n.closest('p,li')||!n.getBoundingClientRect().width)continue;
+    const tail=following(n);
+    tracked.set(n,{kind:n.matches('mjx-container,.katex')?'math':'code',middle:/[a-z]{3}/i.test(tail),shape:shape(n)});
+   }
+  }
+  document.addEventListener('DOMContentLoaded',snapshot);
+  const timer=setInterval(snapshot,250);setTimeout(()=>clearInterval(timer),4500);
+  window.compareInline=()=>['math','code'].map(kind=>{
+   let items=[...tracked].filter(([n,i])=>i.kind===kind);
+   let connected=items.filter(([n])=>n.isConnected);
+   let mid=connected.filter(([n,i])=>i.middle&&/[一-龥]/.test(n.closest('p,li')?.innerText||''));
+   return {kind,initial:items.length,connected:connected.length,translatedMiddle:mid.length,atEnd:mid.filter(([n])=>!/[一-龥a-zA-Z]/.test(following(n))).length,shapeChanges:connected.filter(([n,i])=>i.shape&&shape(n)!==i.shape).length,collapsed:connected.filter(([n])=>!n.getBoundingClientRect().width).length};
+  });
+ });
  await page.bringToFront();
  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
- await delay(8500);console.log('BEFORE',url,await page.evaluate(()=>[document.documentElement.lang,document.body.innerText.slice(0,90)]));
+ await delay(5200);console.log('BEFORE',url,await page.evaluate(()=>[document.documentElement.lang,document.body.innerText.slice(0,90)]));
  if(!fixture&&await page.evaluate(()=>!/[一-龥]/.test(document.body.innerText)))await click(pid,'Translate');
- await delay(9000);
+ await delay(6000);
  const sample=()=>page.evaluate(()=>{
  const math=[...document.querySelectorAll('mjx-container,.katex,math:not(.katex math):not(mjx-container math)')];
  const code=[...document.querySelectorAll('[data-tm-translatable-inline-code]')];
  const stats=nodes=>({n:nodes.length,zero:nodes.filter(n=>!n.offsetWidth||!n.offsetHeight).length,fonts:nodes.filter(n=>n.querySelector('font')).length,tail:nodes.filter(n=>n.closest('p')&&!n.nextSibling).length});
- return {examples:math.filter(n=>n.closest("p")).slice(0,2).map(n=>[n.tagName,n.className,n.getAttribute("translate"),n.getBoundingClientRect().width,n.closest("p").innerText.slice(0,120)]),lang:document.documentElement.lang,han:document.body.innerText.match(/[一-龥]/g)?.length||0,math:stats(math),code:stats(code),rows:[...document.querySelectorAll('p:has(.slot)')].slice(0,8).map(p=>{
+ return {delta:window.compareInline(),examples:math.filter(n=>n.closest("p")).slice(0,2).map(n=>[n.tagName,n.className,n.getAttribute("translate"),n.getBoundingClientRect().width,n.closest("p").innerText.slice(0,120)]),lang:document.documentElement.lang,han:document.body.innerText.match(/[一-龥]/g)?.length||0,math:stats(math),code:stats(code),rows:[...document.querySelectorAll('p:has(.slot)')].slice(0,8).map(p=>{
  const m=p.querySelector('.slot'),k=(m.shadowRoot||m).querySelector('.katex-html');
  return [p.id,p.innerText.replace(/\s+/g,' ').slice(0,150),m.parentElement.tagName,!!m.nextSibling,k?.offsetWidth,k?.offsetHeight,k?.querySelectorAll('font').length];
  })};
  });
  console.log('SAMPLE',url,response.status(),JSON.stringify(await sample()));
- if(fixture){if(!(await sample()).han){await click(pid,"Translate");await delay(8500);}await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
+ if(!fixture){await page.evaluate(()=>scrollBy(0,innerHeight));await delay(3000);console.log("DELTA",url,JSON.stringify(await page.evaluate(()=>window.compareInline())));}if(fixture){if(!(await sample()).han){await click(pid,"Translate");await delay(8500);}await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
  }catch(e){console.log('BLOCKED',url,e.message.slice(0,180))}finally{await page.close();}
  }
  }finally{await launcher.close();}
