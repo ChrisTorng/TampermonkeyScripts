@@ -24,11 +24,11 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  const katex=require('katex');
  const formula=katex.renderToString('x^2+\\frac{1}{y}',{output:'htmlAndMathml'});
  const css=fs.readFileSync(require.resolve('katex/dist/katex.min.css'),'utf8');
- const rows=['normal','protected','block','shadow'].map(kind=>{
-   const attr=kind==='normal'?'':' translate="no"';
-   return '<p id="'+kind+'">Before you start, run <code>npm install</code> in the project folder. Then use <span class="slot"'+attr+'>'+formula+'</span> to calculate the final score and record it in the table.</p>';
+ const rows=['normal','protected','block','shadow','nested','label'].map(kind=>{
+   const attr=['normal','nested','label'].includes(kind)?'':' translate="no"';
+   return '<p id="'+kind+'">Before you start, run <code>npm install</code> in the project folder. Then use <span class="slot"'+attr+'>'+(kind==='nested'?'<span translate="no">'+formula+'</span>':kind==='label'?'<span translate="no">'+formula+'</span> (A)':formula)+'</span> to calculate the final score and record it in the table.</p>';
  }).join('');
- const html='<!doctype html><html lang="en"><meta charset="utf-8"><style>'+css+' #block .slot{display:inline-block}</style><body><h1>How to calculate the final score</h1>'+rows+
+ const html='<!doctype html><html lang="en"><meta charset="utf-8"><style>'+css+' #block .slot{display:inline-block}</style><body><h1>How to calculate the final score</h1>'+rows+'<p>This is a tutorial about how to write programs and solve problems. You can read each example in order and compare the results. Please make sure you have installed all of the necessary tools before you proceed to the next exercise.</p>'+
  '<script>let el=document.querySelector("#shadow .slot");let root=el.attachShadow({mode:"open"});root.innerHTML="<style>"+document.querySelector("style").textContent+"</style>"+el.innerHTML;el.textContent="";</script></body></html>';
  for(const url of ['https://fixture.example.org/math','https://alexwang.ai/posts/reasoning-as-pathfinding/','https://www.daniellowengrub.com/blog/2026/11/29/vnp']){
  const page=await context.newPage();
@@ -43,20 +43,20 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  await page.addInitScript({path:path.join(__dirname,'../src/TranslatePreformattedText.user.js')});
  await page.bringToFront();
  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
- await delay(5000);
- if(await page.evaluate(()=>!/[一-龥]/.test(document.body.innerText)))await click(pid,'Translate');
+ await delay(8500);console.log('BEFORE',url,await page.evaluate(()=>[document.documentElement.lang,document.body.innerText.slice(0,90)]));
+ if(!fixture&&await page.evaluate(()=>!/[一-龥]/.test(document.body.innerText)))await click(pid,'Translate');
  await delay(9000);
  const sample=()=>page.evaluate(()=>{
- const math=[...document.querySelectorAll('mjx-container,.katex,math:not(.katex math)')];
+ const math=[...document.querySelectorAll('mjx-container,.katex,math:not(.katex math):not(mjx-container math)')];
  const code=[...document.querySelectorAll('[data-tm-translatable-inline-code]')];
  const stats=nodes=>({n:nodes.length,zero:nodes.filter(n=>!n.offsetWidth||!n.offsetHeight).length,fonts:nodes.filter(n=>n.querySelector('font')).length,tail:nodes.filter(n=>n.closest('p')&&!n.nextSibling).length});
- return {lang:document.documentElement.lang,han:document.body.innerText.match(/[一-龥]/g)?.length||0,math:stats(math),code:stats(code),rows:[...document.querySelectorAll('p:has(.slot)')].slice(0,4).map(p=>{
+ return {examples:math.filter(n=>n.closest("p")).slice(0,2).map(n=>[n.tagName,n.className,n.getAttribute("translate"),n.getBoundingClientRect().width,n.closest("p").innerText.slice(0,120)]),lang:document.documentElement.lang,han:document.body.innerText.match(/[一-龥]/g)?.length||0,math:stats(math),code:stats(code),rows:[...document.querySelectorAll('p:has(.slot)')].slice(0,8).map(p=>{
  const m=p.querySelector('.slot'),k=(m.shadowRoot||m).querySelector('.katex-html');
- return [p.id,p.innerText.slice(0,180),k?.offsetWidth,k?.offsetHeight,k?.querySelectorAll('font').length];
+ return [p.id,p.innerText.replace(/\s+/g,' ').slice(0,150),m.parentElement.tagName,!!m.nextSibling,k?.offsetWidth,k?.offsetHeight,k?.querySelectorAll('font').length];
  })};
  });
  console.log('SAMPLE',url,response.status(),JSON.stringify(await sample()));
- if(fixture){await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
+ if(fixture){if(!(await sample()).han){await click(pid,"Translate");await delay(8500);}await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
  }catch(e){console.log('BLOCKED',url,e.message.slice(0,180))}finally{await page.close();}
  }
  }finally{await launcher.close();}
