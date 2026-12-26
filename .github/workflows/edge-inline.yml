@@ -1,0 +1,29 @@
+name: Native Edge math and inline order
+on:
+  push:
+    branches: ['test/edge-inline-order-20261226']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-zoom:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false puppeteer@25.5.0 playwright katex@0.16.22
+      - run: node --check scripts/probe-native-math-order.js
+      - name: Enable native translation on disposable runner
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name TranslateEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+      - run: node scripts/probe-native-math-order.js

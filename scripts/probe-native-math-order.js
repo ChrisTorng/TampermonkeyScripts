@@ -1,0 +1,64 @@
+'use strict';
+// Real no-extension Edge with Playwright CDP and native UI. Site-specific
+// selectors are only measurement boundaries, never translation workarounds.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {spawnSync}=require('node:child_process');
+const puppeteer=require('puppeteer'); const {chromium}=require('playwright');
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const name='math',mode='order',test={};
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'native-cross-site-')), out=path.resolve('test-results/native-zoom',name+'-'+mode);
+fs.mkdirSync(out,{recursive:true});const result={name,mode,test,events:[],actions:[]};const save=()=>fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(result,null,2));
+const pref=path.join(profile,'Default','Preferences');fs.mkdirSync(path.dirname(pref));fs.writeFileSync(pref,JSON.stringify({intl:{accept_languages:'zh-TW,zh',selected_languages:'zh-TW,zh'},translate:{enabled:true},translate_blocked_languages:['zh-TW','zh'],translate_allowlists:{en:'zh-TW'},translate_whitelists:{en:'zh-TW'},translate_recent_target:'zh-TW',translate_recent_targets:['zh-TW']}));
+function ui(pid,action){const p=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(__dirname,'native-translate-auto-uia.ps1'),'-BrowserPid',String(pid),'-Action',action],{encoding:'utf8',timeout:25000,windowsHide:true});let x;try{x=JSON.parse(p.stdout)}catch{x={stdout:p.stdout,stderr:p.stderr}}result.actions.push({action,exit:p.status,...x});save();return p.status===0;}
+async function click(pid,action){if(ui(pid,action))return true;if(ui(pid,'Open')){await delay(800);if(ui(pid,action))return true;}return false;}
+async function main(){const ignored=(await puppeteer.defaultArgs({headless:false,enableExtensions:true})).filter(x=>x.startsWith('--disable-features=')&&x.includes('Translate'));
+ const launcher=await puppeteer.launch({executablePath:path.join(process.env['ProgramFiles(x86)'],'Microsoft','Edge','Application','msedge.exe'),userDataDir:profile,headless:false,pipe:false,enableExtensions:true,ignoreDefaultArgs:['--disable-background-networking','--disable-component-extensions-with-background-pages','--enable-automation',...ignored],args:['--no-first-run','--no-default-browser-check','--lang=en-US',...ignored.map(x=>'--disable-features='+x.replace('--disable-features=','').split(',').filter(v=>v!=='Translate').join(','))]});
+ try{result.browser=await launcher.version();const pid=launcher.process().pid;const browser=await chromium.connectOverCDP(launcher.wsEndpoint());const context=browser.contexts()[0];
+ const settings=await context.newPage();try{await settings.goto('edge://settings/languages',{timeout:20000});result.settings=await settings.evaluate(async()=>{const a=globalThis.chrome?.languageSettingsPrivate;if(!a)return null;const b=await a.getAlwaysTranslateLanguages();await a.setTranslateTargetLanguage?.('zh-TW');if(!b.includes('en'))await a.setLanguageAlwaysTranslateState('en',true);return {before:b,after:await a.getAlwaysTranslateLanguages(),target:await a.getTranslateTargetLanguage?.()};});}catch(e){result.settings=String(e)}finally{await settings.close();save();}
+ // Try the actual browser's Always Translate option, rather than assuming prefs suffice.
+ const control=await context.newPage();await control.goto('https://www.iana.org/help/example-domains',{waitUntil:'domcontentloaded',timeout:35000});await control.bringToFront();await delay(4000);
+ if(!ui(pid,'Always')){if(!ui(pid,'More')){ui(pid,'Open');await delay(700);ui(pid,'More');}await delay(700);ui(pid,'Always');}
+ await delay(1000);const ctl=await control.evaluate(()=>({lang:document.documentElement.lang,han:(document.body.innerText.match(/\p{Script=Han}/gu)||[]).length}));if(ctl.han<10){await click(pid,'Translate');await delay(7000);}result.control=await control.evaluate(()=>({lang:document.documentElement.lang,han:(document.body.innerText.match(/\p{Script=Han}/gu)||[]).length}));await control.close();save();
+
+ console.log('CONTROL',result.control);
+ const katex=require('katex');
+ const formula=katex.renderToString('x^2+\\frac{1}{y}',{output:'htmlAndMathml'});
+ const css=fs.readFileSync(require.resolve('katex/dist/katex.min.css'),'utf8');
+ const rows=['normal','protected','block','shadow'].map(kind=>{
+   const attr=kind==='normal'?'':' translate="no"';
+   return '<p id="'+kind+'">Before you start, run <code>npm install</code> in the project folder. Then use <span class="slot"'+attr+'>'+formula+'</span> to calculate the final score and record it in the table.</p>';
+ }).join('');
+ const html='<!doctype html><html lang="en"><meta charset="utf-8"><style>'+css+' #block .slot{display:inline-block}</style><body><h1>How to calculate the final score</h1>'+rows+
+ '<script>let el=document.querySelector("#shadow .slot");let root=el.attachShadow({mode:"open"});root.innerHTML="<style>"+document.querySelector("style").textContent+"</style>"+el.innerHTML;el.textContent="";</script></body></html>';
+ for(const url of ['https://fixture.example.org/math','https://alexwang.ai/posts/reasoning-as-pathfinding/','https://www.daniellowengrub.com/blog/2026/11/29/vnp']){
+ const page=await context.newPage();
+ try{
+ const fixture=url.includes('fixture.');
+ if(fixture)await page.route('**/*',r=>{
+ const u=new URL(r.request().url());
+ if(u.href===url)return r.fulfill({contentType:'text/html',body:html});
+ if(/^\/fonts\/KaTeX_[\w-]+\.woff2$/.test(u.pathname))return r.fulfill({contentType:'font/woff2',path:path.join(path.dirname(require.resolve('katex/dist/katex.min.css')),u.pathname)});
+ return r.abort();
+ });
+ await page.addInitScript({path:path.join(__dirname,'../src/TranslatePreformattedText.user.js')});
+ await page.bringToFront();
+ const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+ await delay(5000);
+ if(await page.evaluate(()=>!/[一-龥]/.test(document.body.innerText)))await click(pid,'Translate');
+ await delay(9000);
+ const sample=()=>page.evaluate(()=>{
+ const math=[...document.querySelectorAll('mjx-container,.katex,math:not(.katex math)')];
+ const code=[...document.querySelectorAll('[data-tm-translatable-inline-code]')];
+ const stats=nodes=>({n:nodes.length,zero:nodes.filter(n=>!n.offsetWidth||!n.offsetHeight).length,fonts:nodes.filter(n=>n.querySelector('font')).length,tail:nodes.filter(n=>n.closest('p')&&!n.nextSibling).length});
+ return {lang:document.documentElement.lang,han:document.body.innerText.match(/[一-龥]/g)?.length||0,math:stats(math),code:stats(code),rows:[...document.querySelectorAll('p:has(.slot)')].slice(0,4).map(p=>{
+ const m=p.querySelector('.slot'),k=(m.shadowRoot||m).querySelector('.katex-html');
+ return [p.id,p.innerText.slice(0,180),k?.offsetWidth,k?.offsetHeight,k?.querySelectorAll('font').length];
+ })};
+ });
+ console.log('SAMPLE',url,response.status(),JSON.stringify(await sample()));
+ if(fixture){await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await delay(2500);console.log('SCROLLED',JSON.stringify(await sample()));}
+ }catch(e){console.log('BLOCKED',url,e.message.slice(0,180))}finally{await page.close();}
+ }
+ }finally{await launcher.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});
