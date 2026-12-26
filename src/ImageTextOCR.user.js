@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Image Text OCR
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-25_1.0.32
+// @version      2026-12-26_1.0.33
 // @description  Recognize image text locally on request or when opening a standalone image, and expose it for browser translation.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Image Text OCR","version":"2026-12-26_1.0.33","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1152,7 +1152,12 @@ if (!tmWebdiagControl.enabled) return;
         const figure=articleFigure(image);
         return !!figure && hidden!==figure && hidden.contains(figure) && !!hidden.querySelector('article,main,[role="main"]');
     }
-    function eligible(image) { return candidate(image)&&image.complete&&sufficientDecodedSize(image)&&image.width>=100&&image.height>=50; }
+    function eligible(image) {
+        // A native viewer can shrink an entire chart below thumbnail size.
+        // Keep the decoded-size check and relax display size only for that viewer.
+        return image.complete && candidate(image) &&
+            (directImageDocument || (image.width>=100 && image.height>=50));
+    }
     function makeButton(text,title,click) {
         const button=document.createElement('button');
         button.type='button';button.setAttribute('translate','no');

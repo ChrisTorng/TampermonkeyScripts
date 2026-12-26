@@ -3,7 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-test('Native PNG navigation starts OCR even when fit-to-window shrinks a chart', {
+for (const script of ['ImageTextOCR', 'SharedMenuAllInOne']) {
+test(script + ' starts OCR even when fit-to-window shrinks a native PNG', {
     skip: !process.env.OCR_PLAYWRIGHT && 'Set OCR_PLAYWRIGHT=1 with Playwright installed'
 }, async () => {
     const browser = await require('playwright').chromium.launch({
@@ -25,6 +26,9 @@ test('Native PNG navigation starts OCR even when fit-to-window shrinks a chart',
         }
         await page.route('https://fixture.test/**', route => {
             const png = images[new URL(route.request().url()).pathname];
+            if (route.request().url().endsWith('/article')) return route.fulfill({
+                contentType:'text/html',body:'<!doctype html><body><img width="360" height="30" src="/2400.png"></body>'
+            });
             return png ? route.fulfill({contentType:'image/png',body:Buffer.from(png,'base64')}) : route.abort();
         });
         // Only the worker is stubbed. Chromium owns the image document and layout.
@@ -32,7 +36,7 @@ test('Native PNG navigation starts OCR even when fit-to-window shrinks a chart',
             window.starts = 0;
             window.Tesseract = {createWorker:async () => { window.starts++; throw Error('Test stop'); }};
         });
-        await page.addInitScript({path:path.resolve(__dirname,'../src/ImageTextOCR.user.js')});
+        await page.addInitScript({path:path.resolve(__dirname,'../src/'+script+'.user.js')});
         for (const url of Object.keys(images)) {
             await page.goto('https://fixture.test'+url);
             assert.equal(await page.evaluate(() => document.contentType),'image/png');
@@ -42,7 +46,12 @@ test('Native PNG navigation starts OCR even when fit-to-window shrinks a chart',
             assert.deepEqual(errors,[]);
             assert.deepEqual(result.slice(2),[1,1],url+' rendered at '+result.slice(0,2).join('x'));
         }
+        await page.goto('https://fixture.test/article');
+        await page.waitForTimeout(500);
+        assert.equal(await page.evaluate(() => window.starts),0);
+        assert.equal(await page.locator('[data-tm-image-ocr="controls"]').count(),0);
     } finally {
         await browser.close();
     }
 });
+}
