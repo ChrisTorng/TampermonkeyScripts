@@ -1,0 +1,18 @@
+name: Native PNG Playwright regression
+on:
+  push:
+    branches: [fix/betacat-and-image-gap-20261226]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  png:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: CONTROL_BROWSER_BIN="$(which google-chrome)" OCR_PLAYWRIGHT=1 node --test scripts/test-betacat-playwright.js scripts/test-direct-image-playwright.js
