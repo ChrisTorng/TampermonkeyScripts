@@ -1,3 +1,10 @@
+## 2026-12-27 — Smithsonian mobile dark mode and report footer
+
+- [All in One 2026-12-27_1.0.74](src/SharedMenuAllInOne.user.js) / [Force Dark Mode 2026-12-27_2.0.30](src/ForceDarkMode.user.js) (standalone alternative): auto-enable the moon on mobile Smithsonian Magazine, without changing desktop Dark Reader behavior.
+- [Web Diagnostics 2026-12-27_1.2.38](src/WebDiagnostics.user.js): isolate button widths from page CSS and reserve three equal-height footer actions inside the panel, including narrow mobile viewports.
+- [YouTube Tools 2026-12-27_1.8.11](src/YouTubeTools.user.js): synchronize version registration after the previous embed fix (no behavior change).
+- Reload [Smithsonian Magazine](https://www.smithsonianmag.com/); mobile moon should be active, desktop unchanged, and all three report actions visible.
+
 ## 2026-12-26 — Leave embedded YouTube frames untouched outside Android
 
 - [YouTube Tools 2026-12-26_1.8.10](src/YouTubeTools.user.js) — embedded orientation handling now initializes only on Android; other platforms receive no style tag, observer or listener mutation inside embed frames, and style insertion falls back to `<html>` or DOMContentLoaded when Tampermonkey injects before `<head>` exists. Fixes the black inline embed reported on [UNI Music teacher page](https://unispace-art.com.tw/teachers/piano-william/), whose Breeze lazy-load YouTube iframes loaded while the script mutated the frame.

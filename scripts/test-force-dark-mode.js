@@ -12,7 +12,7 @@ const scriptContents = fs.readFileSync(scriptPath, 'utf8');
 const fixturePath = path.join(repoRoot, 'tests', 'Force Dark Mode', 'www.lesswrong.com_rationality.html');
 const fixtureHtml = fs.readFileSync(fixturePath, 'utf8');
 
-function executeForceDarkMode(url) {
+function executeForceDarkMode(url, userAgent = 'Mozilla/5.0 Windows') {
     const harness = createHarness({
         url,
         readyState: 'loading',
@@ -24,6 +24,7 @@ function executeForceDarkMode(url) {
     });
     harness.context.globalThis = harness.context;
     harness.context.global = harness.context;
+    harness.context.navigator = { userAgent };
     vm.runInNewContext(scriptContents, harness.context, { filename: scriptPath });
     return harness;
 }
@@ -62,4 +63,22 @@ describe('ForceDarkMode on captured LessWrong content', () => {
         assert(harness.document.getElementById('tm-force-dark-mode-style'));
         assert.equal(button.getAttribute('aria-pressed'), 'true');
     });
+});
+
+test('Smithsonian auto-enables on mobile only, including article URLs', () => {
+    const mobile = 'Mozilla/5.0 (Linux; Android 10; K) Mobile Safari/537.36 EdgA/160.0.0.0';
+    for (const url of ['https://www.smithsonianmag.com/', 'https://smithsonianmag.com/history/article/']) {
+        const h = executeForceDarkMode(url, mobile);
+        h.dispatchDocumentEvent('DOMContentLoaded');
+        assert(h.document.getElementById('tm-force-dark-mode-style'));
+        const button = h.document.querySelector('[data-floating-tool="dark"]');
+        assert.equal(button.getAttribute('aria-pressed'), 'true');
+        button.click();
+        assert.equal(h.document.getElementById('tm-force-dark-mode-style'), null);
+    }
+    for (const [url, ua] of [['https://www.smithsonianmag.com/', 'Windows Edg/161.0'], ['https://smithsonianmag.com.example.org/', mobile]]) {
+        const h = executeForceDarkMode(url, ua);
+        h.dispatchDocumentEvent('DOMContentLoaded');
+        assert.equal(h.document.getElementById('tm-force-dark-mode-style'), null);
+    }
 });

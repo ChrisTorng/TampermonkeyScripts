@@ -636,6 +636,8 @@ test('report submit is the first footer action and HN overlay is hidden while op
     assert.equal(h.document.getElementById('tm-webdiag-next').parentNode.id, 'tm-webdiag-body');
     const css = h.document.getElementById('tm-webdiag-host').children.find(x => x.tagName === 'STYLE').textContent;
     assert.match(css, /data-open="true".*#tm-hacker-news-comments/);
+    assert.match(css, /#tm-webdiag-host button\{[^}]*width:auto!important;max-width:none!important;min-width:0!important/);
+    assert.match(css, /#tm-webdiag-actions\{display:grid!important;grid-template-columns:minmax\(0,1\.25fr\) repeat\(2,minmax\(0,1fr\)\)/);
     h.document.getElementById('tm-webdiag-toggle').click();
     assert.equal(h.document.getElementById('tm-webdiag-panel').style.getPropertyValue('bottom'), h.document.getElementById('tm-webdiag-host').style.getPropertyValue('bottom'));
 });

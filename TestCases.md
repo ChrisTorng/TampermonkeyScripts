@@ -180,6 +180,8 @@ Section note: automated DOM tests cover composer cleanup, default-off Android Ed
 - https://discord.com/channels/1475861167476965439/1475861168412164149?bddebug=1 [CONTENT_CLASS: VALID_NON_ARTICLE_OR_LISTING] [TEST_STATUS: AUTOMATED_WITH_MOCKS_AND_LIVE_ANDROID_REQUIRED]
 
 # Force Dark Mode
+
+- https://www.smithsonianmag.com/ [TEST_STATUS: AUTOMATED — mobile URL activation and desktop non-activation; report footer CSS regression checks; browser replay available, real Android Edge verification pending]
 Section note: automated tests inject the script, mock `GM_info`, and cover the shared menu toggle.
 - https://www.lesswrong.com/rationality [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: AUTOMATED]
 
