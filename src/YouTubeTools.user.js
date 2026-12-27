@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Tools
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-26_1.8.10
+// @version      2026-12-27_1.8.11
 // @description  Control YouTube playback speed and Android Edge fullscreen; rotate landscape embedded videos automatically.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -91,7 +91,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"YouTube Tools","version":"2026-12-16_1.8.9","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"YouTube Tools","version":"2026-12-27_1.8.11","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
