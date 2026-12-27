@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Dark Mode
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-25_2.0.29
+// @version      2026-12-27_2.0.30
 // @description  Force dark colors with a shared-menu ☽ toggle and URL-based auto-enable.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -152,7 +152,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-25_2.0.29","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"Force Dark Mode","version":"2026-12-27_2.0.30","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -961,6 +961,10 @@ if (!tmWebdiagControl.enabled) return;
     }
 
     function shouldAutoEnableForUrl() {
+        // Android Edge's native dark theme leaves Smithsonian Magazine light.
+        // Keep desktop Dark Reader (and normal desktop appearance) independent.
+        if (/^(?:www\.)?smithsonianmag\.com$/i.test(location.hostname) &&
+            typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) return true;
         const matches = getUserScriptMatches().filter((matchPattern) => !isCatchAllMatch(matchPattern));
         if (matches.length === 0) {
             return false;
