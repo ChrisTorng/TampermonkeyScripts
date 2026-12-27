@@ -1,3 +1,8 @@
+## 2026-12-28 — Keep Unwall translation aligned while scrolling
+
+- [All in One 2026-12-28_1.0.76](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-28_1.5.73](src/TranslatePreformattedText.user.js) follows visible paragraphs across images and translation reflow.
+- Reload [Unwall](https://unwall.app/www.economist.com/interactive/1843/2026/09/18/cocaine-trafficking-sierra-leone) and scroll past the middle, then back. Android Edge translation coverage still needs device verification.
+
 ## 2026-12-28 — Unwall original layout
 
 - [All in One 2026-12-28_1.0.75](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-28_1.5.72](src/TranslatePreformattedText.user.js) preserves the original frame and reflects Chinese translations into its text nodes.
