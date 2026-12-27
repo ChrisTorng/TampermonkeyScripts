@@ -23,7 +23,7 @@ with sync_playwright() as p:
         t.add_init_script(script=diag)
         if mode != 'baseline':
             t.add_init_script(path='src/SharedMenuAllInOne.user.js' if mode=='bundle' else 'src/TranslatePreformattedText.user.js')
-        shell = '<html lang="zh-TW"><body style="margin:0"><iframe style="width:100vw;height:100vh;border:none" title="Article content" sandbox="allow-same-origin allow-scripts allow-forms"></iframe></body></html>'
+        shell = '<html lang="zh-TW"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><iframe style="width:100vw;height:100vh;border:none" title="Article content" sandbox="allow-same-origin allow-scripts allow-forms"></iframe></body></html>'
         if mode == 'other': shell=shell.replace('Article content','Other')
         t.route('**/*',lambda r:r.fulfill(body=shell,content_type='text/html'))
         t.goto(url)
@@ -76,6 +76,15 @@ with sync_playwright() as p:
         reader.evaluate("e=>e.firstChild.textContent='Example headline'")
         assert frame.locator('h1').inner_text()=='Example headline'
         assert t.evaluate("collectTest(false)")['frames'][0]['readerHan']>0
+        # A large figure before the text breaks percentage-based scroll sync.
+        frame.evaluate("document.querySelector('img').height=12000")
+        for i in [5,15,7]:
+            frame.evaluate("i=>document.querySelectorAll('p')[i].scrollIntoView()",i)
+            t.wait_for_timeout(180)
+            assert reader.evaluate("""(v,i)=>{
+                const rect=v.children[i+1].getBoundingClientRect();
+                return rect.top < v.clientHeight && rect.bottom > 0;
+            }""",i), i
         t.evaluate('document.querySelector("iframe").remove()')
         assert reader.count()==0
         t.close()
