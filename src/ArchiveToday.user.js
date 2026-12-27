@@ -1,14 +1,13 @@
 // ==UserScript==
 // @name         ArchiveToday Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-28_1.2.14
-// @description  Redirect NYMag and other selected paywall pages to Archive Today, hide prompts, and jump into the content.
+// @version      2026-12-28_1.2.15
+// @description  Open listed articles in UnWall with Archive.today as the original fallback.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ArchiveToday.user.js
 // @updateURL    https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ArchiveToday.user.js
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=archive.is
-// @match        https://unwall.app/*
 // @match        https://archive.is/*
 // @match        https://archive.ph/*
 // @match        https://nymag.com/*
@@ -104,7 +103,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"ArchiveToday Redirect","version":"2026-12-28_1.2.14","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"ArchiveToday Redirect","version":"2026-12-28_1.2.15","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -118,45 +117,30 @@ if (!tmWebdiagControl.enabled) return;
     'use strict';
     
     if (window.self !== window.top) return;
+    // Generated from the public UnWall directory by scripts/update-unwall.py.
+    const unwallDomains = new Set('404media.co bloomberg.com economist.com ft.com nature.com newscientist.com newyorker.com nymag.com nytimes.com theatlantic.com wired.com wsj.com'.split(' '));
     function useUnwall(u) {
-  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
-  if (u.hostname === 'www.404media.co') return /^\/[a-z0-9]+(?:-[a-z0-9]+){4,}\/?$/i.test(u.pathname);
-  const prefix = {
-    'nymag.com': '/intelligencer/article/',
-    'www.economist.com': '/interactive/',
-    'www.ft.com': '/content/',
-    'www.theatlantic.com': '/magazine/archive/',
-    'www.wsj.com': '/world/',
-    'www.wired.com': '/story/',
-    'www.newscientist.com': '/interactives/'
-  }[u.hostname];
-  return typeof prefix === 'string' && u.pathname.startsWith(prefix) && u.pathname.length > prefix.length;
-}
-    const hostname = window.location.hostname;
-    if (hostname === 'unwall.app') {
-        const mount = () => {
-            if (!document.body || document.getElementById('tm-unwall-next')) return;
-            const link = document.createElement('a');
-            link.id = 'tm-unwall-next';
-            link.textContent = '→ Archive.today';
-            link.style.cssText = 'position:fixed;right:8px;bottom:18%;z-index:2147483647;background:#163b55;color:white;padding:8px;border-radius:8px;font:14px sans-serif;text-decoration:none';
-            const refresh = () => {
-                const raw = location.pathname.slice(1) + location.search;
-                if (!/^[a-z0-9.-]+\//i.test(raw)) return false;
-                const u = new URL('https://' + raw);
-                if (!useUnwall(u)) return false;
-                link.href = 'https://archive.is/submit/?url=' + encodeURIComponent(u.href);
-                return true;
-            };
-            if (!refresh()) return;
-            link.onclick = () => refresh();
-            document.body.append(link);
-        };
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once:true});
-        else mount();
-        return;
+        return u.protocol === 'https:' && !u.port && !u.username && !u.password &&
+            (unwallDomains.has(u.hostname) || unwallDomains.has(u.hostname.replace(/^www\./,''))) &&
+            u.pathname !== '/' && !/^\/(?:login|signin|sign-in|account|auth|oauth|checkout|subscribe|settings|logout|password)(?:\/|$)/i.test(u.pathname) &&
+            !/[?&](?:token|access_token|code|password|session|signature|key)=/i.test(u.search);
     }
-    
+    function redirectOnce(target) {
+        const source = window.location.href;
+        const history = window.history;
+        if (window.self !== window.top || history.state?.tmArticleSource === source ||
+            window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') return;
+        // Assign only after load, otherwise Chromium can replace the publisher entry.
+        try { history.replaceState({...history.state, tmArticleSource:source}, '', source); } catch {}
+        let left = false;
+        window.addEventListener('pagehide', () => { left = true; }, {once:true});
+        const go = () => {
+            if (!left && window.location.href === source) window.location.assign(target);
+        };
+        if (document.readyState === 'complete') go();
+        else window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
+    }
+    const hostname = window.location.hostname;
     if (hostname === 'archive.is' ||
         hostname === 'archive.ph') {
         // 當前網址為 Archive Today，執行相關操作
@@ -182,19 +166,11 @@ if (!tmWebdiagControl.enabled) return;
         return; // 結束腳本執行，避免繼續執行下方的重定向邏輯
     }
     
-    // No article-specific fixed snapshots. Keep the original submit behavior.
-    const sourceUrl = new URL(window.location.href);
-    sourceUrl.hash = '';
-    if (useUnwall(sourceUrl)) {
-        window.location.replace('https://unwall.app/' + sourceUrl.href.slice(8));
-        return;
-    }
-    const archiveUrl = `https://archive.is/submit/?url=${encodeURIComponent(sourceUrl.href)}`;
-    
-    console.log(`重定向至 archive.is: ${archiveUrl}`);
-    
-    // 重定向到 Archive Today 頁面
-    window.location.replace(archiveUrl);
+    const u = new URL(window.location.href);
+    u.hash = '';
+    if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
+    redirectOnce(useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8)
+        : 'https://archive.is/submit/?url=' + encodeURIComponent(u.href));
 })();
 
 })();

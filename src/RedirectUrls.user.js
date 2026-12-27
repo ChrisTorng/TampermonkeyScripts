@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RedirectUrls
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-16_1.6.5
+// @version      2026-12-28_1.6.6
 // @description  Redirect supported pages to readable destinations, with a compact X viewer fallback arrow and normal browsing history; retry raw userscript installation once.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -104,7 +104,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"RedirectUrls","version":"2026-12-16_1.6.5","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"RedirectUrls","version":"2026-12-28_1.6.6","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -145,6 +145,7 @@ if (!tmWebdiagControl.enabled) return;
         return;
     }
 
+    if (window.self !== window.top) return;
     const currentUrl = window.location.href;
     const currentHostname = window.location.hostname;
     const readmeTabRegex = new RegExp('(\\?|&)tab=readme-ov-file(&)?', 'i');
@@ -164,7 +165,7 @@ if (!tmWebdiagControl.enabled) return;
         }
     }
 
-    function visitXPage(targetUrl) {
+    function visitPage(targetUrl) {
         const navigate = () => window.location.assign(targetUrl);
         // Before load completes, Location.assign may replace the current history entry.
         if (document.readyState === 'complete') navigate();
@@ -201,7 +202,7 @@ if (!tmWebdiagControl.enabled) return;
             tab.redirectUrlsX = { originalUrl: currentUrl, postId: post.id };
             GM_saveTab(tab, () => {
                 markOriginalPage();
-                visitXPage(`https://${xViewers[0]}${post.path}`);
+                visitPage(`https://${xViewers[0]}${post.path}`);
             });
         });
         return true;
@@ -229,11 +230,11 @@ if (!tmWebdiagControl.enabled) return;
                 const state = { originalUrl, postId: targetPost.id,
                     returnOnce: { url: target.href, createdAt: Date.now() } };
                 tab.redirectUrlsX = state;
-                GM_saveTab(tab, () => visitXPage(target.href));
+                GM_saveTab(tab, () => visitPage(target.href));
             };
             const goNext = () => {
                 if (nextHost) {
-                    visitXPage(`https://${nextHost}${targetPost.path}`);
+                    visitPage(`https://${nextHost}${targetPost.path}`);
                 } else {
                     goOriginal();
                 }
@@ -241,6 +242,14 @@ if (!tmWebdiagControl.enabled) return;
             const nextLabel = nextHost ? 'Next viewer' : 'Return to original';
             GM_registerMenuCommand(nextLabel, goNext);
             if (nextHost) GM_registerMenuCommand('Return to original', goOriginal);
+
+            // Reuse the shared menu arrow. Retain the standalone control only without the menu.
+            document.addEventListener('click', event => {
+                if (!event.isTrusted || !event.target.closest?.('#tm-shared-floating-menu [data-floating-tool="archive"]')) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                goNext();
+            }, true);
 
             function mountControls() {
                 if (!document.documentElement || document.getElementById('redirecturls-x-controls')) return;
@@ -273,11 +282,11 @@ if (!tmWebdiagControl.enabled) return;
                         host.style.setProperty('top', `${rect.bottom + (window.scrollY || 0) + 4}px`, 'important');
                     }
                     // Do not cover the existing archive action when its menu is expanded.
-                    host.style.setProperty('display', !menu.hidden && menu.getAttribute('data-floating-expanded') === 'true' ? 'none' : 'block', 'important');
+                    host.style.setProperty('display', !menu.hidden ? 'none' : 'block', 'important');
                     if (!menuObserver) {
                         menuObserver = new MutationObserver(placeBelowMenu);
                         menuObserver.observe(menu, { attributes: true,
-                            attributeFilter: ['data-floating-expanded', 'hidden'] });
+                            attributeFilter: ['hidden'] });
                     }
                     return true;
                 }
@@ -401,8 +410,6 @@ if (!tmWebdiagControl.enabled) return;
             name: 'reddit old-site login recovery',
             match: getOldRedditLoginTarget,
             buildTarget: (target) => target,
-            sessionKey: 'redirectx-last-redirect-reddit-login',
-            getRedirectId: (_match, url) => url
         },
         {
             name: 'old.reddit.com',
@@ -412,22 +419,16 @@ if (!tmWebdiagControl.enabled) return;
                 target.hostname = 'www.reddit.com';
                 return target.toString();
             },
-            sessionKey: 'redirectx-last-redirect-old-reddit',
-            getRedirectId: (_match, url) => url
         },
         {
             name: 'github readme tab',
             match: () => currentHostname === 'github.com' ? stripReadmeTab(currentUrl) : null,
             buildTarget: (match) => match,
-            sessionKey: 'redirectx-last-redirect-github',
-            getRedirectId: (_match, url) => url
         },
         {
             name: 'arxiv abs/pdf',
             match: getArxivHtmlTarget,
             buildTarget: (match) => match,
-            sessionKey: 'redirectx-last-redirect-arxiv',
-            getRedirectId: (_match, url) => url
         }
     ];
 
@@ -437,32 +438,17 @@ if (!tmWebdiagControl.enabled) return;
             continue;
         }
 
-        const redirectId = rule.getRedirectId ? rule.getRedirectId(match, currentUrl) : currentUrl;
-        const lastRedirectId = sessionStorage.getItem(rule.sessionKey);
-        const shouldSkip = lastRedirectId === redirectId ||
-            (rule.skipReferrers || []).some((referrer) => document.referrer.includes(referrer));
-
-        if (shouldSkip) {
-            sessionStorage.removeItem(rule.sessionKey);
-            console.log(`[RedirectUrls] Skip redirect (${rule.name}) to keep current page in history`);
+        if (history.state?.redirectUrlsSource === currentUrl ||
+            window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') {
+            console.log('[RedirectUrls] Skip redirect (existing entry)');
             return;
         }
-
         const targetUrl = rule.buildTarget(match, currentUrl);
-        if (!targetUrl || targetUrl === currentUrl) {
-            sessionStorage.removeItem(rule.sessionKey);
-            return;
-        }
-        sessionStorage.setItem(rule.sessionKey, redirectId);
-
+        if (!targetUrl || targetUrl === currentUrl) return;
         try {
-            // Push a history state first so the Back button returns to the source page
-            history.pushState({ redirectedByRedirectUrls: true }, '', currentUrl);
-        } catch (error) {
-            console.warn('Unable to push history state before redirect', error);
-        }
-
-        window.location.assign(targetUrl);
+            history.replaceState({...history.state, redirectUrlsSource:currentUrl}, '', currentUrl);
+        } catch {}
+        visitPage(targetUrl);
         return;
     }
 })();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         InternetArchive Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-25_1.5.28
+// @version      2026-12-28_1.5.29
 // @description  Send most paywall articles to Internet Archive for archiving, hide fixed titles, and offer an Archive Today fallback.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -109,7 +109,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"InternetArchive Redirect","version":"2026-12-25_1.5.28","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"InternetArchive Redirect","version":"2026-12-28_1.5.29","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -773,24 +773,27 @@ if (!tmWebdiagControl.enabled) return;
     // END SHARED FLOATING MENU
 
     if (window.location.hostname === 'web.archive.org') {
-        const currentUrl = window.location.href;
-        const match = currentUrl.match(/\/web\/\d+\*?\/(.*)/);
+        const match = window.location.href.match(/^https?:\/\/web\.archive\.org\/(?:web\/[^/]+\/)?(https?:\/\/.+)$/i);
         if (match && !floatingMenuDisabled()) {
-            const mountGoButton = () => {
-                if (!document.body) return;
-                const goButton = document.createElement('button');
-                goButton.type = 'button';
-                goButton.textContent = '→';
-                goButton.addEventListener('click', () => {
-                    window.location.href = `https://archive.is/submit/?url=${match[1]}`;
+            const mount = () => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = '→';
+                button.title = 'Archive.today';
+                button.addEventListener('click', () => {
+                    let source = match[1];
+                    for (let i=0; i<5; i++) {
+                        const next = source.replace(/^https?:\/\/unwall\.app\/(?:https?:\/\/)?/i,'https://')
+                            .replace(/^https?:\/\/web\.archive\.org\/(?:web\/[^/]+\/)?(?=https?:\/\/)/i,'');
+                        if (next === source) break;
+                        source = next;
+                    }
+                    window.location.assign('https://archive.is/submit/?url=' + encodeURIComponent(source.split('#')[0]));
                 });
-                registerFloatingButton('archive', goButton);
+                registerFloatingButton('archive', button);
             };
-            if (document.body) {
-                mountGoButton();
-            } else {
-                document.addEventListener('DOMContentLoaded', mountGoButton, { once: true });
-            }
+            if (document.body) mount();
+            else document.addEventListener('DOMContentLoaded', mount, {once:true});
         }
 
         // 等待 DOM 完全載入後再執行
@@ -836,13 +839,33 @@ if (!tmWebdiagControl.enabled) return;
         return;
     }
 
-    // 其他網站的重定向邏輯
-    const archiveUrl = `https://web.archive.org/${window.location.href}`;
-
-    console.log(`重定向至 web.archive.org: ${archiveUrl}`);
-
-    // 重定向到 Internet Archive 頁面
-    window.location.replace(archiveUrl);
+    // Generated from the public UnWall directory by scripts/update-unwall.py.
+    const unwallDomains = new Set('bbc.com cnbc.com fortune.com lrb.co.uk nautil.us rawstory.com scientificamerican.com scmp.com smh.com.au thetimes.com theverge.com washingtonpost.com'.split(' '));
+    function useUnwall(u) {
+        return u.protocol === 'https:' && !u.port && !u.username && !u.password &&
+            (unwallDomains.has(u.hostname) || unwallDomains.has(u.hostname.replace(/^www\./,''))) &&
+            u.pathname !== '/' && !/^\/(?:login|signin|sign-in|account|auth|oauth|checkout|subscribe|settings|logout|password)(?:\/|$)/i.test(u.pathname) &&
+            !/[?&](?:token|access_token|code|password|session|signature|key)=/i.test(u.search);
+    }
+    function redirectOnce(target) {
+        const source = window.location.href;
+        const history = window.history;
+        if (window.self !== window.top || history.state?.tmArticleSource === source ||
+            window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') return;
+        // Assign only after load, otherwise Chromium can replace the publisher entry.
+        try { history.replaceState({...history.state, tmArticleSource:source}, '', source); } catch {}
+        let left = false;
+        window.addEventListener('pagehide', () => { left = true; }, {once:true});
+        const go = () => {
+            if (!left && window.location.href === source) window.location.assign(target);
+        };
+        if (document.readyState === 'complete') go();
+        else window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
+    }
+    const u = new URL(window.location.href);
+    if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
+    redirectOnce(useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8).split('#')[0]
+        : 'https://web.archive.org/' + u.href);
 })();
 
 })();

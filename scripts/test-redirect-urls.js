@@ -225,46 +225,20 @@ function assertRedirectCase(testCase) {
         assert.deepEqual(result.warnings, []);
         return;
     }
-    assert.strictEqual(result.historyCalls.length, 1, `${testCase.name}: expected one history.pushState call.`);
-    assert.strictEqual(
-        result.historyCalls[0].url,
-        testCase.sourceUrl,
-        `${testCase.name}: expected pushed history entry to preserve back navigation.`
-    );
-    assert.strictEqual(
-        result.historyCalls[0].state.redirectedByRedirectUrls,
-        true,
-        `${testCase.name}: expected redirectedByRedirectUrls history state.`
-    );
-    assert.strictEqual(
-        result.sessionStorageSnapshot[testCase.sessionKey],
-        testCase.redirectId,
-        `${testCase.name}: expected redirect ID to be stored in sessionStorage.`
-    );
+    assert.equal(result.historyCalls.length, 0);
+    assert.equal(result.historyState.redirectUrlsSource, testCase.sourceUrl);
     assert.deepStrictEqual(result.warnings, [], `${testCase.name}: expected no warnings.`);
 }
 
-function assertSkipBySessionCase(testCase) {
-    const fixtureHtml = loadFixture(testCase.fixture);
-    const result = executeUserScript({
-        sourceUrl: testCase.sourceUrl,
-        fixtureHtml,
-        sessionStorageSeed: {
-            [testCase.sessionKey]: testCase.redirectId
-        }
-    });
-
-    assert.strictEqual(result.assignedUrl, null, `${testCase.name}: expected no redirect when sessionStorage matches.`);
-    assert.strictEqual(result.historyCalls.length, 0, `${testCase.name}: expected no history.pushState on skip.`);
-    assert.strictEqual(
-        result.sessionStorageSnapshot[testCase.sessionKey],
-        undefined,
-        `${testCase.name}: expected skip path to clear the stored redirect ID.`
-    );
-    assert(
-        result.logs.some((line) => line.includes('Skip redirect')),
-        `${testCase.name}: expected a skip log entry.`
-    );
+function assertSkipByHistoryCase(testCase) {
+    const sourceUrl=testCase.sourceUrl;
+    for (const options of [{navigationType:'back_forward'}, {historyState:{redirectUrlsSource:sourceUrl}}]) {
+        const result=executeUserScript({sourceUrl,...options});
+        assert.equal(result.assignedUrl,null);
+        assert.equal(result.historyCalls.length,0);
+    }
+    const fresh=executeUserScript({sourceUrl,sessionStorageSeed:{[testCase.sessionKey]:testCase.redirectId}});
+    assert.ok(fresh.assignedUrl);
 }
 
 const redditOldThread = 'https://old.reddit.com/r/linux/comments/1puojsr/the_device_that_controls_my_insulin_pump_uses_the/';
@@ -385,7 +359,7 @@ describe('RedirectUrls captured pages', () => {
         const sourceUrl = `https://www.reddit.com/login?reason=lor2&dest=${encodeURIComponent(destination)}`;
         const result = executeUserScript({ sourceUrl, fixtureHtml: '<html></html>' });
         assert.strictEqual(result.assignedUrl, 'https://www.reddit.com/r/linux/comments/1puojsr/?sort=new#comments');
-        assert.strictEqual(result.historyCalls.length, 1);
+        assert.strictEqual(result.historyCalls.length, 0);
     });
 
     test('Reddit login recovery does not follow login destinations with credentials or a port', () => {
@@ -418,7 +392,7 @@ describe('RedirectUrls captured pages', () => {
             fixtureHtml: loadFixture('old.reddit.com_r_linux_comments_1puojsr_the_device_that_controls_my_insulin_pump_uses_the.html')
         });
         assert.strictEqual(result.assignedUrl, 'https://www.reddit.com/r/linux/?sort=new#overview');
-        assert.strictEqual(result.historyCalls.length, 1);
+        assert.strictEqual(result.historyCalls.length, 0);
     });
 
     for (const testCase of redirectCases.filter((item) => item.name.endsWith('status'))) {
@@ -452,8 +426,8 @@ describe('RedirectUrls captured pages', () => {
     }
 
     for (const testCase of redirectCases.filter((item) => !item.skipReferrer)) {
-        test(`${testCase.name} skips redirect when sessionStorage already matches`, () => {
-            assertSkipBySessionCase({
+        test(`${testCase.name} stops on history traversal, not on fresh navigation`, () => {
+            assertSkipByHistoryCase({
                 name: `${testCase.name} session skip`,
                 fixture: testCase.fixture,
                 sourceUrl: testCase.sourceUrl,
@@ -622,7 +596,7 @@ describe('X viewer fallback and original-page navigation', () => {
         assert.equal(first.assignedUrl, originalUrl);
     });
 
-    test('independent arrow sits below the existing menu and leaves its archive action intact', () => {
+    test('standalone viewer arrow hides whenever shared menu is available', () => {
         const first = executeUserScript({ sourceUrl: firstUrl,
             menuRect: { left: 210, bottom: 90, width: 38, height: 32 } });
         const host = first.document.getElementById('redirecturls-x-controls');
@@ -643,7 +617,7 @@ describe('X viewer fallback and original-page navigation', () => {
         menu.hidden = false;
         menu.setAttribute('data-floating-expanded', 'false');
         first.observers[0].callback();
-        assert.equal(host.style.display, 'block');
+        assert.equal(host.style.display, 'none');
         assert.equal(archive.textContent, '→');
         assert.equal(archive['data-floating-tool'], 'archive');
     });
@@ -662,7 +636,7 @@ describe('X viewer fallback and original-page navigation', () => {
         assert.equal(discovery.disconnected, true);
         assert.equal(first.document.getElementById('redirecturls-x-controls').style.top, '106px');
         assert.equal(first.observers[1].target, menu);
-        assert.deepEqual(Array.from(first.observers[1].options.attributeFilter), ['data-floating-expanded', 'hidden']);
+        assert.deepEqual(Array.from(first.observers[1].options.attributeFilter), ['hidden']);
         const alone = executeUserScript({ sourceUrl: firstUrl });
         alone.timers[0]();
         assert.equal(alone.observers[0].disconnected, true, 'discovery is bounded without a shared menu');
