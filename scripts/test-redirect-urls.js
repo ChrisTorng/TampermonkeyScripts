@@ -291,19 +291,19 @@ const redirectCases = [
         name: 'x.com status',
         fixture: 'x.com_cocktailpeanut_status_1860756706357022812.html',
         sourceUrl: 'https://x.com/cocktailpeanut/status/1860756706357022812',
-        expectedTargetUrl: 'https://nitter.tiekoetter.com/cocktailpeanut/status/1860756706357022812',
+        expectedTargetUrl: 'https://lightbrd.com/cocktailpeanut/status/1860756706357022812',
         sessionKey: 'redirectx-last-redirect-x',
         redirectId: '1860756706357022812',
-        skipReferrer: 'https://nitter.tiekoetter.com/cocktailpeanut/status/1860756706357022812'
+        skipReferrer: 'https://lightbrd.com/cocktailpeanut/status/1860756706357022812'
     },
     {
         name: 'twitter.com status',
         fixture: 'x.com_cocktailpeanut_status_1860756706357022812.html',
         sourceUrl: 'https://twitter.com/cocktailpeanut/status/1860756706357022812',
-        expectedTargetUrl: 'https://nitter.tiekoetter.com/cocktailpeanut/status/1860756706357022812',
+        expectedTargetUrl: 'https://lightbrd.com/cocktailpeanut/status/1860756706357022812',
         sessionKey: 'redirectx-last-redirect-twitter',
         redirectId: '1860756706357022812',
-        skipReferrer: 'https://nitter.tiekoetter.com/cocktailpeanut/status/1860756706357022812'
+        skipReferrer: 'https://lightbrd.com/cocktailpeanut/status/1860756706357022812'
     },
     {
         name: 'Reddit old-site login recovery (URL-only)',
@@ -440,8 +440,8 @@ describe('RedirectUrls captured pages', () => {
 
 describe('X viewer fallback and original-page navigation', () => {
     const originalUrl = 'https://twitter.com/cocktailpeanut/status/1860756706357022812/photo/1?s=20#media';
-    const firstUrl = 'https://nitter.tiekoetter.com/cocktailpeanut/status/1860756706357022812';
-    const secondUrl = 'https://nitter.meowing.monster/cocktailpeanut/status/1860756706357022812';
+    const firstUrl = 'https://lightbrd.com/cocktailpeanut/status/1860756706357022812';
+    const secondUrl = 'https://twstalker.com/cocktailpeanut/status/1860756706357022812';
 
     test('history keeps X -> first -> second -> X and supports Back/Forward through every entry', () => {
         // Explicit history model: assign appends, replace overwrites, traversal restores entry state.
@@ -550,7 +550,7 @@ describe('X viewer fallback and original-page navigation', () => {
         const freshPost = executeUserScript({
             sourceUrl: 'https://twitter.com/NASA/status/123', tabSeed: second.tabSnapshot
         });
-        assert.equal(freshPost.assignedUrl, 'https://nitter.tiekoetter.com/NASA/status/123');
+        assert.equal(freshPost.assignedUrl, 'https://lightbrd.com/NASA/status/123');
     });
 
     test('Back and reload preserve the original even after another post overwrites session state', () => {
@@ -573,122 +573,68 @@ describe('X viewer fallback and original-page navigation', () => {
         assert.equal(executeUserScript({ sourceUrl: originalUrl }).assignedUrl, firstUrl);
     });
 
-    test('compact floating arrow works on blocked HTML without inserting a body toolbar', () => {
+    test('shared arrow handles late menus and challenge HTML without a second control', () => {
         const source = executeUserScript({ sourceUrl: originalUrl });
-        const first = executeUserScript({ sourceUrl: firstUrl, tabSeed: source.tabSnapshot,
-            fixtureHtml: '<h1>You have been blocked</h1>', earlyDocument: true });
-        assert.equal(first.body.children.length, 0);
-        first.ready();
-        const host = first.document.getElementById('redirecturls-x-controls');
-        const buttons = host.shadow.children.filter((child) => child.tag === 'button');
-        assert.equal(first.body.children.length, 0, 'site body and header keep their original children');
-        assert.equal(host.style.position, 'absolute', 'control is out of normal layout flow');
-        assert.equal(host.style.top, '106px');
-        assert.equal(host.style.width, '38px');
-        assert.equal(host.style.height, '32px');
-        assert.equal(buttons.length, 1);
-        assert.equal(buttons[0].textContent, '→');
-        assert.equal(buttons[0].getAttribute('aria-label'), 'Next viewer: nitter.meowing.monster');
-        assert.equal(first.assignedUrl, null, 'do not abandon human verification automatically');
-        buttons[0].listeners.click();
-        assert.equal(first.assignedUrl, secondUrl);
-        first.commands.get('Return to original')();
-        assert.equal(first.assignedUrl, originalUrl);
-    });
-
-    test('standalone viewer arrow hides whenever shared menu is available', () => {
-        const first = executeUserScript({ sourceUrl: firstUrl,
-            menuRect: { left: 210, bottom: 90, width: 38, height: 32 } });
-        const host = first.document.getElementById('redirecturls-x-controls');
-        const menu = first.document.getElementById('tm-shared-floating-menu');
-        const archive = createElement('button');
-        archive.textContent = '→';
-        archive.setAttribute('data-floating-tool', 'archive');
-        menu.appendChild(archive);
-        assert.equal(host.style.left, '210px');
-        assert.equal(host.style.top, '94px');
-        assert.equal(menu.children.length, 2, 'new arrow is not registered inside the shared menu');
-        menu.setAttribute('data-floating-expanded', 'true');
-        first.observers[0].callback();
-        assert.equal(host.style.display, 'none', 'expanded archive menu is not covered');
-        menu.hidden = true;
-        first.observers[0].callback();
-        assert.equal(host.style.display, 'block', 'an unavailable shared menu does not hide the arrow');
-        menu.hidden = false;
-        menu.setAttribute('data-floating-expanded', 'false');
-        first.observers[0].callback();
-        assert.equal(host.style.display, 'none');
-        assert.equal(archive.textContent, '→');
-        assert.equal(archive['data-floating-tool'], 'archive');
-    });
-
-    test('late menu discovery aligns once, then stops observing page mutations', () => {
-        const first = executeUserScript({ sourceUrl: firstUrl });
-        const menu = createElement('div');
-        menu.id = 'tm-shared-floating-menu';
-        const handle = createElement('button');
-        handle.setAttribute('data-floating-toggle', 'true');
-        handle.rect = { left: 300, bottom: 102, width: 38, height: 32 };
-        menu.appendChild(handle);
-        first.document.documentElement.appendChild(menu);
-        const discovery = first.observers[0];
-        discovery.callback();
-        assert.equal(discovery.disconnected, true);
-        assert.equal(first.document.getElementById('redirecturls-x-controls').style.top, '106px');
-        assert.equal(first.observers[1].target, menu);
-        assert.deepEqual(Array.from(first.observers[1].options.attributeFilter), ['hidden']);
-        const alone = executeUserScript({ sourceUrl: firstUrl });
-        alone.timers[0]();
-        assert.equal(alone.observers[0].disconnected, true, 'discovery is bounded without a shared menu');
-    });
-
-    test('last viewer arrow returns to the exact original URL', () => {
-        const source = executeUserScript({ sourceUrl: originalUrl });
-        const second = executeUserScript({ sourceUrl: secondUrl, tabSeed: source.tabSnapshot });
-        const button = second.document.getElementById('redirecturls-x-controls').shadow.children[1];
-        assert.equal(button.textContent, '→');
-        assert.equal(button.getAttribute('aria-label'), 'Return to original');
-        button.listeners.click();
-        assert.equal(second.assignedUrl, originalUrl);
+        for (const [url, expected] of [[firstUrl, secondUrl], [secondUrl, originalUrl]]) {
+            const page = executeUserScript({ sourceUrl: url, tabSeed: source.tabSnapshot,
+                fixtureHtml: '<h1>Challenge</h1>', earlyDocument: true });
+            page.ready();
+            assert.equal(page.document.getElementById('redirecturls-x-controls'), null);
+            const arrow = createElement('button');
+            const event = { target: { closest: selector => selector ===
+                '#tm-shared-floating-menu [data-floating-tool="archive"]' ? arrow : null },
+                preventDefault() { this.cancelled = true; },
+                stopImmediatePropagation() { this.stopped = true; } };
+            const listeners = page.document.listeners;
+            listeners.focusin(event);
+            assert.equal(arrow.title, new URL(expected).hostname);
+            listeners.click(event);
+            listeners.click({ isTrusted: true, target: { closest: () => null } });
+            assert.equal(page.assignedUrl, null);
+            event.isTrusted = true;
+            listeners.click(event);
+            assert.ok(event.cancelled && event.stopped);
+            assert.equal(page.assignedUrl, expected);
+        }
     });
 
     test('direct viewer links use their current post, never stale source data', () => {
         const source = executeUserScript({ sourceUrl: originalUrl });
-        const viewer = executeUserScript({ sourceUrl: 'https://nitter.meowing.monster/NASA/status/123',
+        const viewer = executeUserScript({ sourceUrl: 'https://twstalker.com/NASA/status/123',
             tabSeed: source.tabSnapshot });
         viewer.commands.get('Return to original')();
         assert.equal(viewer.assignedUrl, 'https://x.com/NASA/status/123');
     });
 
-    test('aliases share the first slot and old Shitter can move to the new first viewer', () => {
+    test('www aliases follow the same order', () => {
         for (const [host, expected] of [
-            ['xnologin.com', secondUrl], ['shitter.thepixora.com', firstUrl]
+            ['www.lightbrd.com', secondUrl], ['www.twstalker.com', 'https://x.com/cocktailpeanut/status/1860756706357022812']
         ]) {
-            const viewer = executeUserScript({ sourceUrl: firstUrl.replace('nitter.tiekoetter.com', host) });
-            viewer.commands.get('Next viewer')();
+            const viewer = executeUserScript({ sourceUrl: firstUrl.replace('lightbrd.com', host) });
+            viewer.commands.get(host.includes('twstalker') ? 'Return to original' : 'Next viewer')();
             assert.equal(viewer.assignedUrl, expected);
         }
     });
 
     test('challenge root can recover the saved post, empty viewer homepages show no controls', () => {
         const source = executeUserScript({ sourceUrl: originalUrl });
-        const challenge = executeUserScript({ sourceUrl: 'https://nitter.tiekoetter.com/',
+        const challenge = executeUserScript({ sourceUrl: 'https://lightbrd.com/',
             tabSeed: source.tabSnapshot });
         challenge.commands.get('Next viewer')();
         assert.equal(challenge.assignedUrl, secondUrl);
-        const homepage = executeUserScript({ sourceUrl: 'https://nitter.tiekoetter.com/' });
+        const homepage = executeUserScript({ sourceUrl: 'https://lightbrd.com/' });
         assert.equal(homepage.commands.size, 0);
         assert.equal(homepage.body.children.length, 0);
     });
 
     test('fresh X links redirect regardless of referrer; unrelated sites are untouched', () => {
-        for (const host of ['nitter.tiekoetter.com', 'nitter.meowing.monster',
+        for (const host of ['lightbrd.com', 'twstalker.com',
             'xnologin.com', 'shitter.thepixora.com']) {
             assert.equal(executeUserScript({ sourceUrl: originalUrl,
                 referrer: `https://${host}/` }).assignedUrl, firstUrl);
         }
         assert.equal(executeUserScript({ sourceUrl: originalUrl,
-            referrer: 'https://nitter.tiekoetter.com.attacker.example/' }).assignedUrl, firstUrl);
+            referrer: 'https://lightbrd.com.attacker.example/' }).assignedUrl, firstUrl);
         assert.equal(executeUserScript({ sourceUrl: 'https://example.com/?url=https://x.com/NASA/status/123' }).assignedUrl, null);
     });
 });
