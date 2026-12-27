@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-27_1.2.38
-// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
+// @version      2026-12-28_1.2.39
+// @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics including Unwall, and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
 // @run-at       document-start
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-27_1.2.38","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-28_1.2.39","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-27_1.2.38';
+    const VERSION = '2026-12-28_1.2.39';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -212,14 +212,15 @@ if (!tmWebdiagControl.enabled) return;
     // with allow-same-origin but no allow-scripts). Read only bounded counts
     // from their accessible DOM during explicit reports. Never copy srcdoc,
     // frame text, form content, or cross-origin frame data.
-    function summarizeFrameTranslation(frame, frameUrl = null) {
-        const unavailable = frameUrl ? 'same-origin-frame-unavailable' : 'srcdoc-unavailable';
+    function summarizeFrameTranslation(frame, frameUrl = null, written = false) {
+        const unavailable = written ? 'written-frame-unavailable' :
+            frameUrl ? 'same-origin-frame-unavailable' : 'srcdoc-unavailable';
         try {
             if (frameUrl && new URL(frameUrl).origin !== location.origin) return { status: unavailable };
             const doc = frame.contentDocument;
             if (!doc?.body || !doc.documentElement || (frameUrl
                     ? safeFrameUrl(doc.URL) !== frameUrl
-                    : doc.URL !== 'about:srcdoc')) {
+                    : written ? !['about:blank', document.URL].includes(doc.URL) : doc.URL !== 'about:srcdoc')) {
                 return { status: unavailable };
             }
             if (doc.querySelector('input[type="password"]')) return { status: 'password-form-excluded' };
@@ -259,10 +260,26 @@ if (!tmWebdiagControl.enabled) return;
 
     function collectFrameReports(includeText) {
         const all = Array.from(document.querySelectorAll('iframe[src], iframe[srcdoc]'));
+        const unwall = location.hostname === 'unwall.app';
+        if (unwall) {
+            const article = document.querySelector('iframe[title="Article content"]:not([src]):not([srcdoc])');
+            if (article) all.unshift(article);
+        }
         if (!all.length) return null;
         const frames = all.slice(0, 6);
         const entries = [];
         for (const frame of frames) {
+            if (unwall && !frame.hasAttribute('src') && !frame.hasAttribute('srcdoc')) {
+                const mode = document.getElementById('tm-unwall-toggle')?.dataset.mode;
+                const reader = document.getElementById('tm-unwall-reader');
+                const sample = (reader?.textContent || '').slice(0, 100000);
+                entries.push({ source: 'written', url: null,
+                    readerMode: ['reader', 'original'].includes(mode) ? mode : 'inactive',
+                    readerHan: (sample.match(/[\u3400-\u9fff]/g) || []).length,
+                    readerLatin: (sample.match(/[A-Za-z]/g) || []).length,
+                    ...summarizeFrameTranslation(frame, null, true) });
+                continue;
+            }
             if (frame.hasAttribute('srcdoc')) {
                 entries.push({ source: 'srcdoc', url: null, sandbox: frame.getAttribute('sandbox'),
                     ...summarizeFrameTranslation(frame) });
