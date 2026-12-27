@@ -15,15 +15,25 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  // Try the actual browser's Always Translate option, rather than assuming prefs suffice.
  console.log('Browser',result.browser, result.settings);
  const text='The young student walked along the river to the public library and borrowed a book about the history of the city. The teacher explained how to read the map and find a different way home. ';
- const article=Array.from({length:90},(_,i)=>'<p>Chapter '+i+'. '+text.repeat(3)+'</p>'+(i%8===0?'<div style="height:650px"></div>':'')).join('');
+ const article=Array.from({length:90},(_,i)=>'<p>Chapter '+i+'. '+text.repeat(3)+'</p>'+(i===20?'<div style="height:12500px"></div>':'')).join('');
+ const control=await context.newPage();
+ await control.route('https://example.org/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><body>'+text.repeat(8)+'</body></html>'}));
+ await control.goto('https://example.org/fixture');
+ await control.bringToFront();await delay(4000);
+  if(!ui(pid,'Always')){if(!ui(pid,'More')){ui(pid,'Open');await delay(700);ui(pid,'More');}await delay(700);ui(pid,'Always');}
+ await delay(1000);const ctl=await control.evaluate(()=>({lang:document.documentElement.lang,han:(document.body.innerText.match(/\p{Script=Han}/gu)||[]).length}));if(ctl.han<10){await click(pid,'Translate');await delay(7000);}result.control=await control.evaluate(()=>({lang:document.documentElement.lang,han:(document.body.innerText.match(/\p{Script=Han}/gu)||[]).length}));await control.close();save();
+
+ console.log('CONTROL',result.control);
+ for(const variant of ['before','after']){
+ console.log('variant',variant);
  const page=await context.newPage();
  await page.setViewportSize({width:288,height:432});
- await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({contentType:'text/html',body:'<html lang="en"><body><main>'+text.repeat(8)+'</main><iframe title="Article content" style="position:fixed;inset:0;width:100%;height:100%;border:none;background:white"></iframe></body></html>'}):r.abort());
- await page.addInitScript({path:'src/TranslatePreformattedText.user.js'});
+ await page.route('https://unwall.app/**',r=>r.request().isNavigationRequest()?r.fulfill({contentType:'text/html',body:'<html lang="en"><body><main>'+text.repeat(8)+'</main><iframe title="Article content" style="position:fixed;inset:0;width:100%;height:100%;border:none;background:white"></iframe></body></html>'}):r.abort());
+ await page.addInitScript({path:variant==='before'?'src/TranslatePreformattedText.user.js':'scripts/fixture-after.js'});
  await page.goto('https://unwall.app/test-fixture');
  await page.bringToFront();
  await page.evaluate(a=>{let d=document.querySelector('iframe').contentDocument; d.open();d.write('<html lang=en><main>'+a+'</main></html>');d.close()},article);
- await delay(6500);
+ await delay(8500);
  async function measure(label){
  console.log(label,JSON.stringify(await page.evaluate(()=>{
  const v=document.getElementById('tm-unwall-reader'),d=document.querySelector('iframe').contentDocument;
@@ -36,6 +46,7 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  for(const n of [12,30,45,55,70,86,40]){
  await page.evaluate(n=>document.querySelector('iframe').contentDocument.querySelectorAll('p')[n].scrollIntoView(),n);
  await delay(3000);await measure('step '+n)}
+ await page.close();}
  }finally{await launcher.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
