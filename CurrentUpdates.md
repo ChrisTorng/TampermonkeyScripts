@@ -1,3 +1,7 @@
+## 2026-12-28 — X post readers
+
+- [RedirectUrls 2026-12-28_1.6.7](src/RedirectUrls.user.js) opens [X posts](https://x.com/TheEllenShow/status/440322224407314432) in [Lightbrd](https://lightbrd.com/TheEllenShow/status/440322224407314432). Use the shared → for [TwStalker](https://twstalker.com/TheEllenShow/status/440322224407314432), then the original post.
+
 ## 2026-12-28 — Keep Unwall translation aligned while scrolling
 
 - [All in One 2026-12-28_1.0.76](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-28_1.5.73](src/TranslatePreformattedText.user.js) follows visible paragraphs across images and translation reflow.

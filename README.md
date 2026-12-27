@@ -60,7 +60,7 @@ Add an article button for Hacker News comments, including pages reached through 
 
 ### [RedirectUrls User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/RedirectUrls.user.js)
 
-Redirect supported pages to readable destinations, with a compact X viewer fallback arrow and normal browsing history.
+Redirect X posts to Lightbrd, then use the shared menu arrow for TwStalker and the original post. Preserve browsing history and retry raw userscript installation once.
 
 ### [Reddit Hide App Popup User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/RedditHideAppPopup.user.js)
 

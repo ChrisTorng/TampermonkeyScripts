@@ -1,19 +1,19 @@
 // ==UserScript==
 // @name         RedirectUrls
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-28_1.6.6
-// @description  Redirect supported pages to readable destinations, with a compact X viewer fallback arrow and normal browsing history; retry raw userscript installation once.
+// @version      2026-12-28_1.6.7
+// @description  Redirect X posts to Lightbrd, then use the shared menu arrow for TwStalker and the original post. Preserve browsing history and retry raw userscript installation once.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/RedirectUrls.user.js
 // @updateURL    https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/RedirectUrls.user.js
-// @icon         https://www.google.com/s2/favicons?sz=64&domain=nitter.tiekoetter.com
+// @icon         https://www.google.com/s2/favicons?sz=64&domain=lightbrd.com
 // @match        https://x.com/*/status/*
 // @match        https://twitter.com/*/status/*
-// @match        https://nitter.tiekoetter.com/*
-// @match        https://xnologin.com/*
-// @match        https://nitter.meowing.monster/*
-// @match        https://shitter.thepixora.com/*
+// @match        https://lightbrd.com/*
+// @match        https://www.lightbrd.com/*
+// @match        https://twstalker.com/*
+// @match        https://www.twstalker.com/*
 // @match        https://old.reddit.com/*
 // @match        https://www.reddit.com/login*
 // @match        https://github.com/*
@@ -104,7 +104,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"RedirectUrls","version":"2026-12-28_1.6.6","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"RedirectUrls","version":"2026-12-28_1.6.7","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -151,8 +151,8 @@ if (!tmWebdiagControl.enabled) return;
     const readmeTabRegex = new RegExp('(\\?|&)tab=readme-ov-file(&)?', 'i');
 
     const xHosts = ['x.com', 'twitter.com'];
-    const xViewers = ['nitter.tiekoetter.com', 'nitter.meowing.monster'];
-    const viewerHosts = [...xViewers, 'xnologin.com', 'shitter.thepixora.com'];
+    const xViewers = ['lightbrd.com', 'twstalker.com'];
+    const viewerHosts = [...xViewers, 'www.lightbrd.com', 'www.twstalker.com'];
 
     function getPost(urlString, hosts) {
         try {
@@ -180,6 +180,26 @@ if (!tmWebdiagControl.enabled) return;
         }
     }
 
+    // Delegate so the shared menu can load later or recreate its buttons.
+    function bindReaderArrow(navigate, label) {
+        const selector = '#tm-shared-floating-menu [data-floating-tool="archive"]';
+        function updateLabel(event) {
+            const arrow = event.target.closest?.(selector);
+            if (arrow) {
+                arrow.title = label;
+                arrow.setAttribute('aria-label', label);
+            }
+        }
+        document.addEventListener('pointerover', updateLabel, true);
+        document.addEventListener('focusin', updateLabel, true);
+        document.addEventListener('click', event => {
+            if (!event.isTrusted || !event.target.closest?.(selector)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            navigate();
+        }, true);
+    }
+
     function handleXSource() {
         const post = getPost(currentUrl, xHosts);
         if (!post) return false;
@@ -195,6 +215,10 @@ if (!tmWebdiagControl.enabled) return;
                 navigation?.type === 'back_forward' || returning) {
                 markOriginalPage();
                 if (pending) GM_saveTab(tab);
+                bindReaderArrow(() => {
+                    const active = getPost(window.location.href, xHosts);
+                    if (active) visitPage(`https://${xViewers[0]}${active.path}`);
+                }, xViewers[0]);
                 console.log('[RedirectUrls] Skip redirect (X history entry)');
                 return;
             }
@@ -222,7 +246,7 @@ if (!tmWebdiagControl.enabled) return;
             // Preserve source context with this viewer entry even after visiting other posts.
             history.replaceState({ ...history.state, redirectUrlsXSource: originalUrl }, '', currentUrl);
 
-            const index = currentHostname === 'xnologin.com' ? 0 : xViewers.indexOf(currentHostname);
+            const index = xViewers.indexOf(currentHostname.replace(/^www[.]/, ''));
             const nextHost = xViewers[index + 1];
             // Every arrow click adds a normal history entry, including the final return to X.
             const goOriginal = () => {
@@ -243,66 +267,7 @@ if (!tmWebdiagControl.enabled) return;
             GM_registerMenuCommand(nextLabel, goNext);
             if (nextHost) GM_registerMenuCommand('Return to original', goOriginal);
 
-            // Reuse the shared menu arrow. Retain the standalone control only without the menu.
-            document.addEventListener('click', event => {
-                if (!event.isTrusted || !event.target.closest?.('#tm-shared-floating-menu [data-floating-tool="archive"]')) return;
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                goNext();
-            }, true);
-
-            function mountControls() {
-                if (!document.documentElement || document.getElementById('redirecturls-x-controls')) return;
-                const host = document.createElement('div');
-                host.id = 'redirecturls-x-controls';
-                // Independent, out-of-flow control; never add a nav element or offset the site header.
-                host.style.cssText = `all:initial!important;display:block!important;position:absolute!important;top:${(window.scrollY || 0) + 106}px!important;right:0!important;width:38px!important;height:32px!important;margin:0!important;padding:0!important;z-index:2147483647!important;`;
-                const root = host.attachShadow({ mode: 'closed' });
-                const style = document.createElement('style');
-                style.textContent = 'button{all:initial;appearance:none;display:block;box-sizing:border-box;width:38px;height:32px;margin:0;padding:0;border:0;border-radius:5px;box-shadow:0 2px 6px rgba(0,0,0,.25);background:rgba(0,0,0,.55);color:#f0f0f0;font:600 15px/32px system-ui,sans-serif;text-align:center;cursor:pointer;user-select:none;text-decoration:none}button:hover,button:focus-visible{background:rgba(0,0,0,.75);text-decoration:none}';
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.textContent = '→';
-                button.title = nextHost ? `Next viewer: ${nextHost}` : 'Return to original';
-                button.setAttribute('aria-label', button.title);
-                button.addEventListener('click', goNext);
-                root.appendChild(style);
-                root.appendChild(button);
-                document.documentElement.appendChild(host);
-
-                let menuObserver;
-                function placeBelowMenu() {
-                    const menu = document.getElementById('tm-shared-floating-menu');
-                    const handle = menu?.querySelector('[data-floating-toggle]');
-                    if (!handle) return false;
-                    const rect = handle.getBoundingClientRect();
-                    if (rect.width && rect.height && !menu.hidden) {
-                        host.style.setProperty('left', `${rect.left + (window.scrollX || 0)}px`, 'important');
-                        host.style.setProperty('right', 'auto', 'important');
-                        host.style.setProperty('top', `${rect.bottom + (window.scrollY || 0) + 4}px`, 'important');
-                    }
-                    // Do not cover the existing archive action when its menu is expanded.
-                    host.style.setProperty('display', !menu.hidden ? 'none' : 'block', 'important');
-                    if (!menuObserver) {
-                        menuObserver = new MutationObserver(placeBelowMenu);
-                        menuObserver.observe(menu, { attributes: true,
-                            attributeFilter: ['hidden'] });
-                    }
-                    return true;
-                }
-                // Only initial discovery and menu expansion matter; no scrolling, zoom, or drag tracking.
-                if (!placeBelowMenu()) {
-                    const discovery = new MutationObserver(() => {
-                        if (placeBelowMenu()) discovery.disconnect();
-                    });
-                    discovery.observe(document.documentElement, { childList: true, subtree: true });
-                    window.setTimeout(() => discovery.disconnect(), 5000);
-                }
-            }
-
-            // Controls stay available on HTTP error/challenge HTML without auto-skipping verification.
-            if (document.body) mountControls();
-            else document.addEventListener('DOMContentLoaded', mountControls, { once: true });
+            bindReaderArrow(goNext, nextHost || new URL(originalUrl).hostname);
         });
         return true;
     }
