@@ -33,9 +33,9 @@ async function main(){const ignored=(await puppeteer.defaultArgs({headless:false
  })))}
  await measure('AUTO');
  if(!await page.evaluate(()=>/[\u3400-\u9fff]/.test(document.body.innerText))){console.log('manual',await click(pid,'Translate'));await delay(6000);await measure('MANUAL')}
- for(const n of [12,30,45,55,70,86]){
+ for(const n of [12,30,45,55,70,86,40]){
  await page.evaluate(n=>document.querySelector('iframe').contentDocument.querySelectorAll('p')[n].scrollIntoView(),n);
- await delay(2400);await measure('step '+n)}
+ await delay(3000);await measure('step '+n)}
  }finally{await launcher.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
