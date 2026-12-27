@@ -1,7 +1,6 @@
 name: Offline Unwall Edge probe
 on:
-  push:
-    branches: ['test/unwall-native-1228']
+  pull_request:
 permissions:
   contents: read
 jobs:
