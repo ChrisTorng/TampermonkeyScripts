@@ -1,3 +1,8 @@
+## 2026-12-28 — Unwall translation experiment
+
+- [Unwall Translation Reader 2026-12-28_1.0.0](src/UnwallTranslation.user.js) adds a reversible top-level text view. [Web Diagnostics 2026-12-28_1.2.39](src/WebDiagnostics.user.js) includes original frame and reader language counts in full reports.
+- [Test article](https://unwall.app/www.economist.com/interactive/1843/2026/09/18/cocaine-trafficking-sierra-leone) — check automatic translation, toggle the original layout, then report. Native Android Edge verification pending.
+
 ## 2026-12-27 — Smithsonian mobile dark mode and report footer
 
 - [All in One 2026-12-27_1.0.74](src/SharedMenuAllInOne.user.js) / [Force Dark Mode 2026-12-27_2.0.30](src/ForceDarkMode.user.js) (standalone alternative): auto-enable the moon on mobile Smithsonian Magazine, without changing desktop Dark Reader behavior.

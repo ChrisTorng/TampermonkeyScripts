@@ -46,9 +46,13 @@ Recognize image text locally on request or when opening a standalone image, and 
 
 ## Independent scripts — update individually
 
+### [Unwall Translation Reader](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/UnwallTranslation.user.js)
+
+Experimental text view for English Unwall articles in the top document for browser translation. Toggle back to the original layout.
+
 ### [Web Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js)
 
-Universal opt-in web diagnostics with automatic running-script and bundled-module versions, a local 30-day recent-version history, optional imported installed-script inventory, temporary per-tab/page script execution controls (apply and reload), default viewport reconstruction, sanitized DOM/CSS, bounded same-origin iframe translation statistics, and private paired Cloudflare reporting (one-day retention).
+Universal opt-in web diagnostics with automatic running-script and bundled-module versions, a local 30-day recent-version history, optional imported installed-script inventory, temporary per-tab/page script execution controls (apply and reload), default viewport reconstruction, sanitized DOM/CSS, bounded same-origin iframe translation statistics including Unwall, and private paired Cloudflare reporting (one-day retention).
 
 ### [Hacker News Comments User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/HackerNewsComments.user.js)
 
