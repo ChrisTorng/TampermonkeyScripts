@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Diagnostics
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-28_1.2.39
+// @version      2026-12-28_1.2.40
 // @description  Universal opt-in web diagnostics: sanitized DOM, CSS, layout, viewport reconstruction, translation flags, bounded same-origin frame translation statistics including Unwall, and console logs, with automatic running-script versions, optional installed-script inventory, default viewport reconstruction, paired Cloudflare reporting, success/deferred receipts and local TXT export.
 // @author       Chris Torng
 // @match        *://*/*
@@ -93,7 +93,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Web Diagnostics","version":"2026-12-28_1.2.39","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Web Diagnostics","version":"2026-12-28_1.2.40","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -102,7 +102,7 @@ if (!tmWebdiagControl.enabled) return;
     if (!/^https?:$/.test(location.protocol)) return;
 
     const ENDPOINT = 'https://tm-web-diagnostics.christorng.workers.dev';
-    const VERSION = '2026-12-28_1.2.39';
+    const VERSION = '2026-12-28_1.2.40';
     const HISTORY_LIMIT = 40;
     const HTML_LIMIT = 4_000_000;
     const REPORT_BUDGET = 4_650_000;
@@ -274,7 +274,8 @@ if (!tmWebdiagControl.enabled) return;
                 const reader = document.getElementById('tm-unwall-reader');
                 const sample = (reader?.textContent || '').slice(0, 100000);
                 entries.push({ source: 'written', url: null,
-                    readerMode: ['reader', 'original'].includes(mode) ? mode : 'inactive',
+                    readerMode: reader?.dataset.unwallMirror === 'true' ? 'mirror' :
+                        ['reader', 'original'].includes(mode) ? mode : 'inactive',
                     readerHan: (sample.match(/[\u3400-\u9fff]/g) || []).length,
                     readerLatin: (sample.match(/[A-Za-z]/g) || []).length,
                     ...summarizeFrameTranslation(frame, null, true) });

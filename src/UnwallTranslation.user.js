@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Unwall Translation Reader
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-28_1.0.0
-// @description  Experimental text view for English Unwall articles in the top document for browser translation. Toggle back to the original layout.
+// @version      2026-12-28_1.0.1
+// @description  Retired. Unwall article translation is now included in Shared Floating Menu and Translate Preformatted Text. Disable this script.
 // @match        https://unwall.app/*
 // @noframes
 // @run-at       document-start
@@ -88,133 +88,11 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Unwall Translation Reader","version":"2026-12-28_1.0.0","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Unwall Translation Reader","version":"2026-12-28_1.0.1","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
-(() => {
-    'use strict';
-    if (window !== window.top || location.hostname !== 'unwall.app') return;
-    const selector = 'iframe[title="Article content"]:not([src]):not([srcdoc])';
-    const ignored = 'script,style,template,noscript,svg,canvas,iframe,form,input,textarea,select,button,nav,aside,footer,[contenteditable],[hidden],[aria-hidden="true"],[translate="no"],.notranslate';
-    const blocks = /^(ADDRESS|ARTICLE|BLOCKQUOTE|BR|DIV|FIGCAPTION|FIGURE|H[1-6]|HEADER|LI|MAIN|P|SECTION|TR)$/;
-    function read(root) {
-        const parts = [];
-        let line = '', heading = '', size = 0, count = 0;
-        function flush() {
-            const text = line.replace(/\s+/g, ' ').trim();
-            if (text) parts.push([heading || 'p', text]);
-            line = '';
-        }
-        function visit(node, depth) {
-            if (++count > 40000 || size > 400000 || depth > 100) throw new RangeError();
-            if (node.nodeType === 3) {
-                size += node.length;
-                line += node.data;
-                return;
-            }
-            if (node.nodeType !== 1 || node.matches(ignored)) return;
-            const block = blocks.test(node.tagName);
-            if (block) flush();
-            const previous = heading;
-            if (/^H[1-6]$/.test(node.tagName)) heading = node.localName;
-            for (const child of node.childNodes) visit(child, depth + 1);
-            if (block) flush();
-            heading = previous;
-        }
-        visit(root, 0);
-        flush();
-        return parts;
-    }
-
-    let frame, source, view, toggle, timer, deadline, path;
-    function reset() {
-        clearTimeout(timer);
-        view?.remove();
-        toggle?.remove();
-        view = toggle = source = null;
-    }
-    function show(parts) {
-        view = document.createElement('article');
-        view.id = 'tm-unwall-reader';
-        view.lang = 'en';
-        view.translate = true;
-        view.style.cssText = 'position:fixed;inset:0;z-index:1500;overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;color-scheme:light dark;padding:48px 6vw 90px;overflow-wrap:anywhere;text-align:left;font:18px/1.75 system-ui';
-        for (const [tag, text] of parts) {
-            const item = document.createElement(tag);
-            item.textContent = text;
-            item.style.cssText = 'max-width:42rem;margin:0 auto 1em;color:inherit;font:inherit';
-            if (tag !== 'p') item.style.font = 'bold 1.35em/1.35 system-ui';
-            view.append(item);
-        }
-        toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.id = 'tm-unwall-toggle';
-        toggle.translate = false;
-        toggle.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:1501;background:#233951;color:white;border:1px solid #8093a6;border-radius:16px;padding:6px 14px;font:14px system-ui;white-space:nowrap';
-        function switchMode(reader) {
-            view.style.display = reader ? 'block' : 'none';
-            view.inert = !reader;
-            toggle.textContent = reader ? '看原版' : '翻譯閱讀版';
-            toggle.dataset.mode = reader ? 'reader' : 'original';
-        }
-        switchMode(true);
-        toggle.onclick = () => switchMode(toggle.dataset.mode !== 'reader');
-        document.body.append(view, toggle);
-    }
-    function check() {
-        clearTimeout(timer);
-        if (!frame?.isConnected || path !== location.pathname) return sync();
-        const body = frame.contentDocument?.body;
-        if (view && source === body) return;
-        if (view) reset();
-        if (body && !body.querySelector('input[type=password]')) {
-            const root = body.querySelector('main,article,[role=main]') || body;
-            const lang = body.ownerDocument.documentElement.lang;
-            if (lang && !/^en(-|$)/i.test(lang)) return;
-            if (root.textContent.length > 500) {
-                let parts;
-                try { parts = read(root); } catch { return; }
-                const sample = parts.map(p => p[1]).join(' ').slice(0, 5000);
-                if ((sample.match(/[A-Za-z]/g) || []).length > 350 && !/[\u3400-\u9fff]{4}/.test(sample)
-                    && parts.filter(p => p[1].length > 100).length >= 2) {
-                    source = body;
-                    show(parts);
-                    return;
-                }
-            }
-        }
-        if (performance.now() < deadline) timer = setTimeout(check, 300);
-    }
-    function start() {
-        deadline = performance.now() + 20000;
-        check();
-    }
-    function sync() {
-        const next = document.querySelector(selector);
-        if (frame === next && path === location.pathname) return;
-        reset();
-        frame?.removeEventListener('load', start);
-        path = location.pathname;
-        frame = next;
-        if (frame) {
-            frame.addEventListener('load', start);
-            start();
-        }
-    }
-    new MutationObserver(records => {
-        if (path === location.pathname) {
-            if (frame?.isConnected && frame.matches(selector)) return;
-            if (!frame && !records.some(record => record.type === 'attributes'
-                ? record.target.matches(selector)
-                : Array.from(record.addedNodes).some(node => node.nodeType === 1 &&
-                    (node.matches(selector) || node.querySelector(selector))))) return;
-        }
-        sync();
-    }).observe(document, {childList:true, subtree:true, attributeFilter:['title','src','srcdoc']});
-    window.addEventListener('popstate', sync);
-    sync();
-})();
+// Retire the old overlay without modifying the page.
 
 })();
 // END TM SCRIPT EXECUTION GATE

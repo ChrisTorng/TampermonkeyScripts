@@ -3,8 +3,8 @@
 - `LIMITED`: automated coverage is intentionally limited to URL/rule/detection logic because the sample is anti-bot, auth-only, or otherwise unsuitable for full content-driven validation.
 - `N/A`: reference sample with no matching userscript behavior expected.
 
-# Unwall Translation Reader
-- https://unwall.app/www.economist.com/interactive/1843/2026/09/18/cocaine-trafficking-sierra-leone [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: LIMITED] (scripts/test-unwall-reader.js exercises a dynamically written frame with synthetic prose. Verify automatic translation on Android Edge separately.)
+# Unwall in-place translation
+- https://unwall.app/www.economist.com/interactive/1843/2026/09/18/cocaine-trafficking-sierra-leone [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: LIMITED] (scripts/test-unwall-reader.js checks original images, heading typography, inline links, restoration and diagnostics after simulated translation edits in a dynamically written frame. Verify automatic translation on Android Edge separately.)
 
 # Fullscreen Game View
 - https://www.daniellowengrub.com/blog/2026/11/29/vnp [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: LIMITED] (live device reports show translation stalls with and without fullscreen enabled; DOM regression covers ignoring MathJax glyph mutations and discovering late video; actual native Edge performance remains unverified)

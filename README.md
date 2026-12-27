@@ -38,7 +38,7 @@ Force dark colors with a shared-menu ☽ toggle and URL-based auto-enable.
 
 ### [Translate Preformatted Text User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TranslatePreformattedText.user.js)
 
-Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Prose quotations with inline code translate normally; code-heavy quotations keep manual controls. The independent 譯↗ reader is also supported.
+Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Prose quotations with inline code translate normally; code-heavy quotations keep manual controls. The independent 譯↗ reader is also supported. Unwall translations appear in the original article layout.
 
 ### [Image Text OCR User Script](https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/ImageTextOCR.user.js)
 
@@ -48,7 +48,7 @@ Recognize image text locally on request or when opening a standalone image, and 
 
 ### [Unwall Translation Reader](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/UnwallTranslation.user.js)
 
-Experimental text view for English Unwall articles in the top document for browser translation. Toggle back to the original layout.
+Retired. Disable this script after updating All in One or Translate Preformatted Text.
 
 ### [Web Diagnostics User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/WebDiagnostics.user.js)
 
