@@ -1,3 +1,9 @@
+## 2026-12-28 — Unwall original layout
+
+- [All in One 2026-12-28_1.0.75](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-28_1.5.72](src/TranslatePreformattedText.user.js) preserves the original frame and reflects Chinese translations into its text nodes.
+- Disable [Unwall Translation Reader 2026-12-28_1.0.1](src/UnwallTranslation.user.js) (retired). [Web Diagnostics 2026-12-28_1.2.40](src/WebDiagnostics.user.js) identifies mirror mode.
+- Reload [Unwall](https://unwall.app/www.economist.com/interactive/1843/2026/09/18/cocaine-trafficking-sierra-leone) — check images, headline, translated paragraphs and Show original. No extra toggle. Native Android Edge verification pending.
+
 ## 2026-12-28 — Unwall translation experiment
 
 - [Unwall Translation Reader 2026-12-28_1.0.0](src/UnwallTranslation.user.js) adds a reversible top-level text view. [Web Diagnostics 2026-12-28_1.2.39](src/WebDiagnostics.user.js) includes original frame and reader language counts in full reports.
