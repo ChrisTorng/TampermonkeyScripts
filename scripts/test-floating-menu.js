@@ -30,6 +30,8 @@ function run(order, options = {}) {
     }
     harness.context.globalThis = harness.context;
     harness.context.global = harness.context;
+    // Internet Archive uses history state to avoid redirect loops on Back.
+    harness.window.history = { state: null, replaceState(state) { this.state = state; } };
     if (options.scale) harness.window.visualViewport.scale = options.scale;
     for (const feature of order) {
         vm.runInNewContext(source[feature], harness.context, { filename: files[feature] });
@@ -651,7 +653,9 @@ describe('shared floating menu', () => {
         assert.equal(buttons[0].getAttribute('data-floating-tool'), 'archive');
         toggle.click();
         buttons[0].click();
-        assert.equal(harness.location.href, 'https://archive.is/submit/?url=https://www.rawstory.com/story/');
+        const target = new URL(harness.location.href);
+        assert.equal(target.origin + target.pathname, 'https://archive.is/submit/');
+        assert.equal(target.searchParams.get('url'), 'https://www.rawstory.com/story/');
     });
 
     test('copied shared code matches the canonical source', () => {
