@@ -184,6 +184,7 @@ Section note: automated DOM tests cover composer cleanup, default-off Android Ed
 
 # Force Dark Mode
 
+- https://echo.ls/ [TEST_STATUS: AUTOMATED — mobile URL activation, desktop non-activation and manual toggle; paired Android Edge diagnostics confirm the existing force-dark style works]
 - https://www.smithsonianmag.com/ [TEST_STATUS: AUTOMATED — mobile URL activation and desktop non-activation; report footer CSS regression checks; browser replay available, real Android Edge verification pending]
 Section note: automated tests inject the script, mock `GM_info`, and cover the shared menu toggle.
 - https://www.lesswrong.com/rationality [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: AUTOMATED]

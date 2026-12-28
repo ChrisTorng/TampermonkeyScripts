@@ -1,3 +1,7 @@
+## 2026-12-28 — Echo mobile dark mode
+
+- [All in One 2026-12-28_1.0.79](src/SharedMenuAllInOne.user.js) or [Force Dark Mode 2026-12-28_2.0.31](src/ForceDarkMode.user.js): enable the moon by default on mobile [Echo](https://echo.ls/); reload to verify, desktop appearance is unchanged.
+
 ## 2026-12-28 — X post readers
 
 - [RedirectUrls 2026-12-28_1.6.7](src/RedirectUrls.user.js) opens [X posts](https://x.com/TheEllenShow/status/440322224407314432) in [Lightbrd](https://lightbrd.com/TheEllenShow/status/440322224407314432). Use the shared → for [TwStalker](https://twstalker.com/TheEllenShow/status/440322224407314432), then the original post.
