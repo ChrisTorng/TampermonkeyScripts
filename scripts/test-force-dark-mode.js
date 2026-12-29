@@ -12,7 +12,7 @@ const scriptContents = fs.readFileSync(scriptPath, 'utf8');
 const fixturePath = path.join(repoRoot, 'tests', 'Force Dark Mode', 'www.lesswrong.com_rationality.html');
 const fixtureHtml = fs.readFileSync(fixturePath, 'utf8');
 
-function executeForceDarkMode(url, userAgent = 'Mozilla/5.0 Windows') {
+function executeForceDarkMode(url, userAgent = 'Mozilla/5.0 Windows', beforeExecute) {
     const harness = createHarness({
         url,
         readyState: 'loading',
@@ -25,6 +25,7 @@ function executeForceDarkMode(url, userAgent = 'Mozilla/5.0 Windows') {
     harness.context.globalThis = harness.context;
     harness.context.global = harness.context;
     harness.context.navigator = { userAgent };
+    if (beforeExecute) beforeExecute(harness);
     vm.runInNewContext(scriptContents, harness.context, { filename: scriptPath });
     return harness;
 }
@@ -81,4 +82,42 @@ test('Smithsonian and Echo auto-enable on mobile only, including article URLs', 
         h.dispatchDocumentEvent('DOMContentLoaded');
         assert.equal(h.document.getElementById('tm-force-dark-mode-style'), null);
     }
+});
+
+test('document-start without html or head waits for the DOM before inserting the auto-enabled style', () => {
+    const mobile = 'Mozilla/5.0 (Linux; Android 10; K) Mobile Safari/537.36 EdgA/160.0.0.0';
+    let restoreDocument;
+    const h = executeForceDarkMode('https://echo.ls/', mobile, ({ document }) => {
+        const { documentElement, head, body } = document;
+        const querySelector = document.querySelector.bind(document);
+        const querySelectorAll = document.querySelectorAll.bind(document);
+        document.documentElement = document.head = document.body = null;
+        // A real Document returns empty queries before its root exists.
+        document.querySelector = selector => document.documentElement ? querySelector(selector) : null;
+        document.querySelectorAll = selector => document.documentElement ? querySelectorAll(selector) : [];
+        restoreDocument = () => Object.assign(document, { documentElement, head, body });
+    });
+    assert.equal(h.document.getElementById('tm-force-dark-mode-style'), null);
+    restoreDocument();
+    h.dispatchDocumentEvent('DOMContentLoaded');
+    const button = h.document.querySelector('[data-floating-tool="dark"]');
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert(h.document.getElementById('tm-force-dark-mode-style'));
+    button.click();
+    assert.equal(h.document.getElementById('tm-force-dark-mode-style'), null);
+});
+
+test('moon overrides only root and body background images and restores styles when disabled', () => {
+    const h = executeForceDarkMode('https://example.com/article');
+    h.dispatchDocumentEvent('DOMContentLoaded');
+    const button = h.document.querySelector('[data-floating-tool="dark"]');
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    button.click();
+    const style = h.document.getElementById('tm-force-dark-mode-style');
+    // The DOM harness does not render CSS; the live browser regression checks actual pixels.
+    assert.match(style.textContent, /html, html body \{[^}]*background-color: #121212 !important;[^}]*background-image: none !important;/);
+    assert.equal([...style.textContent.matchAll(/background-image: none/g)].length, 1);
+    button.click();
+    assert.equal(h.document.getElementById('tm-force-dark-mode-style'), null);
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
 });
