@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Force Dark Mode
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-28_2.0.31
+// @version      2026-12-29_2.0.32
 // @description  Force dark colors with a shared-menu ☽ toggle and URL-based auto-enable.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -152,7 +152,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-28_2.0.31","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -827,8 +827,11 @@ if (!tmWebdiagControl.enabled) return;
         return `:root {\n` +
             `    color-scheme: dark !important;\n` +
             `}\n` +
-            `html, body {\n` +
+            // A light page texture can cover the dark root color completely.
+            // Scope removal to the page canvas; keep content backgrounds/images.
+            `html, html body {\n` +
             `    background-color: #121212 !important;\n` +
+            `    background-image: none !important;\n` +
             `    color: #e6e6e6 !important;\n` +
             `}\n` +
             `body, body * {\n` +
@@ -922,6 +925,17 @@ if (!tmWebdiagControl.enabled) return;
             return;
         }
         isEnabled = true;
+        // At document-start, even the root can be absent. Do not leave the
+        // toggle enabled after a failed insertion; install once the DOM exists.
+        if (!document.documentElement) {
+            document.addEventListener('DOMContentLoaded', () => {
+                if (isEnabled) {
+                    insertStyle();
+                    ensureObserver();
+                }
+            }, { once: true });
+            return;
+        }
         insertStyle();
         ensureObserver();
     }

@@ -1,3 +1,8 @@
+## 2026-12-29 — Generic dark mode fix
+
+- [All in One 2026-12-29_1.0.80](src/SharedMenuAllInOne.user.js) or [Force Dark Mode 2026-12-29_2.0.32](src/ForceDarkMode.user.js): remove page-canvas background images only while the moon is enabled; defer early auto-enable until the DOM exists.
+- Reload [Lucas Sifoni](https://lucassifoni.info/blog/building-a-typographic-tester-station-with-elixir/) and toggle the moon: the white texture disappears and returns when disabled. Reload [Echo](https://echo.ls/): auto-enabled dark background on mobile. Verified with mobile Chromium; Android Edge device confirmation remains outstanding.
+
 ## 2026-12-28 — Echo mobile dark mode
 
 - [All in One 2026-12-28_1.0.79](src/SharedMenuAllInOne.user.js) or [Force Dark Mode 2026-12-28_2.0.31](src/ForceDarkMode.user.js): enable the moon by default on mobile [Echo](https://echo.ls/); reload to verify, desktop appearance is unchanged.
