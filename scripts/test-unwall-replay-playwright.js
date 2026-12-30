@@ -10,7 +10,7 @@ test('Playwright: reported Unwall reversion and publisher navigation, baseline v
     skip: !process.env.UNWALL_CHROME && 'Set UNWALL_CHROME to Chromium',
 }, () => {
     const result = spawnSync(process.env.PYTHON || 'python', ['-c', String.raw`
-import os, subprocess
+import os, subprocess, shutil
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 BASE = '5aa0e120906c20a1124e152448bc44e61910bc9c'
@@ -25,7 +25,7 @@ lengths = [29,33,95,7,96,139,103,32,113,138,82,77,58,160,159,197,105,36,
 gm = 'window.GM_getValue=(k,v)=>v;window.GM_setValue=window.GM_deleteValue=window.GM_registerMenuCommand=()=>{};window.GM_listValues=()=>[];'
 shell = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><div translate="no"><span>Protected inline text</span></div><iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" title="Article content" sandbox="allow-same-origin allow-scripts"></iframe></body></html>'
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.environ['UNWALL_CHROME'],args=['--no-sandbox'])
+    browser = p.chromium.launch(executable_path=shutil.which(os.environ["UNWALL_CHROME"]),args=['--no-sandbox'])
     for mode in ('baseline','fixed','bundle'):
         page = browser.new_page(viewport={'width':288,'height':432},is_mobile=True,has_touch=True)
         errors = []
