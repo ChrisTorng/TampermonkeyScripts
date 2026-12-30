@@ -51,3 +51,44 @@ test('reader home, authentication, and unrelated hosts',()=>{
  for(const url of ['https://www.ft.com/','https://www.ft.com/login','https://www.ft.com/story?access_token=secret','https://archive.is/example','https://archive.ph/example'])
   assert.deepEqual(navigate(at,url),[]);
 });
+
+// Exercise the actual shared-menu reader block for an ordinary supported
+// publication, with a minimal navigation and button surface.
+function sharedMenu(url) {
+ const assignments=[], styles={}, listeners={};
+ const button={style:{setProperty(k,v,p){styles[k]=[v,p]}},addEventListener(k,fn){listeners[k]=fn}};
+ const location={href:url,hostname:new URL(url).hostname,assign(target){assignments.push(target)}};
+ const window={location,history:{state:{},replaceState(){}},performance:{getEntriesByType:()=>[{type:'navigate'}]},addEventListener(){}};
+ window.self=window.top=window;
+ const document={readyState:'complete',body:{},createElement(){return button}};
+ const create=menu.slice(menu.indexOf('    function createFloatingGoButton()'),menu.indexOf('    onDocumentReady(createFloatingGoButton);'));
+ let registered;
+ new Function('window','hostname','document','registerFloatingButton',helpers+create+'createFloatingGoButton();')(
+  window,location.hostname,document,(key,control)=>{registered={key,control}});
+ return {assignments,styles,listeners,registered};
+}
+test('directory-only hosts stay on the original until the arrow is clicked',()=>{
+ const original='https://www.tomshardware.com/pc-components/example';
+ const page=sharedMenu(original);
+ assert.deepEqual(page.assignments,[]);
+ assert.equal(page.registered.key,'archive');
+ assert.equal(page.styles.border[1],'important');
+ page.listeners.click();
+ assert.deepEqual(page.assignments,['https://unwall.app/'+original.slice(8)]);
+});
+test('unsupported sites keep the normal arrow without a support border',()=>{
+ const original='https://example.org/article';
+ const page=sharedMenu(original);
+ assert.deepEqual(page.assignments,[]);
+ assert.equal(page.styles.border,undefined);
+ page.listeners.click();
+ assert.deepEqual(page.assignments,['https://web.archive.org/'+original]);
+});
+test('Unwall pages retain the legacy fallback without a support border',()=>{
+ const original='https://www.tomshardware.com/pc-components/example';
+ const page=sharedMenu('https://unwall.app/'+original.slice(8));
+ assert.deepEqual(page.assignments,[]);
+ assert.equal(page.styles.border,undefined);
+ page.listeners.click();
+ assert.deepEqual(page.assignments,['https://web.archive.org/'+original]);
+});

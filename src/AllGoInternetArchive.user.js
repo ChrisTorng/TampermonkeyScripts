@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         All Go InternetArchive Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-28_1.3.31
-// @description  Add a quick Internet Archive action in the shared floating menu and mark Archive Today links.
+// @version      2026-12-30_1.3.32
+// @description  Offer a manual Unwall or Internet Archive action in the shared floating menu, highlight Unwall support, and mark Archive Today links.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
 // @downloadURL  https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/AllGoInternetArchive.user.js
@@ -150,7 +150,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-28_1.3.31","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-30_1.3.32","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -845,28 +845,8 @@ if (!tmWebdiagControl.enabled) return;
             u.pathname !== '/' && !/^\/(?:login|signin|sign-in|account|auth|oauth|checkout|subscribe|settings|logout|password)(?:\/|$)/i.test(u.pathname) &&
             !/[?&](?:token|access_token|code|password|session|signature|key)=/i.test(u.search);
     }
-    function redirectOnce(target) {
-        const source = window.location.href;
-        const history = window.history;
-        if (window.self !== window.top || history.state?.tmArticleSource === source ||
-            window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') return;
-        // Assign only after load, otherwise Chromium can replace the publisher entry.
-        try { history.replaceState({...history.state, tmArticleSource:source}, '', source); } catch {}
-        let left = false;
-        window.addEventListener('pagehide', () => { left = true; }, {once:true});
-        const go = () => {
-            if (!left && window.location.href === source) window.location.assign(target);
-        };
-        if (document.readyState === 'complete') go();
-        else window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
-    }
-
-    const current = new URL(window.location.href);
-    // Existing two scripts own their original publisher domains.
-    const waybackHosts = new Set('fortune.com nautil.us www.australiangeographic.com.au www.bbc.com www.cnbc.com www.lrb.co.uk www.scientificamerican.com www.rawstory.com www.scmp.com www.smh.com.au www.thetimes.com www.theverge.com www.washingtonpost.com'.split(' '));
-    if (!archiveTodayHosts.has(hostname) && !waybackHosts.has(hostname) && useUnwall(current)) {
-        redirectOnce('https://unwall.app/' + current.href.slice(8).split('#')[0]);
-    }
+    // The directory is only a manual-reader capability list.
+    // ArchiveToday and InternetArchive own their legacy automatic routes.
     function nextReader(href) {
         let u = new URL(href);
         const reader = u.hostname === 'unwall.app';
@@ -1061,7 +1041,12 @@ if (!tmWebdiagControl.enabled) return;
         goButton.textContent = '→';
         const destination = nextReader(window.location.href);
         if (!destination) return;
-        goButton.title = new URL(destination).hostname;
+        const readerHost = new URL(destination).hostname;
+        goButton.title = readerHost === 'unwall.app' ? 'Unwall supported — open reader' : readerHost;
+        if (readerHost === 'unwall.app') {
+            // Override the shared menu's border reset without changing its size.
+            goButton.style.setProperty('border', '2px solid #75d8ff', 'important');
+        }
         goButton.addEventListener('click', () => {
             const target = nextReader(window.location.href);
             if (target) window.location.assign(target);

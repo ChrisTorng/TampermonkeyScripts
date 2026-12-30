@@ -22,7 +22,7 @@ All six shared-menu tools: archive shortcuts, archive redirects, mobile readabil
 
 ### [All Go Internet Archive User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/AllGoInternetArchive.user.js)
 
-Add a quick Internet Archive action in the shared floating menu and mark Archive Today links.
+Offer a manual Unwall or Internet Archive action in the shared floating menu, highlight Unwall support, and mark Archive Today links.
 
 ### [Internet Archive User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/InternetArchive.user.js)
 

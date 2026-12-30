@@ -1,3 +1,8 @@
+## 2026-12-30 — Unwall manual reader for directory-only sites
+
+- [All in One 2026-12-30_1.0.81](src/SharedMenuAllInOne.user.js) or [All Go Internet Archive 2026-12-30_1.3.32](src/AllGoInternetArchive.user.js): keep automatic redirects limited to existing publisher scripts. A cyan border on the shared → indicates Unwall is the next manual destination.
+- Reload [Tom's Hardware](https://www.tomshardware.com/pc-components): stay on the original; click the framed arrow to try Unwall. Existing publisher routes (for example [The Atlantic](https://www.theatlantic.com/magazine/archive/2025/02/american-loneliness-personality-politics/681091/)) remain automatic.
+
 ## 2026-12-29 — Generic dark mode fix
 
 - [All in One 2026-12-29_1.0.80](src/SharedMenuAllInOne.user.js) or [Force Dark Mode 2026-12-29_2.0.32](src/ForceDarkMode.user.js): remove page-canvas background images only while the moon is enabled; defer early auto-enable until the DOM exists.
