@@ -68,7 +68,7 @@ Hide Reddit mobile-app blocking prompts and restore scrolling without redirectin
 
 ### [Archive Today User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/ArchiveToday.user.js)
 
-Redirect NYMag and other selected paywall pages to [Archive Today](https://archive.is), hide prompts, and jump into the content.
+Open selected publisher articles in Unwall with Archive.today as the original fallback.
 
 ### [The Neuron Daily User Script](https://github.com/ChrisTorng/TampermonkeyScripts/raw/main/src/TheNeuronDaily.user.js)
 

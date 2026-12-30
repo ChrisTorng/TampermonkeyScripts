@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-31_1.0.82
+// @version      2026-12-31_1.0.84
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -112,7 +112,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-31_1.0.82","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-31_1.0.84","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -121,7 +121,7 @@ if (!tmWebdiagControl.enabled) return;
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-31_1.0.82";
+        const id = "tm-shared-menu-build-" + "2026-12-31_1.0.84";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -229,7 +229,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-30_1.3.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.82"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-30_1.3.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1225,7 +1225,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"InternetArchive Redirect","version":"2026-12-28_1.5.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.82"});
+})({"name":"InternetArchive Redirect","version":"2026-12-28_1.5.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -2073,7 +2073,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.82"});
+})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -3996,7 +3996,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.82"});
+})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -4953,7 +4953,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.74","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.82"});
+})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.76","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.84"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -6400,7 +6400,7 @@ if (!tmWebdiagControl.enabled) return;
         const selector = 'iframe[title="Article content"]:not([src]):not([srcdoc])';
         const ignored = 'script,style,template,noscript,svg,canvas,iframe,form,input,textarea,select,button,nav,footer,[contenteditable],[hidden],[aria-hidden="true"],[translate="no"],.notranslate';
         const blocks = /^(ADDRESS|ARTICLE|BLOCKQUOTE|BR|DIV|FIGCAPTION|FIGURE|H[1-6]|HEADER|LI|MAIN|P|SECTION|TR)$/;
-        let frame, path, timer, deadline, source, view, observer, scrollWindow, raf, backing;
+        let frame, path, timer, deadline, source, view, observer, sourceObserver, sourceTimer, rebind, scrollWindow, raf, backing;
         let compact = false;
         const mirrorStyle = 'position:fixed;inset:0;z-index:-1;pointer-events:none;user-select:none;overflow:hidden;font:18px/1.6 system-ui';
         function retireOverlay() {
@@ -6492,6 +6492,9 @@ if (!tmWebdiagControl.enabled) return;
             cancelAnimationFrame(raf);
             raf = 0;
             observer?.disconnect();
+            sourceObserver?.disconnect();
+            clearTimeout(sourceTimer);
+            sourceTimer = sourceObserver = rebind = null;
             visibility?.disconnect();
             nearby.clear();
             visibility = anchors = null;
@@ -6511,14 +6514,26 @@ if (!tmWebdiagControl.enabled) return;
             view.setAttribute('aria-hidden', 'true');
             view.style.cssText = mirrorStyle;
             const links = new Map();
-            anchors = new WeakMap();
-            visibility = new IntersectionObserver(entries => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting) nearby.add(entry.target);
-                    else nearby.delete(entry.target);
-                }
-                followScroll();
-            }, {root:source.ownerDocument, rootMargin:'100% 0px'});
+            function bindAnchors(currentGroups) {
+                visibility?.disconnect();
+                nearby.clear();
+                anchors = new WeakMap();
+                visibility = new IntersectionObserver(entries => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting) nearby.add(entry.target);
+                        else nearby.delete(entry.target);
+                    }
+                    followScroll();
+                }, {root:source.ownerDocument, rootMargin:'100% 0px'});
+                currentGroups.forEach((group, index) => {
+                    const parent = group[0].parentElement;
+                    const anchor = parent.closest('p,h1,h2,h3,h4,h5,h6,li,figcaption,blockquote,div') || parent;
+                    if (!anchors.has(anchor)) {
+                        anchors.set(anchor, view.children[index]);
+                        visibility.observe(anchor);
+                    }
+                });
+            }
             for (const group of groups) {
                 const line = document.createElement('p');
                 for (const node of group) {
@@ -6530,19 +6545,70 @@ if (!tmWebdiagControl.enabled) return;
                     slot.textContent = node.data;
                     const key = String(links.size);
                     slot.dataset.unwallSlot = key;
-                    links.set(key, {node, original:node.data, last:node.data});
+                    links.set(key, {node, original:node.data, last:node.data, wanted:node.data});
                     if (slot !== line) line.append(slot);
                 }
                 view.append(line);
-                const parent = group[0].parentElement;
-                const anchor = parent.closest('p,h1,h2,h3,h4,h5,h6,li,figcaption,blockquote,div') || parent;
-                if (!anchors.has(anchor)) {
-                    anchors.set(anchor, line);
-                    visibility.observe(anchor);
-                }
             }
-            // Only text writes, only to the original nodes. Never replay HTML,
-            // replace inline links or overwrite independent frame translations.
+            bindAnchors(groups);
+            const signature = groups.map(group => group.filter(node => node.data.trim()).length);
+            function apply(link) {
+                // Respect independent frame translations and new publisher text.
+                // A reset to the exact original is safe to replay, even if a
+                // native translator already translated the top-level mirror.
+                if (!source.contains(link.node) || link.node.data === link.wanted ||
+                    (link.node.data !== link.last && link.node.data !== link.original)) return;
+                link.node.data = link.last = link.wanted;
+            }
+            function reconnect(body = source) {
+                // A hydration pass may replace Text nodes (or the entire body)
+                // instead of editing them. Rebind only if every text slot still
+                // corresponds to the same original or previously applied text.
+                if (!body || body.querySelector('input[type=password]')) return false;
+                let next;
+                try { next = read(body.querySelector('main,article,[role=main]') || body); }
+                catch (_) { return false; }
+                const shapes = next.map(group => group.filter(node => node.data.trim()).length);
+                if (shapes.length !== signature.length || shapes.some((n,i) => n !== signature[i])) return false;
+                const nodes = next.flat().filter(node => node.data.trim());
+                const items = [...links.values()];
+                if (nodes.length !== items.length || nodes.some((node,i) =>
+                    node.data !== items[i].original && node.data !== items[i].last &&
+                    node.data !== items[i].wanted)) return false;
+                const changedDocument = source.ownerDocument !== body.ownerDocument;
+                source = body;
+                items.forEach((link,i) => { link.node = nodes[i]; apply(link); });
+                bindAnchors(next);
+                if (changedDocument) {
+                    try { scrollWindow?.removeEventListener('scroll', followScroll); } catch (_) {}
+                    scrollWindow = source.ownerDocument.defaultView;
+                    scrollWindow.addEventListener('scroll', followScroll, {passive:true});
+                    watchSource();
+                }
+                return true;
+            }
+            rebind = reconnect;
+            function watchSource() {
+                sourceObserver?.disconnect();
+                sourceObserver = new MutationObserver(() => {
+                    if (sourceTimer) return;
+                    // Yield between publisher and mirror observers. A page that
+                    // continually resets its text must not trap the browser in
+                    // an unbounded MutationObserver microtask loop.
+                    sourceTimer = setTimeout(() => {
+                        sourceTimer = null;
+                        if (!view || !source) return;
+                        const body = frame?.contentDocument?.body;
+                        if (body !== source) { check(); return; }
+                        if ([...links.values()].some(link => !source.contains(link.node))) reconnect();
+                        for (const link of links.values()) apply(link);
+                    }, 100);
+                });
+                sourceObserver.observe(source.ownerDocument, {subtree:true, childList:true, characterData:true});
+            }
+            watchSource();
+            // Only text writes, only to verified matching nodes. Never replay
+            // HTML, replace inline links or overwrite independent translations.
             observer = new MutationObserver(records => {
                 const changed = new Set();
                 function collect(node, descendants) {
@@ -6572,10 +6638,10 @@ if (!tmWebdiagControl.enabled) return;
                     const el = present.get(key);
                     if (!link || !el) continue;
                     const text = el.textContent;
-                    if (!el.isConnected || !link.node.isConnected || !text.trim() ||
-                        link.node.data !== link.last || text === link.last) continue;
+                    if (!el.isConnected || !text.trim()) continue;
                     if (text === link.original || /[\u3400-\u9fff]/.test(text)) {
-                        link.node.data = link.last = text;
+                        link.wanted = text;
+                        apply(link);
                     }
                 }
                 if (compact && view.getBoundingClientRect().bottom > window.innerHeight) fitMirror();
@@ -6598,6 +6664,7 @@ if (!tmWebdiagControl.enabled) return;
             if (!frame?.isConnected || path !== location.pathname) return sync();
             const body = frame.contentDocument?.body;
             if (view && source === body) return;
+            if (view && rebind?.(body)) return;
             if (view) reset();
             if (body && !body.querySelector('input[type=password]')) {
                 const root = body.querySelector('main,article,[role=main]') || body;
@@ -7933,6 +8000,8 @@ if (!tmWebdiagControl.enabled) return;
     }
 
     const skippedCopyTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+    const inlineTags = new Set(['A', 'ABBR', 'B', 'BDI', 'BDO', 'CITE', 'DEL', 'DFN', 'EM', 'I',
+        'INS', 'MARK', 'Q', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'WBR']);
     const skippedTranslationTags = new Set(['PRE', 'CODE', 'KBD', 'SAMP', 'TT']);
     function copyTranslatableBlock(source, replacedAncestor = false, ignoreTranslateAttribute = false) {
         const changeTag = skippedTranslationTags.has(source.tagName);
@@ -8592,7 +8661,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.82"});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.84"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -10515,11 +10584,11 @@ if (!tmWebdiagControl.enabled) return;
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-31_1.0.82" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-31_1.0.84" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-31_1.0.82";
+        const installedVersion = "2026-12-31_1.0.84";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {

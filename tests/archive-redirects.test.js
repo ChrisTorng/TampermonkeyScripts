@@ -38,10 +38,11 @@ test('Wayback fallback uses original, including queries',()=>{
  assert.deepEqual(navigate(ia,other),['https://web.archive.org/'+other]);
 });
 test('never reapply on traversal or reload of the same entry',()=>{
- for(const [script,url] of [[ia,'https://www.bbc.com/story'],[at,originals[1]]]){
+ for(const [script,url,marker] of [[ia,'https://www.bbc.com/story','tmArticleSource'],[at,originals[1],'tmArticleRedirect']]){
   assert.deepEqual(navigate(script,url,'back_forward'),[]);
-  assert.deepEqual(navigate(script,url,'reload',{tmArticleSource:url}),[]);
+  assert.deepEqual(navigate(script,url,'reload',{[marker]:url}),[]);
   assert.equal(navigate(script,url).length,1);
+  if(script===at) assert.equal(navigate(script,url,'reload',{tmArticleSource:url}).length,1);
  }
 });
 test('reader home, authentication, and unrelated hosts',()=>{

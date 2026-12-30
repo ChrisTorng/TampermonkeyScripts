@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ArchiveToday Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-28_1.2.15
+// @version      2026-12-31_1.2.17
 // @description  Open listed articles in UnWall with Archive.today as the original fallback.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -103,7 +103,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"ArchiveToday Redirect","version":"2026-12-28_1.2.15","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"ArchiveToday Redirect","version":"2026-12-31_1.2.17","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -125,20 +125,51 @@ if (!tmWebdiagControl.enabled) return;
             u.pathname !== '/' && !/^\/(?:login|signin|sign-in|account|auth|oauth|checkout|subscribe|settings|logout|password)(?:\/|$)/i.test(u.pathname) &&
             !/[?&](?:token|access_token|code|password|session|signature|key)=/i.test(u.search);
     }
-    function redirectOnce(target) {
-        const source = window.location.href;
+    function redirectOnce() {
         const history = window.history;
-        if (window.self !== window.top || history.state?.tmArticleSource === source ||
+        if (window.self !== window.top || history.state?.tmArticleRedirect === window.location.href ||
             window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') return;
-        // Assign only after load, otherwise Chromium can replace the publisher entry.
-        try { history.replaceState({...history.state, tmArticleSource:source}, '', source); } catch {}
-        let left = false;
-        window.addEventListener('pagehide', () => { left = true; }, {once:true});
+        let left = false, timer;
+        const cancel = () => { if (timer !== undefined) window.clearTimeout(timer); };
+        window.addEventListener('pagehide', () => { left = true; cancel(); }, {once:true});
         const go = () => {
-            if (!left && window.location.href === source) window.location.assign(target);
+            cancel();
+            if (left) return;
+            // Publishers can normalize query parameters while loading. Resolve
+            // the actual current URL, and do not mark an unfinished navigation.
+            const u = new URL(window.location.href);
+            u.hash = '';
+            if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
+            const target = useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8)
+                : 'https://archive.is/submit/?url=' + encodeURIComponent(u.href);
+            const source = window.location.href;
+            const state = {...history.state, tmArticleRedirect:source};
+            // Chromium replaces the initial entry when navigation starts
+            // before load. Reserve a same-URL entry and replace just that
+            // entry, so a stalled resource cannot lose the original page.
+            if (document.readyState !== 'complete') {
+                try {
+                    history.replaceState(state, '', source);
+                    history.pushState(state, '', source);
+                } catch (_) { return; } // Normal load can still retry.
+                left = true;
+                window.location.replace(target);
+            } else {
+                try { history.replaceState(state, '', source); } catch (_) {}
+                left = true;
+                window.location.assign(target);
+            }
         };
+        // Wait for the normal load first to retain native history, but do not
+        // let a stalled media/analytics request prevent navigation forever.
+        const ready = () => { timer = window.setTimeout(go, 2000); };
         if (document.readyState === 'complete') go();
-        else window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
+        else {
+            window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
+            if (document.readyState === 'loading')
+                document.addEventListener('DOMContentLoaded', ready, {once:true});
+            else ready();
+        }
     }
     const hostname = window.location.hostname;
     if (hostname === 'archive.is' ||
@@ -169,8 +200,7 @@ if (!tmWebdiagControl.enabled) return;
     const u = new URL(window.location.href);
     u.hash = '';
     if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
-    redirectOnce(useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8)
-        : 'https://archive.is/submit/?url=' + encodeURIComponent(u.href));
+    redirectOnce();
 })();
 
 })();
