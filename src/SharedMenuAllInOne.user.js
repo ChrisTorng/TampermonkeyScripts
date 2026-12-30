@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-29_1.0.80
+// @version      2026-12-30_1.0.81
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -112,7 +112,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-29_1.0.80","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-30_1.0.81","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -121,7 +121,7 @@ if (!tmWebdiagControl.enabled) return;
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-29_1.0.80";
+        const id = "tm-shared-menu-build-" + "2026-12-30_1.0.81";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -229,7 +229,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-28_1.3.31","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-29_1.0.80"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-30_1.3.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-30_1.0.81"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -924,28 +924,8 @@ if (!tmWebdiagControl.enabled) return;
             u.pathname !== '/' && !/^\/(?:login|signin|sign-in|account|auth|oauth|checkout|subscribe|settings|logout|password)(?:\/|$)/i.test(u.pathname) &&
             !/[?&](?:token|access_token|code|password|session|signature|key)=/i.test(u.search);
     }
-    function redirectOnce(target) {
-        const source = window.location.href;
-        const history = window.history;
-        if (window.self !== window.top || history.state?.tmArticleSource === source ||
-            window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') return;
-        // Assign only after load, otherwise Chromium can replace the publisher entry.
-        try { history.replaceState({...history.state, tmArticleSource:source}, '', source); } catch {}
-        let left = false;
-        window.addEventListener('pagehide', () => { left = true; }, {once:true});
-        const go = () => {
-            if (!left && window.location.href === source) window.location.assign(target);
-        };
-        if (document.readyState === 'complete') go();
-        else window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
-    }
-
-    const current = new URL(window.location.href);
-    // Existing two scripts own their original publisher domains.
-    const waybackHosts = new Set('fortune.com nautil.us www.australiangeographic.com.au www.bbc.com www.cnbc.com www.lrb.co.uk www.scientificamerican.com www.rawstory.com www.scmp.com www.smh.com.au www.thetimes.com www.theverge.com www.washingtonpost.com'.split(' '));
-    if (!archiveTodayHosts.has(hostname) && !waybackHosts.has(hostname) && useUnwall(current)) {
-        redirectOnce('https://unwall.app/' + current.href.slice(8).split('#')[0]);
-    }
+    // The directory is only a manual-reader capability list.
+    // ArchiveToday and InternetArchive own their legacy automatic routes.
     function nextReader(href) {
         let u = new URL(href);
         const reader = u.hostname === 'unwall.app';
@@ -1140,7 +1120,12 @@ if (!tmWebdiagControl.enabled) return;
         goButton.textContent = '→';
         const destination = nextReader(window.location.href);
         if (!destination) return;
-        goButton.title = new URL(destination).hostname;
+        const readerHost = new URL(destination).hostname;
+        goButton.title = readerHost === 'unwall.app' ? 'Unwall supported — open reader' : readerHost;
+        if (readerHost === 'unwall.app') {
+            // Override the shared menu's border reset without changing its size.
+            goButton.style.setProperty('border', '2px solid #75d8ff', 'important');
+        }
         goButton.addEventListener('click', () => {
             const target = nextReader(window.location.href);
             if (target) window.location.assign(target);
@@ -1240,7 +1225,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"InternetArchive Redirect","version":"2026-12-28_1.5.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-29_1.0.80"});
+})({"name":"InternetArchive Redirect","version":"2026-12-28_1.5.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-30_1.0.81"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -2088,7 +2073,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-29_1.0.80"});
+})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-30_1.0.81"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -4011,7 +3996,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-29_1.0.80"});
+})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-30_1.0.81"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -4968,7 +4953,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-28_1.5.73","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-29_1.0.80"});
+})({"name":"Translate Preformatted Text","version":"2026-12-28_1.5.73","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-30_1.0.81"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -8552,7 +8537,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-29_1.0.80"});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-30_1.0.81"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -10475,11 +10460,11 @@ if (!tmWebdiagControl.enabled) return;
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-29_1.0.80" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-30_1.0.81" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-29_1.0.80";
+        const installedVersion = "2026-12-30_1.0.81";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
