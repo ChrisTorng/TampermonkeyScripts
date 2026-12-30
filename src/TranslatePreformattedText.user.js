@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-28_1.5.73
+// @version      2026-12-31_1.5.74
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Mirror browser translations into Unwall articles.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-28_1.5.73","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.74","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1549,6 +1549,8 @@ if (!tmWebdiagControl.enabled) return;
         const ignored = 'script,style,template,noscript,svg,canvas,iframe,form,input,textarea,select,button,nav,footer,[contenteditable],[hidden],[aria-hidden="true"],[translate="no"],.notranslate';
         const blocks = /^(ADDRESS|ARTICLE|BLOCKQUOTE|BR|DIV|FIGCAPTION|FIGURE|H[1-6]|HEADER|LI|MAIN|P|SECTION|TR)$/;
         let frame, path, timer, deadline, source, view, observer, scrollWindow, raf, backing;
+        let compact = false;
+        const mirrorStyle = 'position:fixed;inset:0;z-index:-1;pointer-events:none;user-select:none;overflow:hidden;font:18px/1.6 system-ui';
         function retireOverlay() {
             const toggle = document.getElementById('tm-unwall-toggle');
             if (!toggle) return;
@@ -1586,10 +1588,10 @@ if (!tmWebdiagControl.enabled) return;
         let visibility, anchors;
         const nearby = new Set();
         function followScroll() {
-            if (raf || !view) return;
+            if (raf || !view || compact) return;
             raf = requestAnimationFrame(() => {
                 raf = 0;
-                if (!view || !source) return;
+                if (!view || !source || compact) return;
                 const focus = scrollWindow.innerHeight * 0.32;
                 let best = Infinity, top;
                 for (const element of nearby) {
@@ -1606,6 +1608,33 @@ if (!tmWebdiagControl.enabled) return;
                 if (top !== undefined && Math.abs(top - view.scrollTop) > 1) view.scrollTop = top;
             });
         }
+        // Mobile translation can process only the viewport of a clipped,
+        // independently scrolling mirror. Keep short articles fully within
+        // that viewport without changing the visible publisher frame.
+        // Larger documents retain the existing paragraph-aligned scroll mode.
+        function fitMirror() {
+            if (!view) return;
+            const width = window.innerWidth, height = window.innerHeight;
+            compact = false;
+            if (view.children.length <= 500 && width > 0 && height > 0) {
+                for (const line of view.children) line.style.margin = '0';
+                for (const scale of [1, 0.8, 0.6, 0.5, 0.4, 0.3, 0.25]) {
+                    view.style.cssText = mirrorStyle + ';inset:0 auto auto 0;overflow:visible;' +
+                        'width:' + Math.floor(width / scale) + 'px;height:auto;max-height:none;' +
+                        'transform-origin:top left;transform:scale(' + scale + ')';
+                    if (view.getBoundingClientRect().bottom <= height * 0.95) {
+                        compact = true;
+                        view.dataset.unwallLayout = 'compact';
+                        view.scrollTop = 0;
+                        return;
+                    }
+                }
+            }
+            for (const line of view.children) line.style.removeProperty('margin');
+            view.style.cssText = mirrorStyle;
+            view.dataset.unwallLayout = 'scroll';
+            followScroll();
+        }
         function reset() {
             clearTimeout(timer);
             cancelAnimationFrame(raf);
@@ -1615,9 +1644,11 @@ if (!tmWebdiagControl.enabled) return;
             nearby.clear();
             visibility = anchors = null;
             try { scrollWindow?.removeEventListener('scroll', followScroll); } catch (_) {}
+            window.removeEventListener('resize', fitMirror);
             view?.remove();
             backing?.remove();
             view = source = observer = scrollWindow = null;
+            compact = false;
         }
         function mount(groups) {
             view = document.createElement('article');
@@ -1626,8 +1657,8 @@ if (!tmWebdiagControl.enabled) return;
             view.lang = 'en';
             view.translate = true;
             view.setAttribute('aria-hidden', 'true');
-            view.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;user-select:none;overflow:hidden;font:18px/1.6 system-ui';
-            const links = new WeakMap();
+            view.style.cssText = mirrorStyle;
+            const links = new Map();
             anchors = new WeakMap();
             visibility = new IntersectionObserver(entries => {
                 for (const entry of entries) {
@@ -1645,7 +1676,9 @@ if (!tmWebdiagControl.enabled) return;
                     }
                     const slot = group.length === 1 ? line : document.createElement('span');
                     slot.textContent = node.data;
-                    links.set(slot, {node, original:node.data, last:node.data});
+                    const key = String(links.size);
+                    slot.dataset.unwallSlot = key;
+                    links.set(key, {node, original:node.data, last:node.data});
                     if (slot !== line) line.append(slot);
                 }
                 view.append(line);
@@ -1660,13 +1693,32 @@ if (!tmWebdiagControl.enabled) return;
             // replace inline links or overwrite independent frame translations.
             observer = new MutationObserver(records => {
                 const changed = new Set();
-                for (const record of records) {
-                    let el = record.target;
-                    while (el && el !== view && !links.has(el)) el = el.parentNode;
-                    if (links.has(el)) changed.add(el);
+                function collect(node, descendants) {
+                    const el = node.nodeType === 1 ? node : node.parentElement;
+                    if (!el || !view.contains(el)) return;
+                    const slot = el.closest('[data-unwall-slot]');
+                    if (slot && view.contains(slot)) changed.add(slot.dataset.unwallSlot);
+                    if (descendants) for (const child of el.querySelectorAll('[data-unwall-slot]')) {
+                        changed.add(child.dataset.unwallSlot);
+                    }
                 }
-                for (const el of changed) {
-                    const link = links.get(el);
+                for (const record of records) {
+                    collect(record.target, false);
+                    // Native translators may clone a span or wrap a whole
+                    // paragraph in a new FONT. Resolve preserved slot IDs
+                    // rather than relying on the original element identity.
+                    for (const node of record.addedNodes || []) collect(node, true);
+                }
+                if (!changed.size) return;
+                const present = new Map();
+                for (const el of view.querySelectorAll('[data-unwall-slot]')) {
+                    const key = el.dataset.unwallSlot;
+                    if (changed.has(key)) present.set(key, present.has(key) ? null : el);
+                }
+                for (const key of changed) {
+                    const link = links.get(key);
+                    const el = present.get(key);
+                    if (!link || !el) continue;
                     const text = el.textContent;
                     if (!el.isConnected || !link.node.isConnected || !text.trim() ||
                         link.node.data !== link.last || text === link.last) continue;
@@ -1674,7 +1726,8 @@ if (!tmWebdiagControl.enabled) return;
                         link.node.data = link.last = text;
                     }
                 }
-                if (changed.size) followScroll();
+                if (compact && view.getBoundingClientRect().bottom > window.innerHeight) fitMirror();
+                else followScroll();
             });
             observer.observe(view, {subtree:true, childList:true, characterData:true});
             // The frame can be transparent. Paint a blank backing above the
@@ -1682,6 +1735,8 @@ if (!tmWebdiagControl.enabled) return;
             backing = document.createElement('div');
             backing.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;background:Canvas;color-scheme:light dark';
             document.body.append(view, backing);
+            fitMirror();
+            window.addEventListener('resize', fitMirror, {passive:true});
             scrollWindow = source.ownerDocument.defaultView;
             scrollWindow.addEventListener('scroll', followScroll, {passive:true});
             followScroll();
