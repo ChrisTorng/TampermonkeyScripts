@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-31_1.5.74
+// @version      2026-12-31_1.5.75
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Mirror browser translations into Unwall articles.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.74","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.75","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1548,7 +1548,7 @@ if (!tmWebdiagControl.enabled) return;
         const selector = 'iframe[title="Article content"]:not([src]):not([srcdoc])';
         const ignored = 'script,style,template,noscript,svg,canvas,iframe,form,input,textarea,select,button,nav,footer,[contenteditable],[hidden],[aria-hidden="true"],[translate="no"],.notranslate';
         const blocks = /^(ADDRESS|ARTICLE|BLOCKQUOTE|BR|DIV|FIGCAPTION|FIGURE|H[1-6]|HEADER|LI|MAIN|P|SECTION|TR)$/;
-        let frame, path, timer, deadline, source, view, observer, scrollWindow, raf, backing;
+        let frame, path, timer, deadline, source, view, observer, sourceObserver, rebind, scrollWindow, raf, backing;
         let compact = false;
         const mirrorStyle = 'position:fixed;inset:0;z-index:-1;pointer-events:none;user-select:none;overflow:hidden;font:18px/1.6 system-ui';
         function retireOverlay() {
@@ -1640,6 +1640,8 @@ if (!tmWebdiagControl.enabled) return;
             cancelAnimationFrame(raf);
             raf = 0;
             observer?.disconnect();
+            sourceObserver?.disconnect();
+            sourceObserver = rebind = null;
             visibility?.disconnect();
             nearby.clear();
             visibility = anchors = null;
@@ -1659,14 +1661,26 @@ if (!tmWebdiagControl.enabled) return;
             view.setAttribute('aria-hidden', 'true');
             view.style.cssText = mirrorStyle;
             const links = new Map();
-            anchors = new WeakMap();
-            visibility = new IntersectionObserver(entries => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting) nearby.add(entry.target);
-                    else nearby.delete(entry.target);
-                }
-                followScroll();
-            }, {root:source.ownerDocument, rootMargin:'100% 0px'});
+            function bindAnchors(currentGroups) {
+                visibility?.disconnect();
+                nearby.clear();
+                anchors = new WeakMap();
+                visibility = new IntersectionObserver(entries => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting) nearby.add(entry.target);
+                        else nearby.delete(entry.target);
+                    }
+                    followScroll();
+                }, {root:source.ownerDocument, rootMargin:'100% 0px'});
+                currentGroups.forEach((group, index) => {
+                    const parent = group[0].parentElement;
+                    const anchor = parent.closest('p,h1,h2,h3,h4,h5,h6,li,figcaption,blockquote,div') || parent;
+                    if (!anchors.has(anchor)) {
+                        anchors.set(anchor, view.children[index]);
+                        visibility.observe(anchor);
+                    }
+                });
+            }
             for (const group of groups) {
                 const line = document.createElement('p');
                 for (const node of group) {
@@ -1678,19 +1692,63 @@ if (!tmWebdiagControl.enabled) return;
                     slot.textContent = node.data;
                     const key = String(links.size);
                     slot.dataset.unwallSlot = key;
-                    links.set(key, {node, original:node.data, last:node.data});
+                    links.set(key, {node, original:node.data, last:node.data, wanted:node.data});
                     if (slot !== line) line.append(slot);
                 }
                 view.append(line);
-                const parent = group[0].parentElement;
-                const anchor = parent.closest('p,h1,h2,h3,h4,h5,h6,li,figcaption,blockquote,div') || parent;
-                if (!anchors.has(anchor)) {
-                    anchors.set(anchor, line);
-                    visibility.observe(anchor);
-                }
             }
-            // Only text writes, only to the original nodes. Never replay HTML,
-            // replace inline links or overwrite independent frame translations.
+            bindAnchors(groups);
+            const signature = groups.map(group => group.filter(node => node.data.trim()).length);
+            function apply(link) {
+                // Respect independent frame translations and new publisher text.
+                // A reset to the exact original is safe to replay, even if a
+                // native translator already translated the top-level mirror.
+                if (!source.contains(link.node) || link.node.data === link.wanted ||
+                    (link.node.data !== link.last && link.node.data !== link.original)) return;
+                link.node.data = link.last = link.wanted;
+            }
+            function reconnect(body = source) {
+                // A hydration pass may replace Text nodes (or the entire body)
+                // instead of editing them. Rebind only if every text slot still
+                // corresponds to the same original or previously applied text.
+                if (!body || body.querySelector('input[type=password]')) return false;
+                let next;
+                try { next = read(body.querySelector('main,article,[role=main]') || body); }
+                catch (_) { return false; }
+                const shapes = next.map(group => group.filter(node => node.data.trim()).length);
+                if (shapes.length !== signature.length || shapes.some((n,i) => n !== signature[i])) return false;
+                const nodes = next.flat().filter(node => node.data.trim());
+                const items = [...links.values()];
+                if (nodes.length !== items.length || nodes.some((node,i) =>
+                    node.data !== items[i].original && node.data !== items[i].last &&
+                    node.data !== items[i].wanted)) return false;
+                const changedDocument = source.ownerDocument !== body.ownerDocument;
+                source = body;
+                items.forEach((link,i) => { link.node = nodes[i]; apply(link); });
+                bindAnchors(next);
+                if (changedDocument) {
+                    try { scrollWindow?.removeEventListener('scroll', followScroll); } catch (_) {}
+                    scrollWindow = source.ownerDocument.defaultView;
+                    scrollWindow.addEventListener('scroll', followScroll, {passive:true});
+                    watchSource();
+                }
+                return true;
+            }
+            rebind = reconnect;
+            function watchSource() {
+                sourceObserver?.disconnect();
+                sourceObserver = new MutationObserver(() => {
+                    const body = frame?.contentDocument?.body;
+                    if (body !== source) { check(); return; }
+                    // Writes by this observer produce at most one no-op delivery.
+                    if ([...links.values()].some(link => !source.contains(link.node))) reconnect();
+                    for (const link of links.values()) apply(link);
+                });
+                sourceObserver.observe(source.ownerDocument, {subtree:true, childList:true, characterData:true});
+            }
+            watchSource();
+            // Only text writes, only to verified matching nodes. Never replay
+            // HTML, replace inline links or overwrite independent translations.
             observer = new MutationObserver(records => {
                 const changed = new Set();
                 function collect(node, descendants) {
@@ -1720,10 +1778,10 @@ if (!tmWebdiagControl.enabled) return;
                     const el = present.get(key);
                     if (!link || !el) continue;
                     const text = el.textContent;
-                    if (!el.isConnected || !link.node.isConnected || !text.trim() ||
-                        link.node.data !== link.last || text === link.last) continue;
+                    if (!el.isConnected || !text.trim()) continue;
                     if (text === link.original || /[\u3400-\u9fff]/.test(text)) {
-                        link.node.data = link.last = text;
+                        link.wanted = text;
+                        apply(link);
                     }
                 }
                 if (compact && view.getBoundingClientRect().bottom > window.innerHeight) fitMirror();
@@ -1746,6 +1804,7 @@ if (!tmWebdiagControl.enabled) return;
             if (!frame?.isConnected || path !== location.pathname) return sync();
             const body = frame.contentDocument?.body;
             if (view && source === body) return;
+            if (view && rebind?.(body)) return;
             if (view) reset();
             if (body && !body.querySelector('input[type=password]')) {
                 const root = body.querySelector('main,article,[role=main]') || body;
@@ -3081,6 +3140,8 @@ if (!tmWebdiagControl.enabled) return;
     }
 
     const skippedCopyTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+    const inlineTags = new Set(['A', 'ABBR', 'B', 'BDI', 'BDO', 'CITE', 'DEL', 'DFN', 'EM', 'I',
+        'INS', 'MARK', 'Q', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'WBR']);
     const skippedTranslationTags = new Set(['PRE', 'CODE', 'KBD', 'SAMP', 'TT']);
     function copyTranslatableBlock(source, replacedAncestor = false, ignoreTranslateAttribute = false) {
         const changeTag = skippedTranslationTags.has(source.tagName);

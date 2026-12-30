@@ -59,6 +59,12 @@ jobs:
         env:
           CONTROL_BROWSER_BIN: google-chrome
         run: node --test scripts/test-github-translation-browser.js scripts/test-formatted-translation-browser.js scripts/test-unwall-mirror-browser.js
+      - name: Playwright Unwall reversion and navigation replay (baseline versus fixed)
+        env:
+          UNWALL_CHROME: google-chrome
+        run: |
+          python -m pip install playwright==1.56.0
+          node --test scripts/test-unwall-replay-playwright.js
       - name: Test shared menu, safe translation and GM update tabs
         run: node --test scripts/test-floating-menu.js scripts/test-translate-preformatted-text.js scripts/test-bulk-update-gm.js scripts/test-force-dark-mode.js
       - name: Test image OCR layout, pixel bounds and CSS scroll anchoring
