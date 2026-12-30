@@ -58,7 +58,7 @@ jobs:
       - name: Test preformatted translation layout in Chromium
         env:
           CONTROL_BROWSER_BIN: google-chrome
-        run: node --test scripts/test-github-translation-browser.js scripts/test-formatted-translation-browser.js
+        run: node --test scripts/test-github-translation-browser.js scripts/test-formatted-translation-browser.js scripts/test-unwall-mirror-browser.js
       - name: Test shared menu, safe translation and GM update tabs
         run: node --test scripts/test-floating-menu.js scripts/test-translate-preformatted-text.js scripts/test-bulk-update-gm.js scripts/test-force-dark-mode.js
       - name: Test image OCR layout, pixel bounds and CSS scroll anchoring

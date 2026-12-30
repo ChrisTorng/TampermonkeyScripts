@@ -4,6 +4,7 @@
 - `N/A`: reference sample with no matching userscript behavior expected.
 
 # Unwall in-place translation
+- https://unwall.app/www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: LIMITED] (scripts/test-unwall-mirror-browser.js replays the reported 36-paragraph geometry using neutral text, verifies compact mirror bounds and cloned text-slot mapping; native Android Edge translation still needs manual verification.)
 - https://unwall.app/www.economist.com/interactive/1843/2026/09/18/cocaine-trafficking-sierra-leone [CONTENT_CLASS: VALID_ARTICLE_CONTENT] [TEST_STATUS: LIMITED] (scripts/test-unwall-reader.js checks original images, heading typography, inline links, scroll alignment around large figures, restoration and diagnostics after simulated translation edits in a dynamically written frame. Verify automatic translation on Android Edge separately.)
 
 # Fullscreen Game View

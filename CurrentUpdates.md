@@ -1,3 +1,8 @@
+## 2026-12-31 — Unwall mobile translation mirror
+
+- [All in One 2026-12-31_1.0.82](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-31_1.5.74](src/TranslatePreformattedText.user.js): fit short article text within the mobile translation viewport and preserve mappings when native translation clones slots; keep the original frame intact.
+- Also update [Archive Today 2026-12-28_1.2.15](src/ArchiveToday.user.js) if still on 1.2.14. Reload [the original NYTimes article](https://www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html): Unwall is preferred, Back restores the original. [Unwall test page](https://unwall.app/www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html): verify translation through the last paragraph in Android Edge.
+
 ## 2026-12-30 — Unwall manual reader for directory-only sites
 
 - [All in One 2026-12-30_1.0.81](src/SharedMenuAllInOne.user.js) or [All Go Internet Archive 2026-12-30_1.3.32](src/AllGoInternetArchive.user.js): keep automatic redirects limited to existing publisher scripts. A cyan border on the shared → indicates Unwall is the next manual destination.

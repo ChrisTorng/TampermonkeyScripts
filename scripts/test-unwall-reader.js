@@ -83,7 +83,8 @@ with sync_playwright() as p:
             t.wait_for_timeout(180)
             assert reader.evaluate("""(v,i)=>{
                 const rect=v.children[i+1].getBoundingClientRect();
-                return rect.top < v.clientHeight && rect.bottom > 0;
+                const height=v.dataset.unwallLayout==='compact' ? window.innerHeight : v.clientHeight;
+                return rect.top < height && rect.bottom > 0;
             }""",i), i
         t.evaluate('document.querySelector("iframe").remove()')
         assert reader.count()==0
