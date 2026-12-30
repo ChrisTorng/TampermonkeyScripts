@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ArchiveToday Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-31_1.2.16
+// @version      2026-12-31_1.2.17
 // @description  Open listed articles in UnWall with Archive.today as the original fallback.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -103,7 +103,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"ArchiveToday Redirect","version":"2026-12-31_1.2.16","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"ArchiveToday Redirect","version":"2026-12-31_1.2.17","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -142,11 +142,23 @@ if (!tmWebdiagControl.enabled) return;
             if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
             const target = useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8)
                 : 'https://archive.is/submit/?url=' + encodeURIComponent(u.href);
-            try {
-                history.replaceState({...history.state, tmArticleRedirect:window.location.href}, '', window.location.href);
-            } catch (_) {}
-            left = true;
-            window.location.assign(target);
+            const source = window.location.href;
+            const state = {...history.state, tmArticleRedirect:source};
+            // Chromium replaces the initial entry when navigation starts
+            // before load. Reserve a same-URL entry and replace just that
+            // entry, so a stalled resource cannot lose the original page.
+            if (document.readyState !== 'complete') {
+                try {
+                    history.replaceState(state, '', source);
+                    history.pushState(state, '', source);
+                } catch (_) { return; } // Normal load can still retry.
+                left = true;
+                window.location.replace(target);
+            } else {
+                try { history.replaceState(state, '', source); } catch (_) {}
+                left = true;
+                window.location.assign(target);
+            }
         };
         // Wait for the normal load first to retain native history, but do not
         // let a stalled media/analytics request prevent navigation forever.

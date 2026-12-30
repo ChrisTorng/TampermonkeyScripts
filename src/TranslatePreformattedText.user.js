@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-31_1.5.75
+// @version      2026-12-31_1.5.76
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Mirror browser translations into Unwall articles.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.75","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.76","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1548,7 +1548,7 @@ if (!tmWebdiagControl.enabled) return;
         const selector = 'iframe[title="Article content"]:not([src]):not([srcdoc])';
         const ignored = 'script,style,template,noscript,svg,canvas,iframe,form,input,textarea,select,button,nav,footer,[contenteditable],[hidden],[aria-hidden="true"],[translate="no"],.notranslate';
         const blocks = /^(ADDRESS|ARTICLE|BLOCKQUOTE|BR|DIV|FIGCAPTION|FIGURE|H[1-6]|HEADER|LI|MAIN|P|SECTION|TR)$/;
-        let frame, path, timer, deadline, source, view, observer, sourceObserver, rebind, scrollWindow, raf, backing;
+        let frame, path, timer, deadline, source, view, observer, sourceObserver, sourceTimer, rebind, scrollWindow, raf, backing;
         let compact = false;
         const mirrorStyle = 'position:fixed;inset:0;z-index:-1;pointer-events:none;user-select:none;overflow:hidden;font:18px/1.6 system-ui';
         function retireOverlay() {
@@ -1641,7 +1641,8 @@ if (!tmWebdiagControl.enabled) return;
             raf = 0;
             observer?.disconnect();
             sourceObserver?.disconnect();
-            sourceObserver = rebind = null;
+            clearTimeout(sourceTimer);
+            sourceTimer = sourceObserver = rebind = null;
             visibility?.disconnect();
             nearby.clear();
             visibility = anchors = null;
@@ -1738,11 +1739,18 @@ if (!tmWebdiagControl.enabled) return;
             function watchSource() {
                 sourceObserver?.disconnect();
                 sourceObserver = new MutationObserver(() => {
-                    const body = frame?.contentDocument?.body;
-                    if (body !== source) { check(); return; }
-                    // Writes by this observer produce at most one no-op delivery.
-                    if ([...links.values()].some(link => !source.contains(link.node))) reconnect();
-                    for (const link of links.values()) apply(link);
+                    if (sourceTimer) return;
+                    // Yield between publisher and mirror observers. A page that
+                    // continually resets its text must not trap the browser in
+                    // an unbounded MutationObserver microtask loop.
+                    sourceTimer = setTimeout(() => {
+                        sourceTimer = null;
+                        if (!view || !source) return;
+                        const body = frame?.contentDocument?.body;
+                        if (body !== source) { check(); return; }
+                        if ([...links.values()].some(link => !source.contains(link.node))) reconnect();
+                        for (const link of links.values()) apply(link);
+                    }, 100);
                 });
                 sourceObserver.observe(source.ownerDocument, {subtree:true, childList:true, characterData:true});
             }

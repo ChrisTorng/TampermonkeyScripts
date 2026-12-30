@@ -71,6 +71,20 @@ with sync_playwright() as p:
             expect(last).to_have_text('最後一段譯文')
             expect(link).to_have_text('連結譯文')
             assert link.get_attribute('href')=='#target'
+            # Repeated publisher resets must yield to the browser event loop.
+            frame.evaluate("""english=>{
+                const text=document.querySelector('p:last-child').firstChild;
+                window.resetCount=0;
+                window.resetObserver=new MutationObserver(()=>{
+                    if(text.data!==english){window.resetCount++;text.data=english;}
+                });
+                window.resetObserver.observe(text,{characterData:true});
+                text.data=english;
+            }""",english)
+            page.wait_for_timeout(700)
+            assert 1 <= frame.evaluate('resetCount') <= 8
+            frame.evaluate('resetObserver.disconnect()')
+            expect(last).to_have_text('最後一段譯文')
             # Independent translation and new publisher text are not overwritten.
             frame.evaluate("document.querySelector('a').firstChild.data='獨立更新'")
             page.wait_for_timeout(300)

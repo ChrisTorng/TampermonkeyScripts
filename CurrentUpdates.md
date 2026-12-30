@@ -1,7 +1,7 @@
 ## 2026-12-31 — Unwall frame reset and publisher navigation
 
-- [All in One 2026-12-31_1.0.83](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-31_1.5.75](src/TranslatePreformattedText.user.js): replay translated text after a matching frame reset; fix the undefined inline-tag check.
-- [Archive Today 2026-12-31_1.2.16](src/ArchiveToday.user.js): handle URL normalization and slow loads. [Original article](https://www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html) → [Unwall](https://unwall.app/www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html); Back returns to the original. Playwright replays the reported state with neutral DOM; native Android Edge remains unverified.
+- [All in One 2026-12-31_1.0.84](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-31_1.5.76](src/TranslatePreformattedText.user.js): replay translated text after a matching frame reset; fix the undefined inline-tag check.
+- [Archive Today 2026-12-31_1.2.17](src/ArchiveToday.user.js): handle URL normalization and slow loads. [Original article](https://www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html) → [Unwall](https://unwall.app/www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html); Back returns to the original. Playwright replays the reported state with neutral DOM; native Android Edge remains unverified.
 
 ## 2026-12-31 — Unwall mobile translation mirror
 
