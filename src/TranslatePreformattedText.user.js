@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Translate Preformatted Text
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts
-// @version      2026-12-31_1.5.76
+// @version      2026-12-31_1.5.77
 // @description  Translate formatted prose without losing layout, unblock readable articles with root or meta translation opt-outs, and correct misleading English language labels. Mirror browser translations into Unwall articles.
 // @author       Chris Torng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -101,7 +101,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.76","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
+})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.77","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1662,6 +1662,7 @@ if (!tmWebdiagControl.enabled) return;
             view.setAttribute('aria-hidden', 'true');
             view.style.cssText = mirrorStyle;
             const links = new Map();
+            let records = [], nextKey = 0;
             function bindAnchors(currentGroups) {
                 visibility?.disconnect();
                 nearby.clear();
@@ -1682,8 +1683,9 @@ if (!tmWebdiagControl.enabled) return;
                     }
                 });
             }
-            for (const group of groups) {
+            function makeRecord(group) {
                 const line = document.createElement('p');
+                const items = [];
                 for (const node of group) {
                     if (!node.data.trim()) {
                         line.append(node.data);
@@ -1691,15 +1693,18 @@ if (!tmWebdiagControl.enabled) return;
                     }
                     const slot = group.length === 1 ? line : document.createElement('span');
                     slot.textContent = node.data;
-                    const key = String(links.size);
+                    const key = String(nextKey++);
                     slot.dataset.unwallSlot = key;
-                    links.set(key, {node, original:node.data, last:node.data, wanted:node.data});
+                    const link = {key, node, original:node.data, last:node.data, wanted:node.data};
+                    links.set(key, link);
+                    items.push(link);
                     if (slot !== line) line.append(slot);
                 }
-                view.append(line);
+                return {line, items};
             }
+            records = groups.map(makeRecord);
+            for (const record of records) view.append(record.line);
             bindAnchors(groups);
-            const signature = groups.map(group => group.filter(node => node.data.trim()).length);
             function apply(link) {
                 // Respect independent frame translations and new publisher text.
                 // A reset to the exact original is safe to replay, even if a
@@ -1709,23 +1714,80 @@ if (!tmWebdiagControl.enabled) return;
                 link.node.data = link.last = link.wanted;
             }
             function reconnect(body = source) {
-                // A hydration pass may replace Text nodes (or the entire body)
-                // instead of editing them. Rebind only if every text slot still
-                // corresponds to the same original or previously applied text.
+                // A reader can mount before its publisher inserts the long
+                // article paragraphs. Reconcile the live text groups, not
+                // just detached nodes or an identical old group signature.
                 if (!body || body.querySelector('input[type=password]')) return false;
                 let next;
                 try { next = read(body.querySelector('main,article,[role=main]') || body); }
                 catch (_) { return false; }
-                const shapes = next.map(group => group.filter(node => node.data.trim()).length);
-                if (shapes.length !== signature.length || shapes.some((n,i) => n !== signature[i])) return false;
-                const nodes = next.flat().filter(node => node.data.trim());
-                const items = [...links.values()];
-                if (nodes.length !== items.length || nodes.some((node,i) =>
-                    node.data !== items[i].original && node.data !== items[i].last &&
-                    node.data !== items[i].wanted)) return false;
+                if (!next.length) return false;
+                const byNode = new Map(), byText = new Map();
+                for (const record of records) {
+                    const first = record.items[0];
+                    if (!first) continue;
+                    byNode.set(first.node, record);
+                    for (const value of new Set([first.original, first.last, first.wanted])) {
+                        if (!byText.has(value)) byText.set(value, []);
+                        byText.get(value).push(record);
+                    }
+                }
+                const used = new Set(), chosen = [];
+                for (const group of next) {
+                    const nodes = group.filter(node => node.data.trim());
+                    const matches = record => record && !used.has(record) &&
+                        record.items.length === nodes.length &&
+                        record.items.every((link,i) => nodes[i] === link.node ||
+                            nodes[i].data === link.original || nodes[i].data === link.last ||
+                            nodes[i].data === link.wanted);
+                    let record = byNode.get(nodes[0]);
+                    if (!matches(record)) {
+                        const candidates = (byText.get(nodes[0]?.data) || []).filter(matches);
+                        record = candidates.length === 1 ? candidates[0] : null;
+                    }
+                    if (record) used.add(record);
+                    chosen.push({group, nodes, record});
+                }
+                // A temporary blank/replaced document must not erase the
+                // mirror. The normal frame loader can retry once content exists.
+                if (!used.size && body !== source) return false;
+                // A native translator can wrap or clone slots. Locate each
+                // retained line by its stable slot ID before moving anything.
+                const slotLines = new Map();
+                for (const slot of view.querySelectorAll('[data-unwall-slot]')) {
+                    let top = slot;
+                    while (top.parentElement && top.parentElement !== view) top = top.parentElement;
+                    if (top.parentElement === view) slotLines.set(slot.dataset.unwallSlot, top);
+                }
+                const retained = new Set();
+                for (const item of chosen) if (item.record) {
+                    const line = slotLines.get(item.record.items[0]?.key) ||
+                        (item.record.line.parentElement === view ? item.record.line : null);
+                    if (!line || retained.has(line)) return false;
+                    retained.add(line);
+                    item.record.line = line;
+                }
                 const changedDocument = source.ownerDocument !== body.ownerDocument;
+                const structureChanged = chosen.length !== records.length ||
+                    chosen.some((item,i) => item.record !== records[i]);
                 source = body;
-                items.forEach((link,i) => { link.node = nodes[i]; apply(link); });
+                for (const record of records) if (!used.has(record)) {
+                    for (const link of record.items) links.delete(link.key);
+                }
+                records = chosen.map(item => {
+                    const record = item.record || makeRecord(item.group);
+                    record.items.forEach((link,i) => { link.node = item.nodes[i]; apply(link); });
+                    return record;
+                });
+                if (structureChanged) {
+                    const keep = new Set(records.map(record => record.line));
+                    for (const line of [...view.children]) if (!keep.has(line)) line.remove();
+                    records.forEach((record,i) => {
+                        const current = view.children[i];
+                        if (current !== record.line) view.insertBefore(record.line, current || null);
+                    });
+                    fitMirror();
+                }
                 bindAnchors(next);
                 if (changedDocument) {
                     try { scrollWindow?.removeEventListener('scroll', followScroll); } catch (_) {}
@@ -1738,7 +1800,12 @@ if (!tmWebdiagControl.enabled) return;
             rebind = reconnect;
             function watchSource() {
                 sourceObserver?.disconnect();
-                sourceObserver = new MutationObserver(() => {
+                let structureChanged = false;
+                sourceObserver = new MutationObserver(mutations => {
+                    const root = source?.querySelector('main,article,[role=main]') || source;
+                    if (mutations.some(record => record.type === 'childList' &&
+                        (root?.contains(record.target) || record.target.contains?.(root))))
+                        structureChanged = true;
                     if (sourceTimer) return;
                     // Yield between publisher and mirror observers. A page that
                     // continually resets its text must not trap the browser in
@@ -1748,7 +1815,10 @@ if (!tmWebdiagControl.enabled) return;
                         if (!view || !source) return;
                         const body = frame?.contentDocument?.body;
                         if (body !== source) { check(); return; }
-                        if ([...links.values()].some(link => !source.contains(link.node))) reconnect();
+                        const needsReconcile = structureChanged ||
+                            [...links.values()].some(link => !source.contains(link.node));
+                        structureChanged = false;
+                        if (needsReconcile) reconnect();
                         for (const link of links.values()) apply(link);
                     }, 100);
                 });

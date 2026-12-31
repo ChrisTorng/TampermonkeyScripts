@@ -100,6 +100,54 @@ with sync_playwright() as p:
             print(mode+': reset repaired; link, independent changes and Show original preserved',flush=True)
         page.close()
 
+    # Replay the reported Economist shape: an initial reader with headings,
+    # captions and related links, followed by 14 long article paragraphs.
+    # Use only observed lengths, not article content or external requests.
+    economist='https://unwall.app/www.economist.com/business/2026/12/29/surging-electricity-investment-is-transforming-life-in-the-global-south'
+    reported_base='f43dd6723236b2b4ef1251d06da113e3de7acc95'
+    for mode in ('baseline','fixed','bundle'):
+        page=browser.new_page(viewport={'width':288,'height':432},is_mobile=True,has_touch=True)
+        page.add_init_script(gm)
+        source=subprocess.check_output(['git','show',reported_base+':src/TranslatePreformattedText.user.js'],text=True) if mode=='baseline' else current('SharedMenuAllInOne' if mode=='bundle' else 'TranslatePreformattedText')
+        page.add_init_script(source)
+        page.route('**/*',lambda route:route.fulfill(body=shell,content_type='text/html'))
+        page.goto(economist)
+        page.evaluate("""()=>{
+            const doc=document.querySelector('iframe').contentDocument;
+            doc.open();
+            doc.write('<html lang="en"><main><h1>Early fictional headline</h1><p>'+('Early reader caption sample. '.repeat(12))+'</p><div id="article"></div><p>'+('Related article sample words. '.repeat(24))+'</p></main></html>');
+            doc.close();
+        }""")
+        mirror=page.locator('#tm-unwall-reader')
+        expect(mirror).to_have_count(1,timeout=5000)
+        frame=page.frames[1]
+        mirror.evaluate("v=>v.children[0].textContent='已翻譯標題'")
+        expect(frame.locator('h1')).to_have_text('已翻譯標題')
+        frame.evaluate("""lengths=>{
+            const host=document.querySelector('#article');
+            for (const [i,n] of lengths.entries()) {
+                const p=document.createElement('p');
+                p.textContent=('Neutral late article paragraph '+i+'. ').repeat(Math.ceil(n/30)).slice(0,n);
+                host.append(p);
+            }
+        }""",[462,707,462,458,239,403,516,468,369,423,479,632,314,312])
+        page.wait_for_timeout(900)
+        if mode=='baseline':
+            assert mirror.locator('p').count()==3, 'baseline must retain stale early mirror'
+            assert 'Neutral late article paragraph' in frame.locator('#article p').first.inner_text()
+            print('BASELINE Economist: 14 live paragraphs missing from translated mirror',flush=True)
+        else:
+            expect(mirror.locator('p')).to_have_count(17)
+            expect(frame.locator('h1')).to_have_text('已翻譯標題')
+            # Emulate browser translation of newly inserted slots; preserve old
+            # translated text and all original nodes rather than rewriting HTML.
+            mirror.evaluate("""v=>{for(let i=2;i<16;i++)v.children[i].textContent='後載文章的譯文'+i}""")
+            expect(frame.locator('#article p').first).to_have_text('後載文章的譯文2')
+            expect(frame.locator('#article p').last).to_have_text('後載文章的譯文15')
+            expect(frame.locator('h1')).to_have_text('已翻譯標題')
+            print(mode+': late paragraphs enter existing mirror, old translations survive',flush=True)
+        page.close()
+
     for mode in ('baseline','fixed'):
         for scenario in ('normal','canonical','slow'):
             page = browser.new_page()
@@ -138,6 +186,39 @@ with sync_playwright() as p:
                     page.goto(original,wait_until='domcontentloaded')
                     page.wait_for_url(target,timeout=5000)
                 print(mode+': '+scenario+' navigation / Back / Forward passed',flush=True)
+            page.close()
+    original='https://www.washingtonpost.com/nation/2026/12/30/california-is-giving-customers-right-speak-human/'
+    unwall='https://unwall.app/'+original.removeprefix('https://')
+    for mode in ('baseline','fixed','bundle'):
+        for scenario in ('canonical','slow'):
+            page=browser.new_page()
+            page.add_init_script(gm)
+            source=subprocess.check_output(['git','show',reported_base+':src/InternetArchive.user.js'],text=True) if mode=='baseline' else current('SharedMenuAllInOne' if mode=='bundle' else 'InternetArchive')
+            # Bundle may run its reader logic on the synthetic destination, so
+            # inject only on the publisher URL.
+            page.add_init_script("if(location.hostname==='www.washingtonpost.com'){\n"+source+"\n}")
+            def mock_wp(route):
+                url=route.request.url
+                if url.endswith('/slow.png'): return
+                if url.startswith(original):
+                    body='<html><title>Neutral publisher fixture</title><body>Neutral article'
+                    if scenario=='canonical': body+="<script>history.replaceState({},'',location.pathname+'?canonical=1')</script>"
+                    if scenario=='slow': body+='<img src="/slow.png">'
+                    route.fulfill(body=body+'</body></html>',content_type='text/html')
+                else: route.fulfill(body='<html><body>Neutral reader fixture</body></html>',content_type='text/html')
+            page.route('**/*',mock_wp)
+            page.goto(original,wait_until='domcontentloaded')
+            target=unwall+('?canonical=1' if scenario=='canonical' else '')
+            if mode=='baseline':
+                page.wait_for_timeout(2600)
+                assert page.url.startswith(original),(mode,scenario,page.url)
+                print('BASELINE Washington Post: '+scenario+' blocks navigation',flush=True)
+            else:
+                page.wait_for_url(target,timeout=6000)
+                page.go_back(wait_until='domcontentloaded',timeout=6000)
+                page.wait_for_timeout(2600)
+                assert page.url==original+('?canonical=1' if scenario=='canonical' else ''),(mode,scenario,page.url)
+                print(mode+' Washington Post: '+scenario+' redirects and Back works',flush=True)
             page.close()
     browser.close()
 `], {encoding:'utf8',timeout:100000});

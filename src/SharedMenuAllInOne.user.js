@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shared Floating Menu — All in One
 // @namespace    https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one
-// @version      2026-12-31_1.0.84
+// @version      2026-12-31_1.0.85
 // @description  Bundle six shared floating-menu scripts with on-demand image OCR and immediate main-version notices.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -112,7 +112,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Shared Floating Menu — All in One","version":"2026-12-31_1.0.84","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
+})({"name":"Shared Floating Menu — All in One","version":"2026-12-31_1.0.85","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts/all-in-one","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -121,7 +121,7 @@ if (!tmWebdiagControl.enabled) return;
     function runBundle() {
     // A small DOM marker independently confirms the running test build.
     if (window.top === window.self && document.documentElement) {
-        const id = "tm-shared-menu-build-" + "2026-12-31_1.0.84";
+        const id = "tm-shared-menu-build-" + "2026-12-31_1.0.85";
         if (!document.getElementById(id)) {
             const marker = document.createElement("meta"); marker.id = id;
             (document.head || document.documentElement).appendChild(marker);
@@ -229,7 +229,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"All Go InternetArchive Redirect","version":"2026-12-30_1.3.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
+})({"name":"All Go InternetArchive Redirect","version":"2026-12-30_1.3.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.85"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1225,7 +1225,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"InternetArchive Redirect","version":"2026-12-28_1.5.29","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
+})({"name":"InternetArchive Redirect","version":"2026-12-31_1.5.30","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.85"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -1963,25 +1963,56 @@ if (!tmWebdiagControl.enabled) return;
             u.pathname !== '/' && !/^\/(?:login|signin|sign-in|account|auth|oauth|checkout|subscribe|settings|logout|password)(?:\/|$)/i.test(u.pathname) &&
             !/[?&](?:token|access_token|code|password|session|signature|key)=/i.test(u.search);
     }
-    function redirectOnce(target) {
-        const source = window.location.href;
+    function redirectOnce() {
         const history = window.history;
-        if (window.self !== window.top || history.state?.tmArticleSource === source ||
+        if (window.self !== window.top || history.state?.tmArticleSource === window.location.href ||
             window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward') return;
-        // Assign only after load, otherwise Chromium can replace the publisher entry.
-        try { history.replaceState({...history.state, tmArticleSource:source}, '', source); } catch {}
-        let left = false;
-        window.addEventListener('pagehide', () => { left = true; }, {once:true});
+        let left = false, timer;
+        const cancel = () => { if (timer !== undefined) window.clearTimeout(timer); };
+        window.addEventListener('pagehide', () => { left = true; cancel(); }, {once:true});
         const go = () => {
-            if (!left && window.location.href === source) window.location.assign(target);
+            cancel();
+            if (left) return;
+            // Publishers can normalize query parameters while loading. Resolve
+            // the actual current URL, and do not mark an unfinished navigation.
+            const u = new URL(window.location.href);
+            u.hash = '';
+            if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
+            const target = useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8)
+                : 'https://web.archive.org/' + u.href;
+            const source = window.location.href;
+            const state = {...history.state, tmArticleSource:source};
+            // Chromium replaces the initial entry when navigation starts
+            // before load. Reserve a same-URL entry and replace just that
+            // entry, so a stalled resource cannot lose the original page.
+            if (document.readyState !== 'complete') {
+                try {
+                    history.replaceState(state, '', source);
+                    history.pushState(state, '', source);
+                } catch (_) { return; } // Normal load can still retry.
+                left = true;
+                window.location.replace(target);
+            } else {
+                try { history.replaceState(state, '', source); } catch (_) {}
+                left = true;
+                window.location.assign(target);
+            }
         };
+        // Wait for the normal load first to retain native history, but do not
+        // let a stalled media/analytics request prevent navigation forever.
+        const ready = () => { timer = window.setTimeout(go, 2000); };
         if (document.readyState === 'complete') go();
-        else window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
+        else {
+            window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
+            if (document.readyState === 'loading')
+                document.addEventListener('DOMContentLoaded', ready, {once:true});
+            else ready();
+        }
     }
     const u = new URL(window.location.href);
+    u.hash = '';
     if (unwallDomains.has(u.hostname.replace(/^www\./,'')) && !useUnwall(u)) return;
-    redirectOnce(useUnwall(u) ? 'https://unwall.app/' + u.href.slice(8).split('#')[0]
-        : 'https://web.archive.org/' + u.href);
+    redirectOnce();
 })();
 
 })();
@@ -2073,7 +2104,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
+})({"name":"Force Mobile View","version":"2026-12-25_2.1.39","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.85"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -3996,7 +4027,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.84"});
+})({"name":"Force Dark Mode","version":"2026-12-29_2.0.32","namespace":"http://tampermonkey.net/","bundledIn":"2026-12-31_1.0.85"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -4953,7 +4984,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.76","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.84"});
+})({"name":"Translate Preformatted Text","version":"2026-12-31_1.5.77","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.85"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -6514,6 +6545,7 @@ if (!tmWebdiagControl.enabled) return;
             view.setAttribute('aria-hidden', 'true');
             view.style.cssText = mirrorStyle;
             const links = new Map();
+            let records = [], nextKey = 0;
             function bindAnchors(currentGroups) {
                 visibility?.disconnect();
                 nearby.clear();
@@ -6534,8 +6566,9 @@ if (!tmWebdiagControl.enabled) return;
                     }
                 });
             }
-            for (const group of groups) {
+            function makeRecord(group) {
                 const line = document.createElement('p');
+                const items = [];
                 for (const node of group) {
                     if (!node.data.trim()) {
                         line.append(node.data);
@@ -6543,15 +6576,18 @@ if (!tmWebdiagControl.enabled) return;
                     }
                     const slot = group.length === 1 ? line : document.createElement('span');
                     slot.textContent = node.data;
-                    const key = String(links.size);
+                    const key = String(nextKey++);
                     slot.dataset.unwallSlot = key;
-                    links.set(key, {node, original:node.data, last:node.data, wanted:node.data});
+                    const link = {key, node, original:node.data, last:node.data, wanted:node.data};
+                    links.set(key, link);
+                    items.push(link);
                     if (slot !== line) line.append(slot);
                 }
-                view.append(line);
+                return {line, items};
             }
+            records = groups.map(makeRecord);
+            for (const record of records) view.append(record.line);
             bindAnchors(groups);
-            const signature = groups.map(group => group.filter(node => node.data.trim()).length);
             function apply(link) {
                 // Respect independent frame translations and new publisher text.
                 // A reset to the exact original is safe to replay, even if a
@@ -6561,23 +6597,80 @@ if (!tmWebdiagControl.enabled) return;
                 link.node.data = link.last = link.wanted;
             }
             function reconnect(body = source) {
-                // A hydration pass may replace Text nodes (or the entire body)
-                // instead of editing them. Rebind only if every text slot still
-                // corresponds to the same original or previously applied text.
+                // A reader can mount before its publisher inserts the long
+                // article paragraphs. Reconcile the live text groups, not
+                // just detached nodes or an identical old group signature.
                 if (!body || body.querySelector('input[type=password]')) return false;
                 let next;
                 try { next = read(body.querySelector('main,article,[role=main]') || body); }
                 catch (_) { return false; }
-                const shapes = next.map(group => group.filter(node => node.data.trim()).length);
-                if (shapes.length !== signature.length || shapes.some((n,i) => n !== signature[i])) return false;
-                const nodes = next.flat().filter(node => node.data.trim());
-                const items = [...links.values()];
-                if (nodes.length !== items.length || nodes.some((node,i) =>
-                    node.data !== items[i].original && node.data !== items[i].last &&
-                    node.data !== items[i].wanted)) return false;
+                if (!next.length) return false;
+                const byNode = new Map(), byText = new Map();
+                for (const record of records) {
+                    const first = record.items[0];
+                    if (!first) continue;
+                    byNode.set(first.node, record);
+                    for (const value of new Set([first.original, first.last, first.wanted])) {
+                        if (!byText.has(value)) byText.set(value, []);
+                        byText.get(value).push(record);
+                    }
+                }
+                const used = new Set(), chosen = [];
+                for (const group of next) {
+                    const nodes = group.filter(node => node.data.trim());
+                    const matches = record => record && !used.has(record) &&
+                        record.items.length === nodes.length &&
+                        record.items.every((link,i) => nodes[i] === link.node ||
+                            nodes[i].data === link.original || nodes[i].data === link.last ||
+                            nodes[i].data === link.wanted);
+                    let record = byNode.get(nodes[0]);
+                    if (!matches(record)) {
+                        const candidates = (byText.get(nodes[0]?.data) || []).filter(matches);
+                        record = candidates.length === 1 ? candidates[0] : null;
+                    }
+                    if (record) used.add(record);
+                    chosen.push({group, nodes, record});
+                }
+                // A temporary blank/replaced document must not erase the
+                // mirror. The normal frame loader can retry once content exists.
+                if (!used.size && body !== source) return false;
+                // A native translator can wrap or clone slots. Locate each
+                // retained line by its stable slot ID before moving anything.
+                const slotLines = new Map();
+                for (const slot of view.querySelectorAll('[data-unwall-slot]')) {
+                    let top = slot;
+                    while (top.parentElement && top.parentElement !== view) top = top.parentElement;
+                    if (top.parentElement === view) slotLines.set(slot.dataset.unwallSlot, top);
+                }
+                const retained = new Set();
+                for (const item of chosen) if (item.record) {
+                    const line = slotLines.get(item.record.items[0]?.key) ||
+                        (item.record.line.parentElement === view ? item.record.line : null);
+                    if (!line || retained.has(line)) return false;
+                    retained.add(line);
+                    item.record.line = line;
+                }
                 const changedDocument = source.ownerDocument !== body.ownerDocument;
+                const structureChanged = chosen.length !== records.length ||
+                    chosen.some((item,i) => item.record !== records[i]);
                 source = body;
-                items.forEach((link,i) => { link.node = nodes[i]; apply(link); });
+                for (const record of records) if (!used.has(record)) {
+                    for (const link of record.items) links.delete(link.key);
+                }
+                records = chosen.map(item => {
+                    const record = item.record || makeRecord(item.group);
+                    record.items.forEach((link,i) => { link.node = item.nodes[i]; apply(link); });
+                    return record;
+                });
+                if (structureChanged) {
+                    const keep = new Set(records.map(record => record.line));
+                    for (const line of [...view.children]) if (!keep.has(line)) line.remove();
+                    records.forEach((record,i) => {
+                        const current = view.children[i];
+                        if (current !== record.line) view.insertBefore(record.line, current || null);
+                    });
+                    fitMirror();
+                }
                 bindAnchors(next);
                 if (changedDocument) {
                     try { scrollWindow?.removeEventListener('scroll', followScroll); } catch (_) {}
@@ -6590,7 +6683,12 @@ if (!tmWebdiagControl.enabled) return;
             rebind = reconnect;
             function watchSource() {
                 sourceObserver?.disconnect();
-                sourceObserver = new MutationObserver(() => {
+                let structureChanged = false;
+                sourceObserver = new MutationObserver(mutations => {
+                    const root = source?.querySelector('main,article,[role=main]') || source;
+                    if (mutations.some(record => record.type === 'childList' &&
+                        (root?.contains(record.target) || record.target.contains?.(root))))
+                        structureChanged = true;
                     if (sourceTimer) return;
                     // Yield between publisher and mirror observers. A page that
                     // continually resets its text must not trap the browser in
@@ -6600,7 +6698,10 @@ if (!tmWebdiagControl.enabled) return;
                         if (!view || !source) return;
                         const body = frame?.contentDocument?.body;
                         if (body !== source) { check(); return; }
-                        if ([...links.values()].some(link => !source.contains(link.node))) reconnect();
+                        const needsReconcile = structureChanged ||
+                            [...links.values()].some(link => !source.contains(link.node));
+                        structureChanged = false;
+                        if (needsReconcile) reconnect();
                         for (const link of links.values()) apply(link);
                     }, 100);
                 });
@@ -8661,7 +8762,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.84"});
+})({"name":"Image Text OCR","version":"2026-12-25_1.0.32","namespace":"https://github.com/ChrisTorng/TampermonkeyScripts","bundledIn":"2026-12-31_1.0.85"});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -10584,11 +10685,11 @@ if (!tmWebdiagControl.enabled) return;
         } catch (error) { console.error("SharedMenuAllInOne: ImageTextOCR failed", error); }
     }
     // END BUNDLED ImageTextOCR
-    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-31_1.0.84" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
+    try { if (window.top === window.self && typeof GM_listValues === "function" && typeof GM_deleteValue === "function" && GM_getValue("tm-bundle-last-installed-version", "") !== "2026-12-31_1.0.85" && GM_listValues().includes("tm-ocr-model-eng-best-int-1.0.0-gzip-v1")) GM_deleteValue("tm-ocr-model-eng-best-int-1.0.0-gzip-v1"); } catch (_) {}
     // A single small official-main metadata check on each top-level page load.
     // Never reload the document, and never fetch unmerged PR branches.
     if (window === window.top && typeof GM_xmlhttpRequest === 'function') {
-        const installedVersion = "2026-12-31_1.0.84";
+        const installedVersion = "2026-12-31_1.0.85";
         const installUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.user.js";
         const metaUrl = "https://raw.githubusercontent.com/ChrisTorng/TampermonkeyScripts/main/src/SharedMenuAllInOne.meta.js";
         function isNewer(next, installed) {
