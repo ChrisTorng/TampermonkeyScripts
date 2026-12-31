@@ -94,27 +94,43 @@ test('Unwall pages retain the legacy fallback without a support border',()=>{
  assert.deepEqual(page.assignments,['https://web.archive.org/'+original]);
 });
 
-test('Washington Post redirect resolves current URL and does not wait indefinitely for load',()=>{
- const original='https://www.washingtonpost.com/nation/2026/12/30/california-is-giving-customers-right-speak-human/';
- for(const scenario of ['canonical','slow']){
-  const callbacks={}, docCallbacks={}, timers=new Map(), next=[], entries=[];
-  let id=0;
-  const location={href:original,hostname:'www.washingtonpost.com',assign(target){next.push(target)},replace(target){next.push(target)}};
-  const document={readyState:'loading',addEventListener(k,f){docCallbacks[k]=f}};
-  const window={location,history:{state:{},replaceState(s){this.state=s},pushState(s){entries.push(s);this.state=s}},
-   performance:{getEntriesByType:()=>[{type:'navigate'}]},addEventListener(k,f){callbacks[k]=f},
-   setTimeout(f,delay){timers.set(++id,{f,delay});return id},clearTimeout(i){timers.delete(i)}};
-  window.top=window.self=window;
-  vm.runInNewContext(ia,{window,document,URL,console:{log(){}}});
-  assert.equal(window.history.state.tmArticleSource,undefined,'do not mark an uncompleted redirect');
-  document.readyState='interactive';docCallbacks.DOMContentLoaded?.();
-  if(scenario==='canonical'){
-   location.href=original+'?canonical=1';document.readyState='complete';callbacks.load?.();
-   for(const {f,delay} of [...timers.values()])if(delay===0)f();
-  }else{
-   for(const {f,delay} of [...timers.values()])if(delay===2000)f();
-   assert.equal(entries.length,1,'preserve the publisher history entry during early navigation');
+test('legacy publishers navigate promptly after DOM ready while preserving source history',()=>{
+ for(const [script,original,marker] of [
+  [ia,'https://www.washingtonpost.com/nation/2026/12/30/california-is-giving-customers-right-speak-human/','tmArticleSource'],
+  [at,'https://www.economist.com/business/example','tmArticleRedirect'],
+ ]){
+  for(const scenario of ['canonical','slow','late-canonical','leave']){
+   const callbacks={}, docCallbacks={}, timers=new Map(), next=[], entries=[];
+   let id=0;
+   const location={href:original,hostname:new URL(original).hostname,assign(target){next.push(target)},replace(target){next.push(target)}};
+   const document={readyState:'loading',addEventListener(k,f){docCallbacks[k]=f}};
+   const window={location,history:{state:{},replaceState(s){this.state=s},pushState(s){entries.push(s);this.state=s}},
+    performance:{getEntriesByType:()=>[{type:'navigate'}]},addEventListener(k,f){callbacks[k]=f},
+    setTimeout(f,delay){timers.set(++id,{f,delay});return id},clearTimeout(i){timers.delete(i)}};
+   window.top=window.self=window;
+   vm.runInNewContext(script,{window,document,URL,console:{log(){}}});
+   assert.equal(window.history.state[marker],undefined,'do not mark an uncompleted redirect');
+   document.readyState='interactive';docCallbacks.DOMContentLoaded?.();
+   assert.ok([...timers.values()].some(t=>t.delay<=200),'schedule navigation within 200 ms after DOM readiness');
+   if(scenario==='canonical'){
+    location.href=original+'?canonical=1';document.readyState='complete';callbacks.load?.();
+    for(const {f,delay} of [...timers.values()])if(delay===0)f();
+    assert.equal(entries.length,0,'normal load retains native history');
+   }else if(scenario==='leave'){
+    callbacks.pagehide?.();
+    for(const {f} of [...timers.values()])f();
+    assert.deepEqual(next,[]);
+    assert.equal(window.history.state[marker],undefined);
+    continue;
+   }else{
+    if(scenario==='late-canonical')location.href=original+'?canonical=1';
+    for(const {f,delay} of [...timers.values()])if(delay<=200)f();
+    assert.equal(entries.length,1,'preserve the publisher history entry during early navigation');
+   }
+   assert.deepEqual(next,['https://unwall.app/'+location.href.slice(8)]);
+   assert.equal(window.history.state[marker],location.href);
+   callbacks.load?.();for(const {f} of [...timers.values()])f();
+   assert.equal(next.length,1,'must not redirect twice');
   }
-  assert.deepEqual(next,['https://unwall.app/'+location.href.slice(8)]);
  }
 });

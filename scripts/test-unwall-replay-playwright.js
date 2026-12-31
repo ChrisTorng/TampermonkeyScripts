@@ -10,7 +10,7 @@ test('Playwright: reported Unwall reversion and publisher navigation, baseline v
     skip: !process.env.UNWALL_CHROME && 'Set UNWALL_CHROME to Chromium',
 }, () => {
     const result = spawnSync(process.env.PYTHON || 'python', ['-c', String.raw`
-import os, subprocess, shutil
+import os, subprocess, shutil, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 BASE = '5aa0e120906c20a1124e152448bc44e61910bc9c'
@@ -149,7 +149,7 @@ with sync_playwright() as p:
         page.close()
 
     for mode in ('baseline','fixed'):
-        for scenario in ('normal','canonical','slow'):
+        for scenario in ('normal','canonical','slow','late-canonical'):
             page = browser.new_page()
             source = old('ArchiveToday') if mode=='baseline' else current('ArchiveToday')
             page.add_init_script("if (location.hostname==='www.nytimes.com') {\n"+source+"\n}")
@@ -162,23 +162,29 @@ with sync_playwright() as p:
                     body='<html><body>Neutral article fixture'
                     if scenario=='canonical':
                         body+="<script>history.replaceState({},'',location.pathname+'?canonical=1')</script>"
-                    if scenario=='slow':
+                    if scenario=='late-canonical':
+                        body+="<script>document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>history.replaceState({},'',location.pathname+'?canonical=1'),50))</script>"
+                    if scenario in ('slow','late-canonical'):
                         body+='<img src="/slow.png">'
                     route.fulfill(body=body+'</body></html>',content_type='text/html')
                 else:
                     route.fulfill(body='<html><body>Neutral reader fixture</body></html>',content_type='text/html')
             page.route('**/*',mock)
             page.goto(original,wait_until='domcontentloaded')
-            target=unwall+('?canonical=1' if scenario=='canonical' else '')
+            ready_at=time.monotonic()
+            target=unwall+('?canonical=1' if scenario in ('canonical','late-canonical') else '')
             if mode=='baseline' and scenario!='normal':
                 page.wait_for_timeout(2600)
                 assert page.url.startswith(original), (scenario,page.url)
                 print('BASELINE: '+scenario+' prevented automatic navigation',flush=True)
             else:
                 page.wait_for_url(target,timeout=5000)
+                elapsed=time.monotonic()-ready_at
+                if scenario in ('slow','late-canonical'): assert elapsed < 1.8, ('slow redirect',elapsed)
+                print('DOM-ready to target: %.0f ms' % (1000*elapsed),flush=True)
                 page.go_back(wait_until='domcontentloaded',timeout=5000)
-                page.wait_for_timeout(2600)
-                expected=original+('?canonical=1' if scenario=='canonical' else '')
+                page.wait_for_timeout(1000)
+                expected=original+('?canonical=1' if scenario in ('canonical','late-canonical') else '')
                 assert page.url==expected, (mode,scenario,'back',page.url)
                 page.go_forward(wait_until='domcontentloaded',timeout=5000)
                 assert page.url==target, (mode,scenario,'forward',page.url)
@@ -190,7 +196,7 @@ with sync_playwright() as p:
     original='https://www.washingtonpost.com/nation/2026/12/30/california-is-giving-customers-right-speak-human/'
     unwall='https://unwall.app/'+original.removeprefix('https://')
     for mode in ('baseline','fixed','bundle'):
-        for scenario in ('canonical','slow'):
+        for scenario in ('canonical','slow','late-canonical'):
             page=browser.new_page()
             page.add_init_script(gm)
             source=subprocess.check_output(['git','show',reported_base+':src/InternetArchive.user.js'],text=True) if mode=='baseline' else current('SharedMenuAllInOne' if mode=='bundle' else 'InternetArchive')
@@ -203,25 +209,33 @@ with sync_playwright() as p:
                 if url.startswith(original):
                     body='<html><title>Neutral publisher fixture</title><body>Neutral article'
                     if scenario=='canonical': body+="<script>history.replaceState({},'',location.pathname+'?canonical=1')</script>"
-                    if scenario=='slow': body+='<img src="/slow.png">'
+                    if scenario=='late-canonical':
+                        body+="<script>document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>history.replaceState({},'',location.pathname+'?canonical=1'),50))</script>"
+                    if scenario in ('slow','late-canonical'): body+='<img src="/slow.png">'
                     route.fulfill(body=body+'</body></html>',content_type='text/html')
                 else: route.fulfill(body='<html><body>Neutral reader fixture</body></html>',content_type='text/html')
             page.route('**/*',mock_wp)
             page.goto(original,wait_until='domcontentloaded')
-            target=unwall+('?canonical=1' if scenario=='canonical' else '')
+            ready_at=time.monotonic()
+            target=unwall+('?canonical=1' if scenario in ('canonical','late-canonical') else '')
             if mode=='baseline':
                 page.wait_for_timeout(2600)
                 assert page.url.startswith(original),(mode,scenario,page.url)
                 print('BASELINE Washington Post: '+scenario+' blocks navigation',flush=True)
             else:
                 page.wait_for_url(target,timeout=6000)
+                elapsed=time.monotonic()-ready_at
+                if scenario in ('slow','late-canonical'): assert elapsed < 1.8, ('slow redirect',elapsed)
+                print('DOM-ready to target: %.0f ms' % (1000*elapsed),flush=True)
                 page.go_back(wait_until='domcontentloaded',timeout=6000)
-                page.wait_for_timeout(2600)
-                assert page.url==original+('?canonical=1' if scenario=='canonical' else ''),(mode,scenario,page.url)
-                print(mode+' Washington Post: '+scenario+' redirects and Back works',flush=True)
+                page.wait_for_timeout(1000)
+                assert page.url==original+('?canonical=1' if scenario in ('canonical','late-canonical') else ''),(mode,scenario,page.url)
+                page.go_forward(wait_until='domcontentloaded',timeout=6000)
+                assert page.url==target,(mode,scenario,'forward',page.url)
+                print(mode+' Washington Post: '+scenario+' redirects and Back/Forward work',flush=True)
             page.close()
     browser.close()
-`], {encoding:'utf8',timeout:100000});
+`], {encoding:'utf8',timeout:160000});
     process.stdout.write(result.stdout || '');
     assert.ifError(result.error);
     assert.equal(result.status,0,result.stdout+result.stderr);

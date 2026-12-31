@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ArchiveToday Redirect
 // @namespace    http://tampermonkey.net/
-// @version      2026-12-31_1.2.17
+// @version      2026-12-31_1.2.18
 // @description  Open listed articles in UnWall with Archive.today as the original fallback.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/TampermonkeyScripts/
@@ -103,7 +103,7 @@ const tmWebdiagControl = (function register(record) {
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
     return { enabled, read, save, choice, identity, validId, protectedId, fresh };
-})({"name":"ArchiveToday Redirect","version":"2026-12-31_1.2.17","namespace":"http://tampermonkey.net/","bundledIn":null});
+})({"name":"ArchiveToday Redirect","version":"2026-12-31_1.2.18","namespace":"http://tampermonkey.net/","bundledIn":null});
 if (!tmWebdiagControl.enabled) return;
 // END TM SCRIPT VERSION REGISTRY
 
@@ -160,9 +160,10 @@ if (!tmWebdiagControl.enabled) return;
                 window.location.assign(target);
             }
         };
-        // Wait for the normal load first to retain native history, but do not
-        // let a stalled media/analytics request prevent navigation forever.
-        const ready = () => { timer = window.setTimeout(go, 2000); };
+        // Navigate shortly after DOM readiness instead of waiting for images,
+        // ads, or analytics. A brief grace period accommodates URL normalization;
+        // if load completes sooner, retain the native assign/history behavior.
+        const ready = () => { timer = window.setTimeout(go, 150); };
         if (document.readyState === 'complete') go();
         else {
             window.addEventListener('load', () => window.setTimeout(go, 0), {once:true});
