@@ -1,3 +1,9 @@
+## 2026-12-31 — Faster publisher navigation and late reader paragraphs
+
+- [All in One 2026-12-31_1.0.86](src/SharedMenuAllInOne.user.js), or [Translate Preformatted Text 2026-12-31_1.5.77](src/TranslatePreformattedText.user.js) and [InternetArchive 2026-12-31_1.5.31](src/InternetArchive.user.js): preserve translated slots when new article paragraphs arrive; redirect 150 ms after DOM readiness, or sooner if load completes, retaining Back history.
+- Also update [Archive Today 2026-12-31_1.2.18](src/ArchiveToday.user.js) for the same faster automatic navigation. [NYTimes original](https://www.nytimes.com/interactive/2026/12/09/world/titanic-sinking-news-coverage-1912.html): navigate and Back.
+- Reload [Economist on Unwall](https://unwall.app/www.economist.com/business/2026/12/29/surging-electricity-investment-is-transforming-life-in-the-global-south) and [Washington Post](https://www.washingtonpost.com/nation/2026/12/30/california-is-giving-customers-right-speak-human/). Playwright replays live-observed paragraph lengths and navigation using neutral local responses; Android Edge native translation remains unverified.
+
 ## 2026-12-31 — Unwall frame reset and publisher navigation
 
 - [All in One 2026-12-31_1.0.84](src/SharedMenuAllInOne.user.js) or [Translate Preformatted Text 2026-12-31_1.5.76](src/TranslatePreformattedText.user.js): replay translated text after a matching frame reset; fix the undefined inline-tag check.
